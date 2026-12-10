@@ -2,7 +2,10 @@
 <html lang="pt-BR" class="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#060a13" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>Torre de Controle Logística</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -43,10 +46,19 @@
     ::-webkit-scrollbar-thumb:hover {
       background: #3b4f6b;
     }
-    body {
+    html, body {
+      max-width: 100%;
+      overflow-x: hidden;
       font-family: 'Inter', system-ui, sans-serif;
       background-color: #060a13;
       color: #f1f5f9;
+      -webkit-tap-highlight-color: transparent;
+    }
+    button, a, select, input, textarea, label {
+      touch-action: manipulation;
+    }
+    .table-scroll {
+      -webkit-overflow-scrolling: touch;
     }
   </style>
 </head>
@@ -56,7 +68,7 @@
   <script>
     /**
      * TORRE DE CONTROLE LOGÍSTICA
-     * Aplicação standalone em arquivo único (HTML/CSS/JS) com sintaxe 100% íntegra.
+     * Aplicação standalone em arquivo único (HTML/CSS/JS) responsiva para celular e computador.
      */
 
     const STORAGE_KEY = 'TCL_STATE_V1_ZEROED';
@@ -611,6 +623,7 @@
       state.ui.confirmarRestaurarUsuarios = false;
       saveState();
       render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
     function acessoRapidoAdmin() {
@@ -729,19 +742,19 @@
       const turnoAtual = ['T1', 'T2', 'T3'].includes(state.sessao.turnoAtivo) ? state.sessao.turnoAtivo : 'T1';
 
       return `
-        <div class="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4 sm:p-6 relative overflow-hidden">
-          <div class="pointer-events-none absolute -top-32 -left-32 w-96 h-96 rounded-full bg-amber-500/10 blur-3xl"></div>
-          <div class="pointer-events-none absolute -bottom-32 -right-32 w-96 h-96 rounded-full bg-blue-500/10 blur-3xl"></div>
+        <div class="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-3 sm:p-6 relative overflow-hidden">
+          <div class="pointer-events-none absolute -top-32 -left-32 w-80 sm:w-96 h-80 sm:h-96 rounded-full bg-amber-500/10 blur-3xl"></div>
+          <div class="pointer-events-none absolute -bottom-32 -right-32 w-80 sm:w-96 h-80 sm:h-96 rounded-full bg-blue-500/10 blur-3xl"></div>
 
-          <div class="w-full max-w-md rounded-2xl bg-slate-900/95 border border-slate-800 shadow-2xl p-6 sm:p-7 space-y-5 relative z-10">
-            <div class="flex items-center justify-between gap-3 pb-4 border-b border-slate-800">
-              <div class="flex items-center gap-3">
-                <div class="w-11 h-11 rounded-xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400">
-                  ${iconSvg('truck', 'w-6 h-6')}
+          <div class="w-full max-w-md rounded-2xl bg-slate-900/95 border border-slate-800 shadow-2xl p-5 sm:p-7 space-y-4 sm:space-y-5 relative z-10">
+            <div class="flex items-center justify-between gap-2 pb-4 border-b border-slate-800">
+              <div class="flex items-center gap-3 min-w-0">
+                <div class="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400 shrink-0">
+                  ${iconSvg('truck', 'w-5 h-5 sm:w-6 sm:h-6')}
                 </div>
-                <div>
-                  <div class="text-[11px] font-mono uppercase tracking-wider text-amber-400 font-bold">CONTROLE OPERACIONAL</div>
-                  <h1 class="text-lg font-extrabold text-white tracking-tight">Torre Logística</h1>
+                <div class="min-w-0">
+                  <div class="text-[10px] sm:text-[11px] font-mono uppercase tracking-wider text-amber-400 font-bold truncate">CONTROLE OPERACIONAL</div>
+                  <h1 class="text-base sm:text-lg font-extrabold text-white tracking-tight truncate">Torre Logística</h1>
                 </div>
               </div>
               <span class="px-2.5 py-1 rounded-lg text-xs font-mono font-bold bg-blue-500/15 text-blue-400 border border-blue-500/40 shrink-0">
@@ -757,7 +770,7 @@
                 <select
                   name="operadorId"
                   onchange="aoSelecionarOperadorLogin(this.value)"
-                  class="w-full bg-emerald-950/30 border border-emerald-500/40 rounded-xl px-3.5 py-2.5 text-sm font-bold text-emerald-400 focus:outline-none focus:border-emerald-400 transition"
+                  class="w-full min-h-[44px] bg-emerald-950/30 border border-emerald-500/40 rounded-xl px-3.5 py-2.5 text-base sm:text-sm font-bold text-emerald-400 focus:outline-none focus:border-emerald-400 transition"
                 >
                   ${usuariosAtivos
                     .map(
@@ -771,8 +784,8 @@
                     )
                     .join('')}
                 </select>
-                <div class="mt-2 flex items-center justify-between text-xs text-slate-400 px-1">
-                  <span>Cargo: <strong class="text-slate-200">${escapeHtml(selecionado.cargo)}</strong></span>
+                <div class="mt-2 flex flex-wrap items-center justify-between gap-1 text-xs text-slate-400 px-1">
+                  <span class="truncate">Cargo: <strong class="text-slate-200">${escapeHtml(selecionado.cargo)}</strong></span>
                   <span class="px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-mono text-[11px]">${escapeHtml(
                     selecionado.perfil
                   )}</span>
@@ -785,12 +798,13 @@
                 </label>
                 <input
                   type="text"
+                  inputmode="numeric"
                   name="matricula"
                   value="${escapeHtml(state.ui.loginMatricula || '')}"
                   oninput="state.ui.loginMatricula = this.value; state.ui.loginErro = '';"
                   placeholder="Digite a matrícula (ex.: 1001 ou 0000)"
                   autocomplete="off"
-                  class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm font-mono text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 transition"
+                  class="w-full min-h-[44px] bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-base sm:text-sm font-mono text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 transition"
                 />
               </div>
 
@@ -812,7 +826,7 @@
                           onchange="state.sessao.turnoAtivo = this.value; render();"
                           class="sr-only"
                         />
-                        <div class="text-center py-2.5 rounded-xl font-mono text-xs font-bold border transition ${
+                        <div class="min-h-[42px] flex items-center justify-center rounded-xl font-mono text-xs font-bold border transition ${
                           ativo
                             ? 'bg-blue-500/20 border-blue-400 text-blue-300 shadow-sm'
                             : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700 hover:text-slate-200'
@@ -838,18 +852,18 @@
 
               <button
                 type="submit"
-                class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm transition shadow-lg shadow-amber-500/10"
+                class="w-full min-h-[46px] py-3 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-[0.99] text-slate-950 font-extrabold text-sm transition shadow-lg shadow-amber-500/10"
               >
                 Entrar na Torre de Controle
               </button>
             </form>
 
-            <div class="pt-3 border-t border-slate-800 flex items-center justify-between gap-2">
+            <div class="pt-3 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2">
               <span class="text-[11px] text-slate-400">Acesso rápido de manutenção:</span>
               <button
                 type="button"
                 onclick="acessoRapidoLoginAdmin()"
-                class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-amber-500/30 text-xs font-mono font-bold text-amber-400 transition"
+                class="min-h-[38px] px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-amber-500/30 text-xs font-mono font-bold text-amber-400 transition"
               >
                 Admin • Matrícula 0000
               </button>
@@ -924,22 +938,27 @@
       const obrigacoes = listarObrigacoes();
       const ultima = (state.passagens || [])[0];
       return `
-        <div class="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
-          <div class="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-slate-900 border border-slate-700 rounded-2xl p-5 space-y-4">
-            <h3 class="text-base font-bold text-white">Passar Turno</h3>
+        <div onclick="if(event.target===this) fecharPassagem();" class="fixed inset-0 z-50 bg-black/80 flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div class="w-full sm:max-w-lg max-h-[92vh] sm:max-h-[90vh] overflow-y-auto bg-slate-900 border-t sm:border border-slate-700 rounded-t-2xl sm:rounded-2xl p-4 sm:p-5 space-y-4">
+            <div class="flex items-center justify-between">
+              <h3 class="text-base font-bold text-white">Passar Turno</h3>
+              <button type="button" onclick="fecharPassagem()" class="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
+                ${iconSvg('close', 'w-5 h-5')}
+              </button>
+            </div>
             <div>
               <p class="text-xs font-semibold text-slate-300 mb-2">Para quem vai passar o turno?</p>
               <div class="space-y-1.5">
                 ${operadores
                   .map(
                     u => `
-                  <label class="flex items-center gap-3 p-2.5 rounded-xl border cursor-pointer ${
+                  <label class="flex items-center gap-3 p-3 rounded-xl border cursor-pointer ${
                     d.operadorId === u.id ? 'border-amber-500 bg-amber-500/10' : 'border-slate-700 bg-slate-950'
                   }">
-                    <input type="radio" name="destino" value="${escapeHtml(u.id)}" ${
+                    <input type="radio" name="destino" value="${escapeHtml(u.id)}" class="w-4 h-4 shrink-0" ${
                       d.operadorId === u.id ? 'checked' : ''
                     } onchange="state.ui.passagem.operadorId = this.value; render();" />
-                    <span class="text-sm text-white">${escapeHtml(u.nome)} <span class="text-xs text-slate-400">• ${escapeHtml(
+                    <span class="text-sm text-white break-words">${escapeHtml(u.nome)} <span class="text-xs text-slate-400">• ${escapeHtml(
                       u.turno
                     )} • ${escapeHtml(u.cargo)}</span></span>
                   </label>`
@@ -948,29 +967,29 @@
               </div>
             </div>
             <label class="block text-xs font-semibold text-slate-300">Turno que assume
-              <select onchange="state.ui.passagem.turno = this.value" class="mt-1 w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white">
+              <select onchange="state.ui.passagem.turno = this.value" class="mt-1 w-full min-h-[44px] px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-base sm:text-sm text-white">
                 ${['T1', 'T2', 'T3'].map(t => `<option ${t === d.turno ? 'selected' : ''}>${t}</option>`).join('')}
               </select>
             </label>
             <div>
               <p class="text-xs font-semibold text-amber-400 mb-2">Obrigações em aberto (${obrigacoes.length})</p>
               <ul class="space-y-1 text-xs text-slate-200 list-disc pl-5">
-                ${obrigacoes.map(o => `<li>${escapeHtml(o)}</li>`).join('') || '<li>Nada em aberto.</li>'}
+                ${obrigacoes.map(o => `<li class="break-words">${escapeHtml(o)}</li>`).join('') || '<li>Nada em aberto.</li>'}
               </ul>
-              ${ultima && ultima.obs ? `<p class="mt-2 text-xs text-slate-400">Recado da passagem anterior: ${escapeHtml(ultima.obs)}</p>` : ''}
+              ${ultima && ultima.obs ? `<p class="mt-2 text-xs text-slate-400 break-words">Recado da passagem anterior: ${escapeHtml(ultima.obs)}</p>` : ''}
             </div>
             <label class="block text-xs font-semibold text-slate-300">Outras obrigações / recado
-              <textarea rows="3" oninput="state.ui.passagem.obs = this.value" class="mt-1 w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white">${escapeHtml(
+              <textarea rows="3" oninput="state.ui.passagem.obs = this.value" class="mt-1 w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-base sm:text-sm text-white">${escapeHtml(
                 d.obs
               )}</textarea>
             </label>
-            <label class="flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
-              <input type="checkbox" ${d.ciente ? 'checked' : ''} onchange="state.ui.passagem.ciente = this.checked" />
-              O operador que assume está ciente das obrigações
+            <label class="flex items-center gap-2.5 text-xs text-slate-200 cursor-pointer py-1">
+              <input type="checkbox" class="w-4 h-4 rounded shrink-0" ${d.ciente ? 'checked' : ''} onchange="state.ui.passagem.ciente = this.checked" />
+              <span>O operador que assume está ciente das obrigações</span>
             </label>
-            <div class="flex justify-end gap-2">
-              <button onclick="fecharPassagem()" class="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-200">Cancelar</button>
-              <button onclick="confirmarPassagem()" class="px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 text-slate-950">Confirmar Passagem</button>
+            <div class="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-1">
+              <button onclick="fecharPassagem()" class="w-full sm:w-auto min-h-[42px] px-4 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-200">Cancelar</button>
+              <button onclick="confirmarPassagem()" class="w-full sm:w-auto min-h-[42px] px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 text-slate-950">Confirmar Passagem</button>
             </div>
           </div>
         </div>`;
@@ -1620,35 +1639,35 @@
       };
 
       return `
-        <div class="space-y-5">
-          <div class="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-slate-900 border border-slate-800">
-            <div class="flex flex-wrap items-center gap-3">
-              <div class="flex rounded-xl bg-slate-950 p-1 border border-slate-800">
+        <div class="space-y-4 sm:space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-3 p-3.5 sm:p-4 rounded-2xl bg-slate-900 border border-slate-800">
+            <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+              <div class="grid grid-cols-2 sm:flex rounded-xl bg-slate-950 p-1 border border-slate-800 w-full sm:w-auto">
                 <button
                   onclick="state.ui.funcionariosTab = 'presenca'; render();"
-                  class="px-4 py-2 rounded-lg text-xs font-bold transition ${
+                  class="min-h-[38px] px-3 sm:px-4 py-2 rounded-lg text-xs font-bold transition ${
                     tab === 'presenca' ? 'bg-amber-500 text-slate-950' : 'text-slate-300 hover:text-white'
                   }"
                 >
-                  Presença Diária (${ativos.length})
+                  Presença (${ativos.length})
                 </button>
                 <button
                   onclick="state.ui.funcionariosTab = 'cadastro'; render();"
-                  class="px-4 py-2 rounded-lg text-xs font-bold transition ${
+                  class="min-h-[38px] px-3 sm:px-4 py-2 rounded-lg text-xs font-bold transition ${
                     tab === 'cadastro' ? 'bg-amber-500 text-slate-950' : 'text-slate-300 hover:text-white'
                   }"
                 >
-                  ${state.ui.funcionarioEditandoId ? 'Editar Funcionário' : 'Cadastrar Funcionário'}
+                  ${state.ui.funcionarioEditandoId ? 'Editar' : 'Cadastrar'}
                 </button>
               </div>
             </div>
 
-            <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
+            <div class="flex flex-wrap items-center gap-2 text-xs font-mono w-full sm:w-auto">
               <span class="px-3 py-1.5 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-bold">
                 Presentes: ${presentes}
               </span>
               <span class="px-3 py-1.5 rounded-xl bg-rose-500/15 text-rose-300 border border-rose-500/30 font-bold">
-                Ausentes / Outros: ${ausentes}
+                Ausentes/Outros: ${ausentes}
               </span>
             </div>
           </div>
@@ -1657,7 +1676,7 @@
             tab === 'cadastro'
               ? `
             <div class="p-4 sm:p-6 rounded-2xl bg-slate-900 border border-slate-800 max-w-3xl space-y-4">
-              <div class="flex items-center justify-between">
+              <div class="flex items-center justify-between gap-2">
                 <div>
                   <h2 class="text-base font-bold text-white">
                     ${state.ui.funcionarioEditandoId ? 'Editar Funcionário' : 'Cadastrar Novo Funcionário'}
@@ -1668,31 +1687,31 @@
                 </div>
                 ${
                   state.ui.funcionarioEditandoId
-                    ? `<button onclick="limparFormFuncionario(); state.ui.funcionariosTab = 'presenca'; render();" class="text-xs text-amber-400 hover:underline">Cancelar</button>`
+                    ? `<button onclick="limparFormFuncionario(); state.ui.funcionariosTab = 'presenca'; render();" class="text-xs text-amber-400 hover:underline shrink-0">Cancelar</button>`
                     : ''
                 }
               </div>
 
-              <form onsubmit="salvarFuncionario(event)" class="space-y-4">
+              <form onsubmit="salvarFuncionario(event)" class="space-y-3.5">
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div class="sm:col-span-2">
                     <label class="block text-xs font-semibold text-slate-300 mb-1">Nome Completo *</label>
                     <input type="text" name="nome" required value="${escapeHtml(
                       form.nome
-                    )}" placeholder="Nome do funcionário" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500" />
+                    )}" placeholder="Nome do funcionário" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white focus:outline-none focus:border-amber-500" />
                   </div>
                   <div>
                     <label class="block text-xs font-semibold text-slate-300 mb-1">Matrícula *</label>
-                    <input type="text" name="matricula" required value="${escapeHtml(
+                    <input type="text" inputmode="numeric" name="matricula" required value="${escapeHtml(
                       form.matricula
-                    )}" placeholder="Ex.: 1050" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-amber-500" />
+                    )}" placeholder="Ex.: 1050" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs font-mono text-white focus:outline-none focus:border-amber-500" />
                   </div>
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
                     <label class="block text-xs font-semibold text-slate-300 mb-1">Turno</label>
-                    <select name="turno" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white">
+                    <select name="turno" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white">
                       ${['T1', 'T2', 'T3']
                         .map(t => `<option value="${t}" ${form.turno === t ? 'selected' : ''}>Turno ${t}</option>`)
                         .join('')}
@@ -1701,7 +1720,7 @@
 
                   <div class="sm:col-span-2">
                     <label class="block text-xs font-semibold text-slate-300 mb-1">Cargo Hierárquico</label>
-                    <select name="cargoSelect" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white">
+                    <select name="cargoSelect" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white">
                       ${CARGOS_HIERARQUIA.map(
                         c => `<option value="${escapeHtml(c)}" ${form.cargoSelect === c ? 'selected' : ''}>${escapeHtml(c)}</option>`
                       ).join('')}
@@ -1711,15 +1730,15 @@
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label class="block text-xs font-semibold text-slate-300 mb-1">Cargo Personalizado (opcional — sobrescreve a lista)</label>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Cargo Personalizado (opcional)</label>
                     <input type="text" name="cargoCustom" value="${escapeHtml(
                       form.cargoCustom
-                    )}" placeholder="Digite exatamente o cargo se não estiver na lista" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500" />
+                    )}" placeholder="Cargo exato se não estiver na lista" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white focus:outline-none focus:border-amber-500" />
                   </div>
 
                   <div>
                     <label class="block text-xs font-semibold text-slate-300 mb-1">Presença Inicial</label>
-                    <select name="presenca" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white">
+                    <select name="presenca" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white">
                       ${['Presente', 'Ausente', 'Afastado', 'Férias']
                         .map(pr => `<option value="${pr}" ${form.presenca === pr ? 'selected' : ''}>${pr}</option>`)
                         .join('')}
@@ -1731,21 +1750,21 @@
                   <label class="block text-xs font-semibold text-slate-300 mb-1">Observação</label>
                   <input type="text" name="observacao" value="${escapeHtml(
                     form.observacao
-                  )}" placeholder="Opcional (ex.: habilitado empilhadeira retrátil, folga compensatória...)" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
+                  )}" placeholder="Opcional (ex.: habilitado empilhadeira retrátil...)" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white" />
                 </div>
 
-                <label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
-                  <input type="checkbox" name="ativo" ${
+                <label class="flex items-center gap-2.5 text-xs text-slate-300 cursor-pointer py-1">
+                  <input type="checkbox" name="ativo" class="w-4 h-4 rounded bg-slate-950 border-slate-700 text-amber-500" ${
                     form.ativo ? 'checked' : ''
-                  } class="rounded bg-slate-950 border-slate-700 text-amber-500" />
+                  } />
                   <span>Funcionário ativo no quadro</span>
                 </label>
 
-                <div class="flex justify-end gap-2 pt-2">
-                  <button type="button" onclick="limparFormFuncionario(); state.ui.funcionariosTab = 'presenca'; render();" class="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300">
+                <div class="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
+                  <button type="button" onclick="limparFormFuncionario(); state.ui.funcionariosTab = 'presenca'; render();" class="w-full sm:w-auto min-h-[42px] px-4 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300">
                     Voltar para Presença
                   </button>
-                  <button type="submit" class="px-5 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 transition">
+                  <button type="submit" class="w-full sm:w-auto min-h-[42px] px-5 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 transition">
                     ${state.ui.funcionarioEditandoId ? 'Salvar Alterações' : 'Salvar Funcionário'}
                   </button>
                 </div>
@@ -1754,30 +1773,30 @@
           `
               : `
             <div class="space-y-4">
-              <div class="flex flex-wrap items-center justify-between gap-3">
-                <div class="flex flex-wrap items-center gap-2">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="flex flex-wrap items-center gap-1.5">
                   ${['TODOS', 'T1', 'T2', 'T3']
                     .map(
                       t => `
-                    <button onclick="state.ui.filtros.funcionarioTurno = '${t}'; render();" class="px-3 py-1.5 rounded-xl text-xs font-semibold ${
+                    <button onclick="state.ui.filtros.funcionarioTurno = '${t}'; render();" class="min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-semibold ${
                         turnoFiltro === t
                           ? 'bg-amber-500 text-slate-950 font-bold'
                           : 'bg-slate-900 text-slate-300 border border-slate-800'
-                      }">${t === 'TODOS' ? 'Todos os Turnos' : `Turno ${t}`}</button>
+                      }">${t === 'TODOS' ? 'Todos' : `Turno ${t}`}</button>
                   `
                     )
                     .join('')}
                 </div>
 
-                <div class="flex flex-wrap items-center gap-2">
+                <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                   <input
                     type="text"
                     value="${escapeHtml(state.ui.filtros.funcionarioBusca)}"
                     oninput="state.ui.filtros.funcionarioBusca = this.value; render();"
                     placeholder="Buscar nome, matrícula ou cargo..."
-                    class="bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500"
+                    class="w-full sm:w-56 min-h-[40px] bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white focus:outline-none focus:border-amber-500"
                   />
-                  <button onclick="limparFormFuncionario(); state.ui.funcionariosTab = 'cadastro'; render();" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition">
+                  <button onclick="limparFormFuncionario(); state.ui.funcionariosTab = 'cadastro'; render();" class="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition shrink-0">
                     ${iconSvg('plus', 'w-4 h-4')}
                     <span>Novo Funcionário</span>
                   </button>
@@ -1787,14 +1806,14 @@
               ${
                 filtrados.length === 0
                   ? `
-                <div class="p-10 rounded-2xl bg-slate-900/60 border border-dashed border-slate-800 text-center space-y-2">
+                <div class="p-8 sm:p-10 rounded-2xl bg-slate-900/60 border border-dashed border-slate-800 text-center space-y-2">
                   <div class="text-sm font-semibold text-slate-300">Nenhum funcionário encontrado</div>
                   <p class="text-xs text-slate-500">Clique em "Novo Funcionário" para cadastrar ou ajuste os filtros.</p>
                 </div>
               `
                   : `
-                <div class="overflow-x-auto rounded-2xl bg-slate-900 border border-slate-800">
-                  <table class="w-full text-left text-xs">
+                <div class="table-scroll overflow-x-auto rounded-2xl bg-slate-900 border border-slate-800">
+                  <table class="w-full min-w-[720px] text-left text-xs">
                     <thead class="bg-slate-950 text-slate-400 uppercase font-mono border-b border-slate-800">
                       <tr>
                         <th class="px-4 py-3">Matrícula</th>
@@ -1818,7 +1837,7 @@
                           <td class="px-4 py-3">
                             <select
                               onchange="atualizarPresencaFuncionario('${f.id}', this.value)"
-                              class="px-2.5 py-1 rounded-lg border text-xs font-bold bg-slate-950 ${
+                              class="min-h-[36px] px-2.5 py-1 rounded-lg border text-xs font-bold bg-slate-950 ${
                                 presencaBadge[f.presenca] || presencaBadge.Presente
                               }"
                             >
@@ -1837,18 +1856,18 @@
                               value="${escapeHtml(f.observacao || '')}"
                               onchange="atualizarObservacaoFuncionario('${f.id}', this.value)"
                               placeholder="Observação..."
-                              class="w-44 bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1 text-xs text-slate-200 focus:outline-none focus:border-amber-500"
+                              class="w-40 sm:w-44 min-h-[36px] bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1 text-xs text-slate-200 focus:outline-none focus:border-amber-500"
                             />
                           </td>
                           <td class="px-4 py-3 text-right whitespace-nowrap space-x-1">
                             <button onclick="editarFuncionario('${
                               f.id
-                            }')" title="Editar" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 align-middle">
+                            }')" title="Editar" class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 align-middle">
                               ${iconSvg('edit', 'w-3.5 h-3.5')}
                             </button>
                             <button onclick="excluirFuncionario('${
                               f.id
-                            }')" title="Excluir" class="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-950 text-slate-400 hover:text-rose-300 align-middle">
+                            }')" title="Excluir" class="p-2 rounded-lg bg-slate-800 hover:bg-rose-950 text-slate-400 hover:text-rose-300 align-middle">
                               ${iconSvg('trash', 'w-3.5 h-3.5')}
                             </button>
                           </td>
@@ -2128,17 +2147,17 @@
 
       return `
         <div class="flex flex-col h-full bg-slate-925 border-r border-slate-800/90 text-slate-100 select-none">
-          <div class="p-4 border-b border-slate-800/80 flex items-center justify-between">
-            <div onclick="setRota('visao-geral')" title="Ir para o início" class="flex items-center gap-3 cursor-pointer group">
-              <div class="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/40 group-hover:bg-amber-500/25 flex items-center justify-center text-amber-400 shadow-inner transition">
+          <div class="p-4 border-b border-slate-800/80 flex items-center justify-between gap-2">
+            <div onclick="setRota('visao-geral')" title="Ir para o início" class="flex items-center gap-3 cursor-pointer group min-w-0">
+              <div class="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/40 group-hover:bg-amber-500/25 flex items-center justify-center text-amber-400 shadow-inner transition shrink-0">
                 ${iconSvg('truck', 'w-5 h-5')}
               </div>
-              <div>
-                <div class="text-[11px] font-mono uppercase tracking-wider text-amber-400 font-bold">CONTROLE OPERACIONAL</div>
-                <div class="text-sm font-extrabold text-white tracking-tight group-hover:text-amber-300 transition">Torre Logística</div>
+              <div class="min-w-0">
+                <div class="text-[11px] font-mono uppercase tracking-wider text-amber-400 font-bold truncate">CONTROLE OPERACIONAL</div>
+                <div class="text-sm font-extrabold text-white tracking-tight group-hover:text-amber-300 transition truncate">Torre Logística</div>
               </div>
             </div>
-            <button onclick="state.ui.mobileMenuOpen = false; render();" class="lg:hidden p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
+            <button onclick="state.ui.mobileMenuOpen = false; render();" aria-label="Fechar menu" class="lg:hidden min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
               ${iconSvg('close', 'w-5 h-5')}
             </button>
           </div>
@@ -2152,7 +2171,7 @@
               <select
                 onchange="trocarUsuarioSessao(this.value)"
                 aria-label="Selecionar Operador Ativo"
-                class="min-w-0 flex-1 bg-emerald-950/30 border border-emerald-500/30 rounded-lg px-2.5 py-2 text-xs text-emerald-400 font-semibold focus:outline-none focus:border-emerald-400 transition"
+                class="min-w-0 flex-1 min-h-[40px] bg-emerald-950/30 border border-emerald-500/30 rounded-lg px-2.5 py-2 text-xs text-emerald-400 font-semibold focus:outline-none focus:border-emerald-400 transition"
               >
                 ${usuariosAtivos
                   .map(
@@ -2172,24 +2191,24 @@
               </span>
             </div>
 
-            <div class="flex items-center justify-between text-[11px] text-slate-400">
+            <div class="flex items-center justify-between gap-2 text-[11px] text-slate-400">
               <span class="truncate">Cargo: <strong class="text-slate-200">${escapeHtml(usuarioLogado.cargo)}</strong></span>
-              <span class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-mono">${escapeHtml(usuarioLogado.perfil)}</span>
+              <span class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-mono shrink-0">${escapeHtml(usuarioLogado.perfil)}</span>
             </div>
 
             <div class="grid grid-cols-2 gap-1.5 pt-1">
               <button
                 onclick="passarTurno()"
-                class="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition shadow-sm"
+                class="min-h-[38px] flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition shadow-sm"
               >
-                ${iconSvg('swap', 'w-3.5 h-3.5')}
+                ${iconSvg('swap', 'w-3.5 h-3.5 shrink-0')}
                 <span>Passar Turno</span>
               </button>
               <button
-                onclick="state.ui.modalBriefingOpen = true; render();"
-                class="flex items-center justify-center gap-1 px-2.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs border border-slate-700 transition"
+                onclick="state.ui.modalBriefingOpen = true; state.ui.mobileMenuOpen = false; render();"
+                class="min-h-[38px] flex items-center justify-center gap-1 px-2.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs border border-slate-700 transition"
               >
-                <span>Pendências Herdadas</span>
+                <span class="truncate">Pendências</span>
               </button>
             </div>
           </div>
@@ -2207,17 +2226,17 @@
                 return `
                 <button
                   onclick="setRota('${item.id}')"
-                  class="w-full flex items-center justify-between px-3 py-2.5 rounded-xl border text-xs sm:text-sm transition ${activeClasses}"
+                  class="w-full min-h-[42px] flex items-center justify-between px-3 py-2.5 rounded-xl border text-xs sm:text-sm transition ${activeClasses}"
                 >
-                  <span class="flex items-center gap-2.5 truncate">
-                    <span class="${active ? 'text-amber-400' : item.highlight ? 'text-amber-400/80' : 'text-slate-500'}">
+                  <span class="flex items-center gap-2.5 min-w-0">
+                    <span class="shrink-0 ${active ? 'text-amber-400' : item.highlight ? 'text-amber-400/80' : 'text-slate-500'}">
                       ${iconSvg(item.icon, 'w-4 h-4')}
                     </span>
                     <span class="truncate">${escapeHtml(item.label)}</span>
                   </span>
                   ${
                     item.badge !== null
-                      ? `<span class="ml-2 px-2 py-0.5 rounded-full text-[11px] font-mono font-bold ${
+                      ? `<span class="ml-2 shrink-0 px-2 py-0.5 rounded-full text-[11px] font-mono font-bold ${
                           active
                             ? 'bg-amber-500 text-slate-950'
                             : item.badge > 0
@@ -2235,7 +2254,7 @@
           <div class="p-3 border-t border-slate-800/80 space-y-1.5">
             <button
               onclick="acessoRapidoAdmin()"
-              class="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-xs text-slate-300 transition"
+              class="w-full min-h-[40px] flex items-center justify-between px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-xs text-slate-300 transition"
             >
               <span class="flex items-center gap-2">
                 <span class="w-2 h-2 rounded-full ${isAdmin() ? 'bg-emerald-400' : 'bg-amber-400'}"></span>
@@ -2245,7 +2264,7 @@
             </button>
             <button
               onclick="sairParaLogin()"
-              class="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-xs font-semibold text-slate-400 hover:text-white transition"
+              class="w-full min-h-[40px] flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-xs font-semibold text-slate-400 hover:text-white transition"
             >
               <span>Trocar Operador / Tela de Login</span>
             </button>
@@ -2272,66 +2291,68 @@
       };
 
       let badgeNuvem = `
-        <button onclick="setRota('admin-usuarios')" title="Clique para conectar seu Google Drive" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-slate-400 border border-slate-700 transition">
-          ${iconSvg('cloud', 'w-3.5 h-3.5 text-slate-400')}
-          <span>Base Local</span>
+        <button onclick="setRota('admin-usuarios')" title="Clique para conectar seu Google Drive" class="min-h-[36px] inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-slate-400 border border-slate-700 transition">
+          ${iconSvg('cloud', 'w-3.5 h-3.5 text-slate-400 shrink-0')}
+          <span class="hidden sm:inline">Base Local</span>
+          <span class="sm:hidden">Local</span>
         </button>
       `;
 
       if (temDrive) {
         if (drive.status === 'sincronizando') {
           badgeNuvem = `
-            <span class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/40">
-              ${iconSvg('refresh', 'w-3.5 h-3.5 animate-spin')}
+            <span class="min-h-[36px] inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/40">
+              ${iconSvg('refresh', 'w-3.5 h-3.5 animate-spin shrink-0')}
               <span>Sincronizando...</span>
             </span>
           `;
         } else if (drive.status === 'erro') {
           badgeNuvem = `
-            <button onclick="sincronizarDoDrive(false)" title="Falha na última sincronização. Clique para tentar novamente." class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/40 transition">
-              ${iconSvg('cloud', 'w-3.5 h-3.5')}
-              <span>Erro Drive • Tentar</span>
+            <button onclick="sincronizarDoDrive(false)" title="Falha na última sincronização. Clique para tentar novamente." class="min-h-[36px] inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/40 transition">
+              ${iconSvg('cloud', 'w-3.5 h-3.5 shrink-0')}
+              <span>Erro Drive</span>
             </button>
           `;
         } else {
           badgeNuvem = `
-            <button onclick="sincronizarDoDrive(false)" title="Clique para puxar atualizações do Google Drive agora" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/40 transition">
-              ${iconSvg('cloud', 'w-3.5 h-3.5 text-emerald-400')}
-              <span>Drive Conectado${drive.ultimaSincronizacao ? ` (${escapeHtml(drive.ultimaSincronizacao)})` : ''}</span>
+            <button onclick="sincronizarDoDrive(false)" title="Clique para puxar atualizações do Google Drive agora" class="min-h-[36px] inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/40 transition">
+              ${iconSvg('cloud', 'w-3.5 h-3.5 text-emerald-400 shrink-0')}
+              <span>Drive${drive.ultimaSincronizacao ? ` <span class="hidden md:inline">(${escapeHtml(drive.ultimaSincronizacao)})</span>` : ''}</span>
             </button>
           `;
         }
       }
 
       return `
-        <header class="sticky top-0 z-30 bg-slate-950/90 backdrop-blur-md border-b border-slate-800/90 px-4 sm:px-6 py-3">
-          <div class="flex flex-wrap items-center justify-between gap-3">
-            <div class="flex items-center gap-3">
-              <button onclick="state.ui.mobileMenuOpen = true; render();" class="lg:hidden p-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-200 hover:border-amber-500/50">
+        <header class="sticky top-0 z-30 bg-slate-950/90 backdrop-blur-md border-b border-slate-800/90 px-3 sm:px-6 py-2.5 sm:py-3">
+          <div class="flex flex-wrap items-center justify-between gap-2.5">
+            <div class="flex items-center gap-2.5 min-w-0 flex-1">
+              <button onclick="state.ui.mobileMenuOpen = true; render();" aria-label="Abrir menu" class="lg:hidden min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl bg-slate-900 border border-slate-800 text-slate-200 hover:border-amber-500/50 shrink-0">
                 ${iconSvg('menu', 'w-5 h-5')}
               </button>
-              <div>
-                <h1 class="text-base sm:text-xl font-bold text-white tracking-tight">${escapeHtml(rotaTitulos[state.ui.rotaAtiva] || 'Torre de Controle Logística')}</h1>
-                <p class="text-xs text-slate-400 flex flex-wrap items-center gap-1.5 mt-0.5">
-                  <span class="px-2 py-0.5 rounded-md font-mono font-bold bg-blue-500/15 border border-blue-500/40 text-blue-400">Turno ${escapeHtml(state.sessao.turnoAtivo)}</span>
-                  <span>• Operador:</span>
-                  <span class="text-emerald-400 font-semibold">${escapeHtml(usuario.nome)}</span>
+              <div class="min-w-0">
+                <h1 class="text-sm sm:text-xl font-bold text-white tracking-tight truncate">${escapeHtml(rotaTitulos[state.ui.rotaAtiva] || 'Torre de Controle Logística')}</h1>
+                <p class="text-[11px] sm:text-xs text-slate-400 flex flex-wrap items-center gap-1 mt-0.5 truncate">
+                  <span class="px-1.5 py-0.5 rounded-md font-mono font-bold bg-blue-500/15 border border-blue-500/40 text-blue-400">Turno ${escapeHtml(state.sessao.turnoAtivo)}</span>
+                  <span class="hidden sm:inline">•</span>
+                  <span class="text-emerald-400 font-semibold truncate">${escapeHtml(usuario.nome)}</span>
                 </p>
               </div>
             </div>
 
-            <div class="flex flex-wrap items-center gap-2">
+            <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
               ${badgeNuvem}
-              <button onclick="passarTurno()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-amber-300 border border-amber-500/30 transition">
-                ${iconSvg('swap', 'w-4 h-4')}
-                <span>Passar Turno</span>
+              <button onclick="passarTurno()" class="min-h-[36px] inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-amber-300 border border-amber-500/30 transition">
+                ${iconSvg('swap', 'w-4 h-4 shrink-0')}
+                <span class="hidden sm:inline">Passar Turno</span>
               </button>
-              <button onclick="state.ui.modalBriefingOpen = true; render();" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 transition">
+              <button onclick="state.ui.modalBriefingOpen = true; render();" class="hidden md:inline-flex min-h-[36px] items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 transition">
                 <span>Pendências Herdadas</span>
               </button>
-              <button onclick="acessoRapidoAdmin()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold transition">
-                ${iconSvg('admin', 'w-4 h-4')}
-                <span>Admin (0000)</span>
+              <button onclick="acessoRapidoAdmin()" class="min-h-[36px] inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold transition">
+                ${iconSvg('admin', 'w-4 h-4 shrink-0')}
+                <span class="hidden sm:inline">Admin (0000)</span>
+                <span class="sm:hidden">0000</span>
               </button>
             </div>
           </div>
@@ -2339,8 +2360,8 @@
           ${
             state.sessao.briefingTurno && state.sessao.briefingTurno !== 'Nenhuma pendência herdada.'
               ? `
-            <div class="mt-2.5 px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between gap-3 text-xs">
-              <div class="text-amber-200">
+            <div class="mt-2.5 px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-start sm:items-center justify-between gap-2 text-xs">
+              <div class="text-amber-200 break-words min-w-0">
                 <strong class="font-mono uppercase text-amber-400 mr-1.5">[Briefing ${escapeHtml(state.sessao.turnoAtivo)}]</strong>
                 ${escapeHtml(state.sessao.briefingTurno)}
               </div>
@@ -2378,13 +2399,13 @@
         return `
           <div class="p-4 rounded-2xl bg-slate-900/90 border ${
             doca.status === 'Ocupada' ? 'border-amber-500/40' : 'border-slate-800'
-          } flex flex-col justify-between gap-3">
+          } flex flex-col justify-between gap-3 min-w-0">
             <div class="flex items-start justify-between gap-2">
-              <div>
-                <span class="text-xs font-mono text-slate-400">${escapeHtml(doca.patio)}</span>
+              <div class="min-w-0">
+                <span class="text-[11px] font-mono text-slate-400 block truncate">${escapeHtml(doca.patio)}</span>
                 <div class="text-2xl font-extrabold font-mono text-white mt-0.5">${escapeHtml(doca.codigo)}</div>
               </div>
-              <span class="px-2.5 py-1 rounded-full text-xs font-bold border ${statusStyles[doca.status] || statusStyles.Livre}">
+              <span class="px-2.5 py-1 rounded-full text-xs font-bold border shrink-0 ${statusStyles[doca.status] || statusStyles.Livre}">
                 ${doca.status === 'Manutencao' ? 'Manutenção' : escapeHtml(doca.status)}
               </span>
             </div>
@@ -2393,12 +2414,12 @@
               pedido
                 ? `
               <div class="p-3 rounded-xl bg-slate-950/90 border border-slate-800 space-y-1.5 text-xs">
-                <div class="flex items-center justify-between">
-                  <span class="font-mono font-bold text-amber-400">${escapeHtml(pedido.codigo)}</span>
-                  <span class="font-mono font-bold text-white bg-slate-800 px-2 py-0.5 rounded">${escapeHtml(pedido.placa)}</span>
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-mono font-bold text-amber-400 truncate">${escapeHtml(pedido.codigo)}</span>
+                  <span class="font-mono font-bold text-white bg-slate-800 px-2 py-0.5 rounded shrink-0">${escapeHtml(pedido.placa)}</span>
                 </div>
                 <div class="text-slate-300 truncate">Motorista: <strong>${escapeHtml(pedido.motorista)}</strong></div>
-                <div class="text-slate-400">Etapa: <span class="text-sky-300 font-semibold">${escapeHtml(pedido.etapa)}</span></div>
+                <div class="text-slate-400 break-words">Etapa: <span class="text-sky-300 font-semibold">${escapeHtml(pedido.etapa)}</span></div>
               </div>
             `
                 : `
@@ -2411,16 +2432,16 @@
             <div class="flex items-center justify-between gap-2 pt-1">
               ${
                 doca.status === 'Livre'
-                  ? `<button onclick="setRota('aguardando-rua')" class="flex-1 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 transition">Chamar da Fila</button>`
+                  ? `<button onclick="setRota('aguardando-rua')" class="flex-1 min-h-[38px] px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 transition">Chamar da Fila</button>`
                   : doca.status === 'Ocupada' && pedido
                   ? `<button onclick="setRota('${
                       pedido.tipo === 'Recebimento' ? 'recebimento' : 'expedicao'
-                    }')" class="flex-1 px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition">Gerenciar Etapa</button>`
+                    }')" class="flex-1 min-h-[38px] px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition">Gerenciar Etapa</button>`
                   : `<div class="flex-1 text-xs text-rose-300 font-medium">Bloqueada para manutenção</div>`
               }
               ${
                 doca.status !== 'Ocupada'
-                  ? `<button onclick="alternarManutencaoDoca('${doca.id}')" title="Alternar Manutenção" class="px-2.5 py-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-xs text-slate-400 hover:text-slate-200 transition">
+                  ? `<button onclick="alternarManutencaoDoca('${doca.id}')" title="Alternar Manutenção" class="min-h-[38px] px-2.5 py-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-xs text-slate-400 hover:text-slate-200 transition">
                       ${doca.status === 'Manutencao' ? 'Liberar' : 'Manut.'}
                     </button>`
                   : ''
@@ -2431,33 +2452,33 @@
       }
 
       return `
-        <div class="space-y-6">
-          <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <div class="space-y-5 sm:space-y-6">
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             ${kpis
               .map(
                 k => `
-              <button onclick="${k.acao}" class="text-left p-4 rounded-2xl bg-slate-900/90 hover:bg-slate-900 border ${k.cor} transition group">
-                <div class="text-xs font-semibold uppercase tracking-wider text-slate-400 group-hover:text-slate-300">${k.label}</div>
-                <div class="text-3xl font-extrabold font-mono text-white mt-1.5">${k.valor}</div>
-                <div class="text-xs text-slate-500 mt-1">${k.sub}</div>
+              <button onclick="${k.acao}" class="text-left p-3.5 sm:p-4 rounded-2xl bg-slate-900/90 hover:bg-slate-900 border ${k.cor} transition group min-w-0">
+                <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 group-hover:text-slate-300 truncate">${k.label}</div>
+                <div class="text-2xl sm:text-3xl font-extrabold font-mono text-white mt-1">${k.valor}</div>
+                <div class="text-[11px] sm:text-xs text-slate-500 mt-1 truncate">${k.sub}</div>
               </button>
             `
               )
               .join('')}
           </div>
 
-          <div class="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-slate-900/70 border border-slate-800">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl bg-slate-900/70 border border-slate-800">
             <div>
               <h2 class="text-sm font-bold text-white">Ações Rápidas da Operação</h2>
               <p class="text-xs text-slate-400">Registre chegadas de veículos na rua e novos pedidos.</p>
             </div>
-            <div class="flex flex-wrap gap-2">
-              <button onclick="state.ui.modalNovaRuaOpen = true; render();" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition">
-                ${iconSvg('plus', 'w-4 h-4')}
+            <div class="grid grid-cols-1 sm:flex gap-2">
+              <button onclick="state.ui.modalNovaRuaOpen = true; render();" class="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition">
+                ${iconSvg('plus', 'w-4 h-4 shrink-0')}
                 <span>Registrar Veículo na Rua</span>
               </button>
-              <button onclick="abrirModalNovoPedido()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-semibold border border-slate-700 transition">
-                ${iconSvg('plus', 'w-4 h-4')}
+              <button onclick="abrirModalNovoPedido()" class="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-semibold border border-slate-700 transition">
+                ${iconSvg('plus', 'w-4 h-4 shrink-0')}
                 <span>Novo Pedido Direto</span>
               </button>
             </div>
@@ -2466,7 +2487,7 @@
           <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <div class="space-y-3">
               <div class="flex items-center justify-between">
-                <h3 class="text-sm font-bold uppercase tracking-wider text-sky-400 font-mono">Pátio 1 • Recebimento</h3>
+                <h3 class="text-xs sm:text-sm font-bold uppercase tracking-wider text-sky-400 font-mono">Pátio 1 • Recebimento</h3>
                 <span class="text-xs text-slate-400">1 Doca</span>
               </div>
               <div class="grid grid-cols-1 gap-4">
@@ -2476,10 +2497,10 @@
 
             <div class="lg:col-span-2 space-y-3">
               <div class="flex items-center justify-between">
-                <h3 class="text-sm font-bold uppercase tracking-wider text-amber-400 font-mono">Pátio 2 • Expedição</h3>
+                <h3 class="text-xs sm:text-sm font-bold uppercase tracking-wider text-amber-400 font-mono">Pátio 2 • Expedição</h3>
                 <span class="text-xs text-slate-400">3 Docas (E-01 a E-03)</span>
               </div>
-              <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
                 ${docasPatio2.map(renderCardDoca).join('')}
               </div>
             </div>
@@ -2492,13 +2513,13 @@
       const fila = filaPorPrioridade();
 
       return `
-        <div class="space-y-5">
-          <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="space-y-4 sm:space-y-5">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h2 class="text-base font-bold text-white">Aguardando Carregamento (${fila.length})</h2>
               <p class="text-xs text-slate-400">Ordenados por prioridade (P1 Urgente primeiro).</p>
             </div>
-            <button onclick="state.ui.modalNovaRuaOpen = true; render();" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition">
+            <button onclick="state.ui.modalNovaRuaOpen = true; render();" class="w-full sm:w-auto min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition">
               ${iconSvg('plus', 'w-4 h-4')}
               <span>Adicionar Veículo à Fila</span>
             </button>
@@ -2507,7 +2528,7 @@
           ${
             fila.length === 0
               ? `
-            <div class="p-10 rounded-2xl bg-slate-900/60 border border-dashed border-slate-800 text-center space-y-2">
+            <div class="p-8 sm:p-10 rounded-2xl bg-slate-900/60 border border-dashed border-slate-800 text-center space-y-2">
               <div class="text-sm font-semibold text-slate-300">Nenhum veículo aguardando carregamento</div>
               <p class="text-xs text-slate-500">A fila está zerada. Clique em "Adicionar Veículo à Fila" para iniciar.</p>
             </div>
@@ -2521,12 +2542,12 @@
                   return `
                 <div class="p-4 rounded-2xl bg-slate-900 border ${
                   prioKey === 'P1' ? 'border-rose-500/60' : 'border-slate-800'
-                } space-y-3">
-                  <div class="flex items-start justify-between gap-2">
-                    <div>
-                      <div class="flex items-center gap-2">
+                } space-y-3 min-w-0">
+                  <div class="flex flex-wrap items-start justify-between gap-2">
+                    <div class="min-w-0">
+                      <div class="flex flex-wrap items-center gap-1.5">
                         <span class="px-2 py-0.5 rounded bg-slate-800 font-mono text-xs text-slate-300">#${idx + 1}</span>
-                        <span class="text-lg font-extrabold font-mono text-white">${escapeHtml(item.placa)}</span>
+                        <span class="text-base sm:text-lg font-extrabold font-mono text-white">${escapeHtml(item.placa)}</span>
                         <span class="px-2 py-0.5 rounded-md border text-[11px] font-bold ${prio.cor}">${prio.nome}</span>
                       </div>
                       <div class="text-xs text-slate-400 mt-1">Pedido: <strong class="text-amber-300 font-mono">${escapeHtml(
@@ -2540,7 +2561,7 @@
                     }">${escapeHtml(item.patioDestino)}</span>
                   </div>
 
-                  <div class="text-xs space-y-1 text-slate-300">
+                  <div class="text-xs space-y-1 text-slate-300 break-words">
                     <div>Motorista: <strong>${escapeHtml(item.motorista)}</strong></div>
                     <div>Transportadora: <span class="text-slate-400">${escapeHtml(item.transportadora)}</span></div>
                     ${item.observacao ? `<div class="text-slate-400 italic">Obs.: ${escapeHtml(item.observacao)}</div>` : ''}
@@ -2548,16 +2569,16 @@
 
                   <div class="flex items-center justify-between gap-2 pt-1">
                     <label class="text-[11px] text-slate-400">Prioridade:</label>
-                    <select onchange="alterarPrioridade('${item.id}', this.value)" class="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white">
+                    <select onchange="alterarPrioridade('${item.id}', this.value)" class="min-h-[38px] px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white">
                       ${opcoesPrioridade(prioKey)}
                     </select>
                   </div>
 
                   <div class="flex items-center gap-2 pt-2 border-t border-slate-800">
-                    <button onclick="chamarParaDoca('${item.id}')" class="flex-1 px-3 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold transition">
+                    <button onclick="chamarParaDoca('${item.id}')" class="flex-1 min-h-[40px] px-3 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold transition">
                       Chamar para Doca
                     </button>
-                    <button onclick="removerAguardandoRua('${item.id}')" title="Remover da fila" class="p-2 rounded-xl bg-slate-800 hover:bg-rose-950 text-slate-400 hover:text-rose-300 transition">
+                    <button onclick="removerAguardandoRua('${item.id}')" title="Remover da fila" aria-label="Remover da fila" class="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl bg-slate-800 hover:bg-rose-950 text-slate-400 hover:text-rose-300 transition">
                       ${iconSvg('trash', 'w-4 h-4')}
                     </button>
                   </div>
@@ -2598,23 +2619,23 @@
       return `
         <div class="p-4 sm:p-5 rounded-2xl bg-slate-900 border ${
           isRec ? 'border-sky-500/30' : 'border-amber-500/30'
-        } space-y-4">
+        } space-y-4 min-w-0">
           <div class="flex flex-wrap items-start justify-between gap-2">
-            <div>
-              <div class="flex items-center gap-2">
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-1.5">
                 <span class="px-2.5 py-0.5 rounded-md text-xs font-bold ${
                   isRec ? 'bg-sky-500/15 text-sky-300' : 'bg-amber-500/15 text-amber-300'
                 }">${isRec ? 'RECEBIMENTO' : 'EXPEDIÇÃO'}</span>
-                <span class="font-mono font-extrabold text-base text-white">${escapeHtml(ped.codigo)}</span>
+                <span class="font-mono font-extrabold text-sm sm:text-base text-white">${escapeHtml(ped.codigo)}</span>
                 <span class="px-2 py-0.5 rounded bg-slate-800 font-mono text-xs text-slate-200">${escapeHtml(ped.placa)}</span>
               </div>
-              <p class="text-xs text-slate-400 mt-1">
+              <p class="text-xs text-slate-400 mt-1 break-words">
                 Motorista: <strong class="text-slate-200">${escapeHtml(ped.motorista)}</strong> • Transp.: ${escapeHtml(
         ped.transportadora
       )}
               </p>
             </div>
-            <div class="text-right">
+            <div class="text-left sm:text-right shrink-0">
               <span class="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 font-mono text-xs text-amber-400 font-bold">
                 Doca: ${doca ? escapeHtml(doca.codigo) : 'Sem Doca'}
               </span>
@@ -2623,7 +2644,7 @@
           </div>
 
           <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 flex flex-wrap items-center justify-between gap-2">
-            <div class="text-xs">
+            <div class="text-xs break-words">
               <span class="text-slate-400">Etapa atual:</span>
               <strong class="text-emerald-400 ml-1">${escapeHtml(ped.etapa)}</strong>
             </div>
@@ -2644,7 +2665,7 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label class="block text-[11px] font-semibold text-slate-400 mb-1">Responsável Recebimento</label>
-                <select onchange="atualizarResponsavelPedido('${ped.id}', 'responsavelRecebimentoId', this.value)" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-100">
+                <select onchange="atualizarResponsavelPedido('${ped.id}', 'responsavelRecebimentoId', this.value)" class="w-full min-h-[40px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-100">
                   <option value="">-- Selecionar --</option>
                   ${usuariosAtivos
                     .map(
@@ -2658,7 +2679,7 @@
               </div>
               <div>
                 <label class="block text-[11px] font-semibold text-slate-400 mb-1">Responsável Conferência</label>
-                <select onchange="atualizarResponsavelPedido('${ped.id}', 'responsavelConferenciaId', this.value)" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-100">
+                <select onchange="atualizarResponsavelPedido('${ped.id}', 'responsavelConferenciaId', this.value)" class="w-full min-h-[40px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-100">
                   <option value="">-- Selecionar --</option>
                   ${usuariosAtivos
                     .map(
@@ -2689,7 +2710,7 @@
                   return `
                   <button
                     onclick="${fn}"
-                    class="px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${
+                    class="min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${
                       isCurrent
                         ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300'
                         : isFinalRec
@@ -2710,8 +2731,8 @@
           ${
             !isRec
               ? `
-            <div class="pt-3 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2">
-              <span class="text-xs text-slate-400">
+            <div class="pt-3 border-t border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <span class="text-xs text-slate-400 break-words">
                 ${
                   ped.nfSaida
                     ? `NF: <strong class="text-slate-200">${escapeHtml(ped.nfSaida.numeroNfe)}</strong> • Lote: <strong class="text-amber-300">${escapeHtml(
@@ -2723,7 +2744,7 @@
               <button
                 onclick="expedirELiberarVeiculo('${ped.id}')"
                 ${!ped.nfSaida ? 'disabled' : ''}
-                class="px-4 py-2 rounded-xl text-xs font-bold transition ${
+                class="w-full sm:w-auto min-h-[40px] px-4 py-2 rounded-xl text-xs font-bold transition shrink-0 ${
                   ped.nfSaida
                     ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 cursor-pointer'
                     : 'bg-slate-800 text-slate-500 cursor-not-allowed'
@@ -2746,26 +2767,26 @@
       const tipoModal = filtroForcado || 'Expedicao';
 
       return `
-        <div class="space-y-5">
-          <div class="flex flex-wrap items-center justify-between gap-3">
-            <div class="flex flex-wrap items-center gap-2">
+        <div class="space-y-4 sm:space-y-5">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-1.5">
               ${
                 !filtroForcado
                   ? `
-                <button onclick="state.ui.filtros.pedidoTipo = 'TODOS'; render();" class="px-3 py-1.5 rounded-xl text-xs font-semibold ${
+                <button onclick="state.ui.filtros.pedidoTipo = 'TODOS'; render();" class="min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-semibold ${
                   filtro === 'TODOS' ? 'bg-amber-500 text-slate-950 font-bold' : 'bg-slate-900 text-slate-300 border border-slate-800'
                 }">Todos (${pedidosEmOp.length})</button>
-                <button onclick="state.ui.filtros.pedidoTipo = 'Recebimento'; render();" class="px-3 py-1.5 rounded-xl text-xs font-semibold ${
+                <button onclick="state.ui.filtros.pedidoTipo = 'Recebimento'; render();" class="min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-semibold ${
                   filtro === 'Recebimento' ? 'bg-sky-500 text-slate-950 font-bold' : 'bg-slate-900 text-slate-300 border border-slate-800'
                 }">Recebimento (${pedidosEmOp.filter(p => p.tipo === 'Recebimento').length})</button>
-                <button onclick="state.ui.filtros.pedidoTipo = 'Expedicao'; render();" class="px-3 py-1.5 rounded-xl text-xs font-semibold ${
+                <button onclick="state.ui.filtros.pedidoTipo = 'Expedicao'; render();" class="min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-semibold ${
                   filtro === 'Expedicao' ? 'bg-amber-500 text-slate-950 font-bold' : 'bg-slate-900 text-slate-300 border border-slate-800'
                 }">Expedição (${pedidosEmOp.filter(p => p.tipo === 'Expedicao').length})</button>
               `
                   : `<span class="text-xs text-slate-400">Exibindo ${filtrados.length} operação(ões) ativa(s)</span>`
               }
             </div>
-            <button onclick="abrirModalNovoPedido('${tipoModal}')" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition">
+            <button onclick="abrirModalNovoPedido('${tipoModal}')" class="w-full sm:w-auto min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition">
               ${iconSvg('plus', 'w-4 h-4')}
               <span>Novo Pedido em Operação</span>
             </button>
@@ -2774,7 +2795,7 @@
           ${
             filtrados.length === 0
               ? `
-            <div class="p-10 rounded-2xl bg-slate-900/60 border border-dashed border-slate-800 text-center space-y-2">
+            <div class="p-8 sm:p-10 rounded-2xl bg-slate-900/60 border border-dashed border-slate-800 text-center space-y-2">
               <div class="text-sm font-semibold text-slate-300">Nenhum pedido em operação nesta visão</div>
               <p class="text-xs text-slate-500">Chame um veículo da fila de rua ou crie um novo pedido diretamente.</p>
             </div>
@@ -2793,7 +2814,7 @@
       const expedidos = state.pedidos.filter(p => p.status === 'Expedido');
 
       return `
-        <div class="space-y-5">
+        <div class="space-y-4 sm:space-y-5">
           <div>
             <h2 class="text-base font-bold text-white">Veículos & Pedidos Expedidos (${expedidos.length})</h2>
             <p class="text-xs text-slate-400">Histórico de cargas expedidas e liberadas com Nota Fiscal de Saída e Lote.</p>
@@ -2802,14 +2823,14 @@
           ${
             expedidos.length === 0
               ? `
-            <div class="p-10 rounded-2xl bg-slate-900/60 border border-dashed border-slate-800 text-center space-y-2">
+            <div class="p-8 sm:p-10 rounded-2xl bg-slate-900/60 border border-dashed border-slate-800 text-center space-y-2">
               <div class="text-sm font-semibold text-slate-300">Nenhum veículo expedido ainda</div>
               <p class="text-xs text-slate-500">Quando uma expedição tiver a NF-e emitida e o veículo liberado, ela aparecerá aqui.</p>
             </div>
           `
               : `
-            <div class="overflow-x-auto rounded-2xl bg-slate-900 border border-slate-800">
-              <table class="w-full text-left text-xs">
+            <div class="table-scroll overflow-x-auto rounded-2xl bg-slate-900 border border-slate-800">
+              <table class="w-full min-w-[680px] text-left text-xs">
                 <thead class="bg-slate-950 text-slate-400 uppercase font-mono border-b border-slate-800">
                   <tr>
                     <th class="px-4 py-3">Pedido</th>
@@ -2859,20 +2880,20 @@
       const lista = state.pendencias.filter(p => (filtro === 'TODAS' ? true : p.status === filtro));
 
       return `
-        <div class="space-y-5">
-          <div class="flex flex-wrap items-center justify-between gap-3">
-            <div class="flex flex-wrap items-center gap-2">
-              <button onclick="state.ui.filtros.pendenciaStatus = 'TODAS'; render();" class="px-3 py-1.5 rounded-xl text-xs font-semibold ${
+        <div class="space-y-4 sm:space-y-5">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button onclick="state.ui.filtros.pendenciaStatus = 'TODAS'; render();" class="min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-semibold ${
                 filtro === 'TODAS' ? 'bg-amber-500 text-slate-950 font-bold' : 'bg-slate-900 text-slate-300 border border-slate-800'
               }">Todas (${state.pendencias.length})</button>
-              <button onclick="state.ui.filtros.pendenciaStatus = 'Aberta'; render();" class="px-3 py-1.5 rounded-xl text-xs font-semibold ${
+              <button onclick="state.ui.filtros.pendenciaStatus = 'Aberta'; render();" class="min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-semibold ${
                 filtro === 'Aberta' ? 'bg-rose-500 text-white font-bold' : 'bg-slate-900 text-slate-300 border border-slate-800'
               }">Abertas (${state.pendencias.filter(p => p.status === 'Aberta').length})</button>
-              <button onclick="state.ui.filtros.pendenciaStatus = 'Resolvida'; render();" class="px-3 py-1.5 rounded-xl text-xs font-semibold ${
+              <button onclick="state.ui.filtros.pendenciaStatus = 'Resolvida'; render();" class="min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-semibold ${
                 filtro === 'Resolvida' ? 'bg-emerald-500 text-slate-950 font-bold' : 'bg-slate-900 text-slate-300 border border-slate-800'
               }">Resolvidas (${state.pendencias.filter(p => p.status === 'Resolvida').length})</button>
             </div>
-            <button onclick="state.ui.modalNovaPendenciaOpen = true; render();" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition">
+            <button onclick="state.ui.modalNovaPendenciaOpen = true; render();" class="w-full sm:w-auto min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition">
               ${iconSvg('plus', 'w-4 h-4')}
               <span>Nova Pendência</span>
             </button>
@@ -2881,7 +2902,7 @@
           ${
             lista.length === 0
               ? `
-            <div class="p-10 rounded-2xl bg-slate-900/60 border border-dashed border-slate-800 text-center space-y-2">
+            <div class="p-8 sm:p-10 rounded-2xl bg-slate-900/60 border border-dashed border-slate-800 text-center space-y-2">
               <div class="text-sm font-semibold text-slate-300">Nenhuma pendência registrada</div>
               <p class="text-xs text-slate-500">Tudo limpo no turno ${escapeHtml(state.sessao.turnoAtivo)}.</p>
             </div>
@@ -2893,10 +2914,10 @@
                   p => `
                 <div class="p-4 rounded-2xl bg-slate-900 border ${
                   p.status === 'Aberta' ? 'border-rose-500/30' : 'border-slate-800 opacity-80'
-                } space-y-3">
+                } space-y-3 min-w-0">
                   <div class="flex items-start justify-between gap-2">
-                    <div>
-                      <div class="flex items-center gap-2">
+                    <div class="min-w-0">
+                      <div class="flex flex-wrap items-center gap-1.5">
                         <span class="px-2 py-0.5 rounded text-[11px] font-bold ${
                           p.prioridade === 'Alta'
                             ? 'bg-rose-500/20 text-rose-300'
@@ -2904,30 +2925,30 @@
                             ? 'bg-amber-500/20 text-amber-300'
                             : 'bg-slate-800 text-slate-300'
                         }">${escapeHtml(p.prioridade)}</span>
-                        <span class="text-xs text-slate-400 font-mono">${escapeHtml(p.categoria)} • Turno ${escapeHtml(p.turno)}</span>
+                        <span class="text-[11px] text-slate-400 font-mono">${escapeHtml(p.categoria)} • Turno ${escapeHtml(p.turno)}</span>
                       </div>
-                      <h3 class="text-sm font-bold text-white mt-1.5">${escapeHtml(p.titulo)}</h3>
+                      <h3 class="text-sm font-bold text-white mt-1.5 break-words">${escapeHtml(p.titulo)}</h3>
                     </div>
-                    <span class="px-2.5 py-1 rounded-full text-xs font-bold ${
+                    <span class="px-2.5 py-1 rounded-full text-xs font-bold shrink-0 ${
                       p.status === 'Aberta' ? 'bg-rose-500/15 text-rose-300' : 'bg-emerald-500/15 text-emerald-300'
                     }">${escapeHtml(p.status)}</span>
                   </div>
 
-                  ${p.descricao ? `<p class="text-xs text-slate-300">${escapeHtml(p.descricao)}</p>` : ''}
+                  ${p.descricao ? `<p class="text-xs text-slate-300 break-words">${escapeHtml(p.descricao)}</p>` : ''}
 
                   <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800 text-xs">
-                    <span class="text-slate-400">Resp.: <strong class="text-slate-200">${escapeHtml(
+                    <span class="text-slate-400 truncate">Resp.: <strong class="text-slate-200">${escapeHtml(
                       getNomeUsuario(p.responsavelId)
                     )}</strong></span>
                     <div class="flex items-center gap-2">
-                      <button onclick="alternarStatusPendencia('${p.id}')" class="px-3 py-1.5 rounded-xl font-semibold ${
+                      <button onclick="alternarStatusPendencia('${p.id}')" class="min-h-[36px] px-3 py-1.5 rounded-xl font-semibold ${
                         p.status === 'Aberta'
                           ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold'
                           : 'bg-slate-800 text-slate-200'
                       }">
                         ${p.status === 'Aberta' ? 'Marcar Resolvida' : 'Reabrir'}
                       </button>
-                      <button onclick="removerPendencia('${p.id}')" class="p-1.5 rounded-xl bg-slate-800 hover:bg-rose-950 text-slate-400 hover:text-rose-300">
+                      <button onclick="removerPendencia('${p.id}')" aria-label="Excluir pendência" class="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl bg-slate-800 hover:bg-rose-950 text-slate-400 hover:text-rose-300">
                         ${iconSvg('trash', 'w-4 h-4')}
                       </button>
                     </div>
@@ -2954,16 +2975,16 @@
       const conteudoTabela =
         state.programacoes.length === 0
           ? `
-        <div class="p-12 rounded-2xl bg-slate-900/60 border border-dashed border-slate-800 text-center space-y-2">
+        <div class="p-8 sm:p-12 rounded-2xl bg-slate-900/60 border border-dashed border-slate-800 text-center space-y-2">
           <div class="text-base font-semibold text-slate-300">Nenhuma programação agendada</div>
           <p class="text-xs text-slate-500">Cadastre janelas de recebimento ou expedição ou ative o Modo TV LED para exibição em painel.</p>
         </div>
       `
           : `
-        <div id="tv-scroll-container" class="${
+        <div id="tv-scroll-container" class="table-scroll ${
           tv.enabled ? 'max-h-[calc(100vh-140px)] overflow-y-auto' : 'overflow-x-auto'
         } rounded-2xl bg-slate-900 border border-slate-800">
-          <table class="w-full text-left ${scaleClasses[tv.scale] || scaleClasses.normal}">
+          <table class="w-full min-w-[700px] text-left ${scaleClasses[tv.scale] || scaleClasses.normal}">
             <thead class="bg-slate-950 text-amber-400 uppercase font-mono border-b border-slate-800 sticky top-0">
               <tr>
                 <th class="px-4 py-3.5">Janela</th>
@@ -2999,13 +3020,13 @@
                   ${
                     !tv.enabled
                       ? `
-                    <td class="px-4 py-3.5 text-right space-x-1.5">
+                    <td class="px-4 py-3.5 text-right whitespace-nowrap space-x-1.5">
                       ${
                         prog.status === 'Programado'
-                          ? `<button onclick="converterProgramacaoParaRua('${prog.id}')" class="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold">Enviar p/ Rua</button>`
+                          ? `<button onclick="converterProgramacaoParaRua('${prog.id}')" class="min-h-[34px] px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold">Enviar p/ Rua</button>`
                           : ''
                       }
-                      <button onclick="removerProgramacao('${prog.id}')" class="p-1.5 rounded-xl bg-slate-800 hover:bg-rose-950 text-slate-400 hover:text-rose-300 align-middle">
+                      <button onclick="removerProgramacao('${prog.id}')" class="p-2 rounded-xl bg-slate-800 hover:bg-rose-950 text-slate-400 hover:text-rose-300 align-middle">
                         ${iconSvg('trash', 'w-4 h-4')}
                       </button>
                     </td>
@@ -3023,33 +3044,33 @@
 
       if (tv.enabled) {
         return `
-          <div class="fixed inset-0 z-50 bg-slate-950 p-4 sm:p-6 flex flex-col gap-4">
-            <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800">
-              <div class="flex items-center gap-3">
-                <span class="px-3 py-1 rounded-lg bg-amber-500 text-slate-950 font-mono font-extrabold text-sm">PAINEL TV LED</span>
-                <h2 class="text-lg sm:text-2xl font-extrabold text-white">Programações • Turno ${escapeHtml(state.sessao.turnoAtivo)}</h2>
+          <div class="fixed inset-0 z-50 bg-slate-950 p-3 sm:p-6 flex flex-col gap-4">
+            <div class="flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b border-slate-800">
+              <div class="flex items-center gap-2.5">
+                <span class="px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 font-mono font-extrabold text-xs sm:text-sm">PAINEL TV LED</span>
+                <h2 class="text-sm sm:text-2xl font-extrabold text-white">Programações • Turno ${escapeHtml(state.sessao.turnoAtivo)}</h2>
               </div>
               <div class="flex flex-wrap items-center gap-2">
                 <div class="flex rounded-xl bg-slate-900 border border-slate-800 p-1">
                   ${['normal', 'grande', 'xl']
                     .map(
                       sc => `
-                    <button onclick="setTvScale('${sc}')" class="px-3 py-1 rounded-lg text-xs font-bold uppercase ${
+                    <button onclick="setTvScale('${sc}')" class="min-h-[34px] px-2.5 sm:px-3 py-1 rounded-lg text-xs font-bold uppercase ${
                         tv.scale === sc ? 'bg-amber-500 text-slate-950' : 'text-slate-400 hover:text-white'
                       }">${sc}</button>
                   `
                     )
                     .join('')}
                 </div>
-                <button onclick="toggleTvAutoScroll()" class="px-3.5 py-2 rounded-xl text-xs font-bold border ${
+                <button onclick="toggleTvAutoScroll()" class="min-h-[38px] px-3 py-2 rounded-xl text-xs font-bold border ${
                   tv.autoScroll
                     ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300'
                     : 'bg-slate-900 border-slate-700 text-slate-300'
                 }">
                   Auto-Scroll: ${tv.autoScroll ? 'ON' : 'OFF'}
                 </button>
-                <button onclick="toggleTvMode()" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold">
-                  Sair do Modo TV
+                <button onclick="toggleTvMode()" class="min-h-[38px] px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold">
+                  Sair
                 </button>
               </div>
             </div>
@@ -3061,20 +3082,20 @@
       }
 
       return `
-        <div class="space-y-5">
-          <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="space-y-4 sm:space-y-5">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h2 class="text-base font-bold text-white">Programações & Janelas (${state.programacoes.length})</h2>
               <p class="text-xs text-slate-400">Agendamentos de recebimento e expedição com suporte ao Modo TV LED.</p>
             </div>
-            <div class="flex flex-wrap items-center gap-2">
-              <button onclick="toggleTvMode()" class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-amber-300 border border-amber-500/40 text-xs font-bold transition">
-                ${iconSvg('tv', 'w-4 h-4')}
+            <div class="grid grid-cols-2 sm:flex items-center gap-2">
+              <button onclick="toggleTvMode()" class="min-h-[42px] inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-amber-300 border border-amber-500/40 text-xs font-bold transition">
+                ${iconSvg('tv', 'w-4 h-4 shrink-0')}
                 <span>Modo TV LED</span>
               </button>
-              <button onclick="state.ui.modalNovaProgramacaoOpen = true; render();" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition">
-                ${iconSvg('plus', 'w-4 h-4')}
-                <span>Nova Programação</span>
+              <button onclick="state.ui.modalNovaProgramacaoOpen = true; render();" class="min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition">
+                ${iconSvg('plus', 'w-4 h-4 shrink-0')}
+                <span>Nova Program.</span>
               </button>
             </div>
           </div>
@@ -3101,18 +3122,18 @@
       });
 
       return `
-        <div class="space-y-6">
+        <div class="space-y-5 sm:space-y-6">
           <div class="p-4 sm:p-5 rounded-2xl bg-slate-900 border ${
             adminOk ? 'border-emerald-500/40' : 'border-amber-500/40'
           } flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-            <div class="space-y-1">
-              <div class="flex items-center gap-2">
+            <div class="space-y-1 min-w-0">
+              <div class="flex flex-wrap items-center gap-2">
                 <span class="px-2.5 py-0.5 rounded-full text-xs font-mono font-bold ${
                   adminOk ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'
                 }">
                   ${adminOk ? 'MODO ADMINISTRADOR ATIVO' : 'MODO OPERADOR'}
                 </span>
-                <span class="text-xs text-slate-400">Usuário atual: <strong class="text-white">${escapeHtml(
+                <span class="text-xs text-slate-400 break-words">Usuário atual: <strong class="text-white">${escapeHtml(
                   usuarioLogado.nome
                 )}</strong> (Matrícula <strong class="font-mono text-amber-400">${escapeHtml(
         usuarioLogado.matricula
@@ -3123,22 +3144,22 @@
               </p>
             </div>
 
-            <div class="flex flex-wrap items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
               ${
                 !adminOk
                   ? `
-                <button onclick="acessoRapidoAdmin()" class="px-4 py-2.5 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 transition">
+                <button onclick="acessoRapidoAdmin()" class="w-full sm:w-auto min-h-[40px] px-4 py-2.5 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 transition">
                   Entrar como Admin (0000)
                 </button>
               `
                   : ''
               }
-              <button onclick="exportarJson()" class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 transition">
-                ${iconSvg('download', 'w-4 h-4 text-emerald-400')}
+              <button onclick="exportarJson()" class="flex-1 sm:flex-initial min-h-[40px] inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 transition">
+                ${iconSvg('download', 'w-4 h-4 text-emerald-400 shrink-0')}
                 <span>Exportar JSON</span>
               </button>
-              <label class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 cursor-pointer transition">
-                ${iconSvg('upload', 'w-4 h-4 text-sky-400')}
+              <label class="flex-1 sm:flex-initial min-h-[40px] inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 cursor-pointer transition">
+                ${iconSvg('upload', 'w-4 h-4 text-sky-400 shrink-0')}
                 <span>Importar JSON</span>
                 <input type="file" accept=".json,application/json" onchange="importarJson(event)" class="hidden" />
               </label>
@@ -3150,8 +3171,8 @@
           } space-y-4">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
-                <div class="flex items-center gap-2">
-                  ${iconSvg('cloud', 'w-5 h-5 text-sky-400')}
+                <div class="flex flex-wrap items-center gap-2">
+                  ${iconSvg('cloud', 'w-5 h-5 text-sky-400 shrink-0')}
                   <h3 class="text-sm font-bold text-white">Integração com Google Drive (Base de Dados)</h3>
                   <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
                     drive.url ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30' : 'bg-slate-800 text-slate-300'
@@ -3178,12 +3199,12 @@
                   name="driveUrl"
                   value="${escapeHtml(drive.url)}"
                   placeholder="https://script.google.com/macros/s/AKfycb.../exec"
-                  class="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs sm:text-sm font-mono text-sky-300 focus:outline-none focus:border-sky-400"
+                  class="mt-1 w-full min-h-[42px] px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-base sm:text-sm font-mono text-sky-300 focus:outline-none focus:border-sky-400"
                 />
               </label>
 
               <div class="flex flex-wrap items-center gap-2">
-                <button type="submit" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold bg-sky-500 hover:bg-sky-400 text-slate-950 transition">
+                <button type="submit" class="w-full sm:w-auto min-h-[40px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold bg-sky-500 hover:bg-sky-400 text-slate-950 transition">
                   ${iconSvg('cloud', 'w-4 h-4')}
                   <span>Salvar URL e Conectar</span>
                 </button>
@@ -3191,15 +3212,15 @@
                 ${
                   drive.url
                     ? `
-                  <button type="button" onclick="sincronizarDoDrive(false)" class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-bold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/40 transition">
+                  <button type="button" onclick="sincronizarDoDrive(false)" class="flex-1 sm:flex-initial min-h-[40px] inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-bold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/40 transition">
                     ${iconSvg('refresh', 'w-4 h-4')}
-                    <span>Puxar Dados do Drive</span>
+                    <span>Puxar Dados</span>
                   </button>
-                  <button type="button" onclick="enviarParaDrive(getDriveApiUrl(), null, false)" class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 transition">
+                  <button type="button" onclick="enviarParaDrive(getDriveApiUrl(), null, false)" class="flex-1 sm:flex-initial min-h-[40px] inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 transition">
                     ${iconSvg('upload', 'w-4 h-4 text-amber-400')}
-                    <span>Enviar Base Atual para o Drive</span>
+                    <span>Enviar Base</span>
                   </button>
-                  <button type="button" onclick="desconectarGoogleDrive()" class="px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-rose-950/60 hover:bg-rose-900/60 text-rose-300 border border-rose-500/30 transition">
+                  <button type="button" onclick="desconectarGoogleDrive()" class="w-full sm:w-auto min-h-[40px] px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-rose-950/60 hover:bg-rose-900/60 text-rose-300 border border-rose-500/30 transition">
                     Desconectar
                   </button>
                 `
@@ -3224,17 +3245,17 @@
                     ? `
                   <button
                     onclick="if(!isAdmin()){ showToast('Ative o Administrador (0000) primeiro.', 'error'); return; } state.ui.confirmarZerarBaseStep = 1; render();"
-                    class="px-4 py-2.5 rounded-xl text-xs font-bold bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-500/40 transition"
+                    class="w-full sm:w-auto min-h-[40px] px-4 py-2.5 rounded-xl text-xs font-bold bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-500/40 transition"
                   >
                     Zerar Base Operacional
                   </button>
                 `
                     : `
                   <span class="text-xs text-rose-300 font-semibold">Confirmar limpeza total?</span>
-                  <button onclick="zerarBaseOperacional()" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-500 text-white transition">
+                  <button onclick="zerarBaseOperacional()" class="min-h-[38px] px-3.5 py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-500 text-white transition">
                     Sim, Zerar Tudo Agora
                   </button>
-                  <button onclick="state.ui.confirmarZerarBaseStep = 0; render();" class="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300">
+                  <button onclick="state.ui.confirmarZerarBaseStep = 0; render();" class="min-h-[38px] px-3 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300">
                     Cancelar
                   </button>
                 `
@@ -3261,19 +3282,19 @@
                   <label class="block text-xs font-semibold text-slate-300 mb-1">Nome Completo *</label>
                   <input type="text" name="nome" required value="${escapeHtml(
                     form.nome
-                  )}" placeholder="Ex.: João Pedro Almeida" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500" />
+                  )}" placeholder="Ex.: João Pedro Almeida" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white focus:outline-none focus:border-amber-500" />
                 </div>
 
                 <div class="grid grid-cols-2 gap-3">
                   <div>
                     <label class="block text-xs font-semibold text-slate-300 mb-1">Matrícula *</label>
-                    <input type="text" name="matricula" required value="${escapeHtml(
+                    <input type="text" inputmode="numeric" name="matricula" required value="${escapeHtml(
                       form.matricula
-                    )}" placeholder="Ex.: 1045" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-amber-500" />
+                    )}" placeholder="Ex.: 1045" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs font-mono text-white focus:outline-none focus:border-amber-500" />
                   </div>
                   <div>
                     <label class="block text-xs font-semibold text-slate-300 mb-1">Turno</label>
-                    <select name="turno" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500">
+                    <select name="turno" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white focus:outline-none focus:border-amber-500">
                       ${['T1', 'T2', 'T3', 'ADM']
                         .map(t => `<option value="${t}" ${form.turno === t ? 'selected' : ''}>${t}</option>`)
                         .join('')}
@@ -3285,66 +3306,68 @@
                   <label class="block text-xs font-semibold text-slate-300 mb-1">Cargo / Função</label>
                   <input type="text" name="cargo" value="${escapeHtml(
                     form.cargo
-                  )}" placeholder="Ex.: Conferente / Analista" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500" />
+                  )}" placeholder="Ex.: Conferente / Analista" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white focus:outline-none focus:border-amber-500" />
                 </div>
 
                 <div>
                   <label class="block text-xs font-semibold text-slate-300 mb-1">Perfil de Acesso</label>
-                  <select name="perfil" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500">
+                  <select name="perfil" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white focus:outline-none focus:border-amber-500">
                     <option value="Operador" ${form.perfil === 'Operador' ? 'selected' : ''}>Operador</option>
                     <option value="Administrador" ${form.perfil === 'Administrador' ? 'selected' : ''}>Administrador</option>
                   </select>
                 </div>
 
                 <label class="flex items-center gap-2 text-xs text-slate-300 pt-1 cursor-pointer">
-                  <input type="checkbox" name="ativo" ${
+                  <input type="checkbox" name="ativo" class="w-4 h-4 rounded bg-slate-950 border-slate-700 text-amber-500 focus:ring-amber-500" ${
                     form.ativo ? 'checked' : ''
-                  } class="rounded bg-slate-950 border-slate-700 text-amber-500 focus:ring-amber-500" />
+                  } />
                   <span>Usuário ativo (disponível nos seletores operacionais)</span>
                 </label>
 
-                <button type="submit" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition">
+                <button type="submit" class="w-full min-h-[42px] py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition">
                   ${state.ui.usuarioEditandoId ? 'Salvar Alterações' : 'Cadastrar Usuário'}
                 </button>
               </form>
             </div>
 
-            <div class="lg:col-span-8 p-4 sm:p-5 rounded-2xl bg-slate-900 border border-slate-800 space-y-4">
+            <div class="lg:col-span-8 p-4 sm:p-5 rounded-2xl bg-slate-900 border border-slate-800 space-y-4 min-w-0">
               <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <h3 class="text-sm font-bold text-white">Usuários Cadastrados (${usuariosFiltrados.length})</h3>
                   <p class="text-xs text-slate-400">Gerencie usuários de acesso e operadores da Torre.</p>
                 </div>
 
-                <div class="flex flex-wrap items-center gap-2">
+                <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                   <input
                     type="text"
                     value="${escapeHtml(state.ui.filtros.usuarioBusca)}"
                     oninput="state.ui.filtros.usuarioBusca = this.value; render();"
                     placeholder="Buscar nome ou matrícula..."
-                    class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500"
+                    class="w-full sm:w-48 min-h-[38px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white focus:outline-none focus:border-amber-500"
                   />
                   ${
                     !state.ui.confirmarRestaurarUsuarios
                       ? `
-                    <button onclick="state.ui.confirmarRestaurarUsuarios = true; render();" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-300 border border-slate-700">
+                    <button onclick="state.ui.confirmarRestaurarUsuarios = true; render();" class="min-h-[38px] px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-300 border border-slate-700">
                       Restaurar Padrão
                     </button>
                   `
                       : `
-                    <button onclick="restaurarUsuariosPadrao()" class="px-3 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-bold">
-                      Confirmar
-                    </button>
-                    <button onclick="state.ui.confirmarRestaurarUsuarios = false; render();" class="px-2.5 py-2 rounded-xl bg-slate-800 text-xs text-slate-300">
-                      Não
-                    </button>
+                    <div class="flex items-center gap-1.5">
+                      <button onclick="restaurarUsuariosPadrao()" class="flex-1 min-h-[38px] px-3 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-bold">
+                        Confirmar
+                      </button>
+                      <button onclick="state.ui.confirmarRestaurarUsuarios = false; render();" class="min-h-[38px] px-2.5 py-2 rounded-xl bg-slate-800 text-xs text-slate-300">
+                        Não
+                      </button>
+                    </div>
                   `
                   }
                 </div>
               </div>
 
-              <div class="overflow-x-auto rounded-xl border border-slate-800">
-                <table class="w-full text-left text-xs">
+              <div class="table-scroll overflow-x-auto rounded-xl border border-slate-800">
+                <table class="w-full min-w-[640px] text-left text-xs">
                   <thead class="bg-slate-950 text-slate-400 uppercase font-mono border-b border-slate-800">
                     <tr>
                       <th class="px-3.5 py-3">Matrícula</th>
@@ -3383,23 +3406,23 @@
                         <td class="px-3.5 py-3 text-right whitespace-nowrap space-x-1">
                           <button onclick="trocarUsuarioSessao('${
                             u.id
-                          }')" title="Assumir sessão com este usuário" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-semibold text-amber-300">
+                          }')" title="Assumir sessão com este usuário" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-semibold text-amber-300">
                             Usar
                           </button>
                           <button onclick="editarUsuario('${
                             u.id
-                          }')" title="Editar" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 align-middle">
+                          }')" title="Editar" class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 align-middle">
                             ${iconSvg('edit', 'w-3.5 h-3.5')}
                           </button>
                           ${
                             u.matricula !== '0000'
                               ? `
-                            <button onclick="alternarAtivoUsuario('${u.id}')" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-300">
+                            <button onclick="alternarAtivoUsuario('${u.id}')" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-300">
                               ${u.ativo ? 'Desativar' : 'Ativar'}
                             </button>
                             <button onclick="excluirUsuario('${
                               u.id
-                            }')" title="Excluir" class="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-950 text-slate-400 hover:text-rose-300 align-middle">
+                            }')" title="Excluir" class="p-2 rounded-lg bg-slate-800 hover:bg-rose-950 text-slate-400 hover:text-rose-300 align-middle">
                               ${iconSvg('trash', 'w-3.5 h-3.5')}
                             </button>
                           `
@@ -3419,6 +3442,17 @@
       `;
     }
 
+    function fecharModais() {
+      state.ui.modalBriefingOpen = false;
+      state.ui.modalNovaRuaOpen = false;
+      state.ui.modalNovoPedidoOpen = false;
+      state.ui.modalNfSaidaPedidoId = null;
+      state.ui.modalNovaPendenciaOpen = false;
+      state.ui.modalNovaProgramacaoOpen = false;
+      state.ui.passagem = null;
+      render();
+    }
+
     function renderModals() {
       const usuariosAtivos = getUsuariosAtivos();
       const docasLivres = state.docas.filter(d => d.status === 'Livre');
@@ -3426,18 +3460,18 @@
 
       if (state.ui.modalBriefingOpen) {
         html += `
-          <div class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-            <div class="w-full max-w-lg bg-slate-900 border border-slate-700 rounded-2xl p-5 space-y-4 shadow-2xl">
+          <div onclick="if(event.target===this) fecharModais();" class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+            <div class="w-full sm:max-w-lg max-h-[92vh] overflow-y-auto bg-slate-900 border-t sm:border border-slate-700 rounded-t-2xl sm:rounded-2xl p-4 sm:p-5 space-y-4 shadow-2xl">
               <div class="flex items-center justify-between">
                 <h3 class="text-base font-bold text-white">Pendências Herdadas & Turno</h3>
-                <button onclick="state.ui.modalBriefingOpen = false; render();" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
+                <button onclick="state.ui.modalBriefingOpen = false; render();" class="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
                   ${iconSvg('close', 'w-5 h-5')}
                 </button>
               </div>
               <form onsubmit="salvarBriefing(event)" class="space-y-3">
                 <div>
                   <label class="block text-xs font-semibold text-slate-300 mb-1">Turno Ativo</label>
-                  <select name="turnoAtivo" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white">
+                  <select name="turnoAtivo" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white">
                     ${['T1', 'T2', 'T3']
                       .map(t => `<option value="${t}" ${state.sessao.turnoAtivo === t ? 'selected' : ''}>${t}</option>`)
                       .join('')}
@@ -3445,13 +3479,13 @@
                 </div>
                 <div>
                   <label class="block text-xs font-semibold text-slate-300 mb-1">Resumo / Pendências Herdadas do Turno Anterior</label>
-                  <textarea name="briefingTurno" rows="4" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500">${escapeHtml(
+                  <textarea name="briefingTurno" rows="4" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white focus:outline-none focus:border-amber-500">${escapeHtml(
                     state.sessao.briefingTurno
                   )}</textarea>
                 </div>
-                <div class="flex justify-end gap-2 pt-2">
-                  <button type="button" onclick="state.ui.modalBriefingOpen = false; render();" class="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300">Cancelar</button>
-                  <button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950">Salvar Briefing</button>
+                <div class="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
+                  <button type="button" onclick="state.ui.modalBriefingOpen = false; render();" class="w-full sm:w-auto min-h-[42px] px-4 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300">Cancelar</button>
+                  <button type="submit" class="w-full sm:w-auto min-h-[42px] px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950">Salvar Briefing</button>
                 </div>
               </form>
             </div>
@@ -3461,11 +3495,11 @@
 
       if (state.ui.modalNovaRuaOpen) {
         html += `
-          <div class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-            <div class="w-full max-w-lg bg-slate-900 border border-slate-700 rounded-2xl p-5 space-y-4 shadow-2xl">
+          <div onclick="if(event.target===this) fecharModais();" class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+            <div class="w-full sm:max-w-lg max-h-[92vh] overflow-y-auto bg-slate-900 border-t sm:border border-slate-700 rounded-t-2xl sm:rounded-2xl p-4 sm:p-5 space-y-4 shadow-2xl">
               <div class="flex items-center justify-between">
-                <h3 class="text-base font-bold text-white">Adicionar Veículo em Aguardando Carregamento</h3>
-                <button onclick="state.ui.modalNovaRuaOpen = false; render();" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
+                <h3 class="text-base font-bold text-white">Adicionar Veículo em Aguardando</h3>
+                <button onclick="state.ui.modalNovaRuaOpen = false; render();" class="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
                   ${iconSvg('close', 'w-5 h-5')}
                 </button>
               </div>
@@ -3473,11 +3507,11 @@
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label class="block text-xs font-semibold text-slate-300 mb-1">Placa do Veículo *</label>
-                    <input type="text" name="placa" required placeholder="ABC-1D23" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono uppercase text-white" />
+                    <input type="text" name="placa" required placeholder="ABC-1D23" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs font-mono uppercase text-white" />
                   </div>
                   <div>
                     <label class="block text-xs font-semibold text-slate-300 mb-1">Pátio de Destino *</label>
-                    <select name="patioDestino" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white">
+                    <select name="patioDestino" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white">
                       <option value="Patio 1 - Recebimento">Patio 1 - Recebimento (Doca R-01)</option>
                       <option value="Patio 2 - Expedicao">Patio 2 - Expedicao (Docas E-01..E-03)</option>
                     </select>
@@ -3486,32 +3520,32 @@
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label class="block text-xs font-semibold text-slate-300 mb-1">Motorista *</label>
-                    <input type="text" name="motorista" required placeholder="Nome do motorista" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
+                    <input type="text" name="motorista" required placeholder="Nome do motorista" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white" />
                   </div>
                   <div>
                     <label class="block text-xs font-semibold text-slate-300 mb-1">Transportadora</label>
-                    <input type="text" name="transportadora" placeholder="Nome da transportadora" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
+                    <input type="text" name="transportadora" placeholder="Nome da transportadora" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white" />
                   </div>
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label class="block text-xs font-semibold text-slate-300 mb-1">Número do Pedido / Carga</label>
-                    <input type="text" name="numeroPedido" placeholder="Ex.: PED-2026" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white" />
+                    <input type="text" name="numeroPedido" placeholder="Ex.: PED-2026" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs font-mono text-white" />
                   </div>
                   <div>
                     <label class="block text-xs font-semibold text-slate-300 mb-1">Prioridade</label>
-                    <select name="prioridade" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white">
+                    <select name="prioridade" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white">
                       ${opcoesPrioridade('P3')}
                     </select>
                   </div>
                 </div>
                 <div>
                   <label class="block text-xs font-semibold text-slate-300 mb-1">Observação</label>
-                  <input type="text" name="observacao" placeholder="Opcional" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
+                  <input type="text" name="observacao" placeholder="Opcional" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white" />
                 </div>
-                <div class="flex justify-end gap-2 pt-2">
-                  <button type="button" onclick="state.ui.modalNovaRuaOpen = false; render();" class="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300">Cancelar</button>
-                  <button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950">Adicionar à Fila</button>
+                <div class="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
+                  <button type="button" onclick="state.ui.modalNovaRuaOpen = false; render();" class="w-full sm:w-auto min-h-[42px] px-4 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300">Cancelar</button>
+                  <button type="submit" class="w-full sm:w-auto min-h-[42px] px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950">Adicionar à Fila</button>
                 </div>
               </form>
             </div>
@@ -3524,11 +3558,11 @@
         const isExpModal = tipoAtual === 'Expedicao';
 
         html += `
-          <div class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-            <div class="w-full max-w-lg bg-slate-900 border border-slate-700 rounded-2xl p-5 space-y-4 shadow-2xl">
+          <div onclick="if(event.target===this) fecharModais();" class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+            <div class="w-full sm:max-w-lg max-h-[92vh] overflow-y-auto bg-slate-900 border-t sm:border border-slate-700 rounded-t-2xl sm:rounded-2xl p-4 sm:p-5 space-y-4 shadow-2xl">
               <div class="flex items-center justify-between">
                 <h3 class="text-base font-bold text-white">Novo Pedido em Operação</h3>
-                <button onclick="state.ui.modalNovoPedidoOpen = false; render();" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
+                <button onclick="state.ui.modalNovoPedidoOpen = false; render();" class="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
                   ${iconSvg('close', 'w-5 h-5')}
                 </button>
               </div>
@@ -3536,14 +3570,14 @@
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label class="block text-xs font-semibold text-slate-300 mb-1">Fluxo Operacional *</label>
-                    <select name="tipo" onchange="state.ui.novoPedidoTipoForm = this.value; render();" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white">
+                    <select name="tipo" onchange="state.ui.novoPedidoTipoForm = this.value; render();" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white">
                       <option value="Recebimento" ${tipoAtual === 'Recebimento' ? 'selected' : ''}>Recebimento (Pátio 1)</option>
                       <option value="Expedicao" ${tipoAtual === 'Expedicao' ? 'selected' : ''}>Expedição (Pátio 2)</option>
                     </select>
                   </div>
                   <div>
                     <label class="block text-xs font-semibold text-slate-300 mb-1">Doca Livre (Opcional)</label>
-                    <select name="docaId" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white">
+                    <select name="docaId" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs font-mono text-white">
                       <option value="">-- Sem Doca Acoplada --</option>
                       ${docasLivres
                         .map(
@@ -3557,21 +3591,21 @@
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label class="block text-xs font-semibold text-slate-300 mb-1">Código do Pedido</label>
-                    <input type="text" name="codigo" placeholder="Ex.: PED-8801" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white" />
+                    <input type="text" name="codigo" placeholder="Ex.: PED-8801" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs font-mono text-white" />
                   </div>
                   <div>
                     <label class="block text-xs font-semibold text-slate-300 mb-1">Placa *</label>
-                    <input type="text" name="placa" required placeholder="XYZ-9A87" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono uppercase text-white" />
+                    <input type="text" name="placa" required placeholder="XYZ-9A87" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs font-mono uppercase text-white" />
                   </div>
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label class="block text-xs font-semibold text-slate-300 mb-1">Motorista *</label>
-                    <input type="text" name="motorista" required placeholder="Nome do motorista" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
+                    <input type="text" name="motorista" required placeholder="Nome do motorista" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white" />
                   </div>
                   <div>
                     <label class="block text-xs font-semibold text-slate-300 mb-1">Transportadora</label>
-                    <input type="text" name="transportadora" placeholder="Transportadora" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
+                    <input type="text" name="transportadora" placeholder="Transportadora" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white" />
                   </div>
                 </div>
                 ${
@@ -3580,11 +3614,11 @@
                   <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label class="block text-xs font-semibold text-slate-300 mb-1">NF (Expedição)</label>
-                      <input type="text" name="nfExpedicao" placeholder="Ex.: 00045821" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white" />
+                      <input type="text" name="nfExpedicao" placeholder="Ex.: 00045821" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs font-mono text-white" />
                     </div>
                     <div>
                       <label class="block text-xs font-semibold text-amber-300 mb-1">Lote (Expedição)</label>
-                      <input type="text" name="loteExpedicao" placeholder="Ex.: LT-2026-09" class="w-full bg-slate-950 border border-amber-500/40 rounded-xl px-3 py-2 text-xs font-mono text-amber-300" />
+                      <input type="text" name="loteExpedicao" placeholder="Ex.: LT-2026-09" class="w-full min-h-[42px] bg-slate-950 border border-amber-500/40 rounded-xl px-3 py-2 text-base sm:text-xs font-mono text-amber-300" />
                     </div>
                   </div>
                 `
@@ -3592,7 +3626,7 @@
                   <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label class="block text-xs font-semibold text-slate-300 mb-1">Resp. Recebimento (se P1)</label>
-                      <select name="responsavelRecebimentoId" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white">
+                      <select name="responsavelRecebimentoId" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white">
                         <option value="">-- Selecionar --</option>
                         ${usuariosAtivos
                           .map(u => `<option value="${escapeHtml(u.id)}">${escapeHtml(u.nome)}</option>`)
@@ -3601,7 +3635,7 @@
                     </div>
                     <div>
                       <label class="block text-xs font-semibold text-slate-300 mb-1">Resp. Conferência (se P1)</label>
-                      <select name="responsavelConferenciaId" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white">
+                      <select name="responsavelConferenciaId" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white">
                         <option value="">-- Selecionar --</option>
                         ${usuariosAtivos
                           .map(u => `<option value="${escapeHtml(u.id)}">${escapeHtml(u.nome)}</option>`)
@@ -3611,9 +3645,9 @@
                   </div>
                 `
                 }
-                <div class="flex justify-end gap-2 pt-2">
-                  <button type="button" onclick="state.ui.modalNovoPedidoOpen = false; render();" class="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300">Cancelar</button>
-                  <button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950">Criar Pedido</button>
+                <div class="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
+                  <button type="button" onclick="state.ui.modalNovoPedidoOpen = false; render();" class="w-full sm:w-auto min-h-[42px] px-4 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300">Cancelar</button>
+                  <button type="submit" class="w-full sm:w-auto min-h-[42px] px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950">Criar Pedido</button>
                 </div>
               </form>
             </div>
@@ -3625,8 +3659,8 @@
         const ped = state.pedidos.find(p => p.id === state.ui.modalNfSaidaPedidoId);
         if (ped) {
           html += `
-            <div class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-              <div class="w-full max-w-lg bg-slate-900 border border-amber-500/40 rounded-2xl p-5 space-y-4 shadow-2xl">
+            <div onclick="if(event.target===this) fecharModais();" class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+              <div class="w-full sm:max-w-lg max-h-[92vh] overflow-y-auto bg-slate-900 border-t sm:border border-amber-500/40 rounded-t-2xl sm:rounded-2xl p-4 sm:p-5 space-y-4 shadow-2xl">
                 <div class="flex items-center justify-between">
                   <div>
                     <h3 class="text-base font-bold text-white">Emitir NF de Saída</h3>
@@ -3634,7 +3668,7 @@
                       ped.codigo
                     )}</strong> • Placa <strong class="font-mono text-white">${escapeHtml(ped.placa)}</strong></p>
                   </div>
-                  <button onclick="state.ui.modalNfSaidaPedidoId = null; render();" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
+                  <button onclick="state.ui.modalNfSaidaPedidoId = null; render();" class="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
                     ${iconSvg('close', 'w-5 h-5')}
                   </button>
                 </div>
@@ -3644,38 +3678,38 @@
                       <label class="block text-xs font-semibold text-slate-300 mb-1">Número da NF-e *</label>
                       <input type="text" name="numeroNfe" required value="${
                         ped.nfSaida ? escapeHtml(ped.nfSaida.numeroNfe) : ''
-                      }" placeholder="Ex.: 00045821" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white" />
+                      }" placeholder="Ex.: 00045821" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs font-mono text-white" />
                     </div>
                     <div>
                       <label class="block text-xs font-semibold text-amber-300 mb-1">Lote</label>
                       <input type="text" name="lote" value="${
                         ped.nfSaida && ped.nfSaida.lote ? escapeHtml(ped.nfSaida.lote) : ''
-                      }" placeholder="Ex.: LT-2026-09" class="w-full bg-slate-950 border border-amber-500/40 rounded-xl px-3 py-2 text-xs font-mono text-amber-300" />
+                      }" placeholder="Ex.: LT-2026-09" class="w-full min-h-[42px] bg-slate-950 border border-amber-500/40 rounded-xl px-3 py-2 text-base sm:text-xs font-mono text-amber-300" />
                     </div>
                     <div>
                       <label class="block text-xs font-semibold text-slate-300 mb-1">Série</label>
                       <input type="text" name="serie" value="${
                         ped.nfSaida ? escapeHtml(ped.nfSaida.serie) : '1'
-                      }" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white" />
+                      }" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs font-mono text-white" />
                     </div>
                   </div>
-                  <div class="grid grid-cols-2 gap-3">
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label class="block text-xs font-semibold text-slate-300 mb-1">Peso Bruto</label>
                       <input type="text" name="pesoBruto" value="${
                         ped.nfSaida ? escapeHtml(ped.nfSaida.pesoBruto) : ''
-                      }" placeholder="Ex.: 14.500 kg" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
+                      }" placeholder="Ex.: 14.500 kg" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white" />
                     </div>
                     <div>
                       <label class="block text-xs font-semibold text-slate-300 mb-1">Valor Total da Nota</label>
                       <input type="text" name="valorNota" value="${
                         ped.nfSaida ? escapeHtml(ped.nfSaida.valorNota) : ''
-                      }" placeholder="Ex.: R$ 48.900,00" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
+                      }" placeholder="Ex.: R$ 48.900,00" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white" />
                     </div>
                   </div>
-                  <div class="flex justify-end gap-2 pt-2">
-                    <button type="button" onclick="state.ui.modalNfSaidaPedidoId = null; render();" class="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300">Cancelar</button>
-                    <button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950">Confirmar NF-e</button>
+                  <div class="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
+                    <button type="button" onclick="state.ui.modalNfSaidaPedidoId = null; render();" class="w-full sm:w-auto min-h-[42px] px-4 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300">Cancelar</button>
+                    <button type="submit" class="w-full sm:w-auto min-h-[42px] px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950">Confirmar NF-e</button>
                   </div>
                 </form>
               </div>
@@ -3686,23 +3720,23 @@
 
       if (state.ui.modalNovaPendenciaOpen) {
         html += `
-          <div class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-            <div class="w-full max-w-md bg-slate-900 border border-slate-700 rounded-2xl p-5 space-y-4 shadow-2xl">
+          <div onclick="if(event.target===this) fecharModais();" class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+            <div class="w-full sm:max-w-md max-h-[92vh] overflow-y-auto bg-slate-900 border-t sm:border border-slate-700 rounded-t-2xl sm:rounded-2xl p-4 sm:p-5 space-y-4 shadow-2xl">
               <div class="flex items-center justify-between">
                 <h3 class="text-base font-bold text-white">Registrar Nova Pendência</h3>
-                <button onclick="state.ui.modalNovaPendenciaOpen = false; render();" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
+                <button onclick="state.ui.modalNovaPendenciaOpen = false; render();" class="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
                   ${iconSvg('close', 'w-5 h-5')}
                 </button>
               </div>
               <form onsubmit="adicionarPendencia(event)" class="space-y-3">
                 <div>
                   <label class="block text-xs font-semibold text-slate-300 mb-1">Título da Pendência *</label>
-                  <input type="text" name="titulo" required placeholder="Ex.: Divergência de volume na Doca R-01" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
+                  <input type="text" name="titulo" required placeholder="Ex.: Divergência de volume na Doca R-01" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white" />
                 </div>
-                <div class="grid grid-cols-2 gap-3">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label class="block text-xs font-semibold text-slate-300 mb-1">Categoria</label>
-                    <select name="categoria" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white">
+                    <select name="categoria" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white">
                       <option value="Operacional">Operacional</option>
                       <option value="Documental / NF">Documental / NF</option>
                       <option value="Manutenção Doca">Manutenção Doca</option>
@@ -3711,7 +3745,7 @@
                   </div>
                   <div>
                     <label class="block text-xs font-semibold text-slate-300 mb-1">Prioridade</label>
-                    <select name="prioridade" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white">
+                    <select name="prioridade" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white">
                       <option value="Alta">Alta</option>
                       <option value="Média" selected>Média</option>
                       <option value="Baixa">Baixa</option>
@@ -3720,7 +3754,7 @@
                 </div>
                 <div>
                   <label class="block text-xs font-semibold text-slate-300 mb-1">Responsável</label>
-                  <select name="responsavelId" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white">
+                  <select name="responsavelId" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white">
                     ${usuariosAtivos
                       .map(
                         u =>
@@ -3733,11 +3767,11 @@
                 </div>
                 <div>
                   <label class="block text-xs font-semibold text-slate-300 mb-1">Descrição / Detalhes</label>
-                  <textarea name="descricao" rows="3" placeholder="Detalhes da ocorrência..." class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"></textarea>
+                  <textarea name="descricao" rows="3" placeholder="Detalhes da ocorrência..." class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white"></textarea>
                 </div>
-                <div class="flex justify-end gap-2 pt-2">
-                  <button type="button" onclick="state.ui.modalNovaPendenciaOpen = false; render();" class="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300">Cancelar</button>
-                  <button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950">Salvar Pendência</button>
+                <div class="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
+                  <button type="button" onclick="state.ui.modalNovaPendenciaOpen = false; render();" class="w-full sm:w-auto min-h-[42px] px-4 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300">Cancelar</button>
+                  <button type="submit" class="w-full sm:w-auto min-h-[42px] px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950">Salvar Pendência</button>
                 </div>
               </form>
             </div>
@@ -3747,23 +3781,23 @@
 
       if (state.ui.modalNovaProgramacaoOpen) {
         html += `
-          <div class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-            <div class="w-full max-w-md bg-slate-900 border border-slate-700 rounded-2xl p-5 space-y-4 shadow-2xl">
+          <div onclick="if(event.target===this) fecharModais();" class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+            <div class="w-full sm:max-w-md max-h-[92vh] overflow-y-auto bg-slate-900 border-t sm:border border-slate-700 rounded-t-2xl sm:rounded-2xl p-4 sm:p-5 space-y-4 shadow-2xl">
               <div class="flex items-center justify-between">
                 <h3 class="text-base font-bold text-white">Nova Programação</h3>
-                <button onclick="state.ui.modalNovaProgramacaoOpen = false; render();" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
+                <button onclick="state.ui.modalNovaProgramacaoOpen = false; render();" class="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
                   ${iconSvg('close', 'w-5 h-5')}
                 </button>
               </div>
               <form onsubmit="adicionarProgramacao(event)" class="space-y-3">
-                <div class="grid grid-cols-2 gap-3">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label class="block text-xs font-semibold text-slate-300 mb-1">Janela / Horário</label>
-                    <input type="text" name="janela" placeholder="Ex.: 14:00 - 15:00" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white" />
+                    <input type="text" name="janela" placeholder="Ex.: 14:00 - 15:00" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs font-mono text-white" />
                   </div>
                   <div>
                     <label class="block text-xs font-semibold text-slate-300 mb-1">Tipo</label>
-                    <select name="tipo" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white">
+                    <select name="tipo" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white">
                       <option value="Recebimento">Recebimento</option>
                       <option value="Expedicao">Expedição</option>
                     </select>
@@ -3771,20 +3805,20 @@
                 </div>
                 <div>
                   <label class="block text-xs font-semibold text-slate-300 mb-1">Fornecedor / Cliente *</label>
-                  <input type="text" name="fornecedor" required placeholder="Nome do fornecedor ou cliente" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
+                  <input type="text" name="fornecedor" required placeholder="Nome do fornecedor ou cliente" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white" />
                 </div>
-                <div class="grid grid-cols-3 gap-2">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   <div>
                     <label class="block text-xs font-semibold text-slate-300 mb-1">Pedido</label>
-                    <input type="text" name="numeroPedido" placeholder="PED-01" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white" />
+                    <input type="text" name="numeroPedido" placeholder="PED-01" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs font-mono text-white" />
                   </div>
                   <div>
                     <label class="block text-xs font-semibold text-slate-300 mb-1">Placa</label>
-                    <input type="text" name="placaPrevista" placeholder="ABC-1234" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono uppercase text-white" />
+                    <input type="text" name="placaPrevista" placeholder="ABC-1234" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs font-mono uppercase text-white" />
                   </div>
                   <div>
                     <label class="block text-xs font-semibold text-slate-300 mb-1">Doca</label>
-                    <select name="docaPrevista" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white">
+                    <select name="docaPrevista" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs font-mono text-white">
                       <option value="R-01">R-01</option>
                       <option value="E-01">E-01</option>
                       <option value="E-02">E-02</option>
@@ -3792,9 +3826,9 @@
                     </select>
                   </div>
                 </div>
-                <div class="flex justify-end gap-2 pt-2">
-                  <button type="button" onclick="state.ui.modalNovaProgramacaoOpen = false; render();" class="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300">Cancelar</button>
-                  <button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950">Salvar Programação</button>
+                <div class="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
+                  <button type="button" onclick="state.ui.modalNovaProgramacaoOpen = false; render();" class="w-full sm:w-auto min-h-[42px] px-4 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300">Cancelar</button>
+                  <button type="submit" class="w-full sm:w-auto min-h-[42px] px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950">Salvar Programação</button>
                 </div>
               </form>
             </div>
@@ -3816,13 +3850,13 @@
         info: 'bg-slate-900/95 border-amber-500/50 text-slate-100'
       };
       return `
-        <div class="fixed bottom-4 right-4 z-50 max-w-sm px-4 py-3 rounded-2xl border shadow-2xl text-xs font-semibold flex items-center gap-2.5 ${
+        <div class="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-4 z-50 sm:max-w-sm px-4 py-3 rounded-2xl border shadow-2xl text-xs font-semibold flex items-center gap-2.5 ${
           styles[t.type] || styles.info
         }">
-          <span class="w-2 h-2 rounded-full ${
+          <span class="w-2 h-2 rounded-full shrink-0 ${
             t.type === 'success' ? 'bg-emerald-400' : t.type === 'error' ? 'bg-rose-400' : 'bg-amber-400'
           }"></span>
-          <span>${escapeHtml(t.message)}</span>
+          <span class="break-words">${escapeHtml(t.message)}</span>
         </div>
       `;
     }
@@ -3873,7 +3907,7 @@
       }
 
       app.innerHTML = `
-        <div class="min-h-screen flex bg-slate-950 text-slate-100">
+        <div class="min-h-screen flex bg-slate-950 text-slate-100 overflow-x-hidden">
           <aside class="hidden lg:block w-72 shrink-0 sticky top-0 h-screen">
             ${renderSidebarContent()}
           </aside>
@@ -3893,7 +3927,7 @@
 
           <div class="flex-1 flex flex-col min-w-0">
             ${renderTopbar()}
-            <main class="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto">
+            <main class="flex-1 p-3.5 sm:p-6 max-w-7xl w-full mx-auto min-w-0">
               ${conteudoPagina}
             </main>
           </div>
@@ -3905,6 +3939,27 @@
 
       gerenciarAutoScrollTv();
     }
+
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') {
+        if (state.ui.mobileMenuOpen) {
+          state.ui.mobileMenuOpen = false;
+          render();
+          return;
+        }
+        if (
+          state.ui.modalBriefingOpen ||
+          state.ui.modalNovaRuaOpen ||
+          state.ui.modalNovoPedidoOpen ||
+          state.ui.modalNfSaidaPedidoId ||
+          state.ui.modalNovaPendenciaOpen ||
+          state.ui.modalNovaProgramacaoOpen ||
+          state.ui.passagem
+        ) {
+          fecharModais();
+        }
+      }
+    });
 
     window.addEventListener('DOMContentLoaded', () => {
       saveState(true);
