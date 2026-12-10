@@ -499,7 +499,6 @@
       return u ? u.nome : idOrName;
     }
 
-    // --- Controle de Presença ---
     function getRegistroPresenca(dataIso, userId) {
       const dia = state.presencas && state.presencas[dataIso];
       if (!dia || !dia[userId]) {
@@ -1981,6 +1980,7 @@
 
     function renderTopbar() {
       const usuario = getUsuarioLogado();
+      const adminOk = isAdmin();
       const drive = state.ui.driveSync || { url: '', status: 'local', ultimaSincronizacao: null };
       const temDrive = Boolean(drive.url);
       const rotaTitulos = {
@@ -1996,35 +1996,38 @@
         'admin-usuarios': 'Administração, Usuários & Base'
       };
 
-      let badgeNuvem = `
-        <button onclick="setRota('admin-usuarios')" title="Clique para conectar seu Google Drive" class="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-slate-400 border border-slate-700 transition">
-          ${iconSvg('cloud', 'w-3.5 h-3.5 text-slate-400')}
-          <span>Base Local</span>
-        </button>
-      `;
+      let badgeNuvem = '';
+      if (adminOk) {
+        badgeNuvem = `
+          <button onclick="setRota('admin-usuarios')" title="Clique para conectar seu Google Drive" class="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-slate-400 border border-slate-700 transition">
+            ${iconSvg('cloud', 'w-3.5 h-3.5 text-slate-400')}
+            <span>Base Local</span>
+          </button>
+        `;
 
-      if (temDrive) {
-        if (drive.status === 'sincronizando') {
-          badgeNuvem = `
-            <span class="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/40">
-              ${iconSvg('refresh', 'w-3.5 h-3.5 animate-spin')}
-              <span>Sincronizando...</span>
-            </span>
-          `;
-        } else if (drive.status === 'erro') {
-          badgeNuvem = `
-            <button onclick="sincronizarDoDrive(false)" title="Falha na última sincronização. Clique para tentar novamente." class="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-semibold bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/40 transition">
-              ${iconSvg('cloud', 'w-3.5 h-3.5')}
-              <span>Erro Drive • Tentar</span>
-            </button>
-          `;
-        } else {
-          badgeNuvem = `
-            <button onclick="sincronizarDoDrive(false)" title="Clique para puxar atualizações do Google Drive agora" class="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-semibold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/40 transition">
-              ${iconSvg('cloud', 'w-3.5 h-3.5 text-emerald-400')}
-              <span>Drive Conectado${drive.ultimaSincronizacao ? ` (${escapeHtml(drive.ultimaSincronizacao)})` : ''}</span>
-            </button>
-          `;
+        if (temDrive) {
+          if (drive.status === 'sincronizando') {
+            badgeNuvem = `
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/40">
+                ${iconSvg('refresh', 'w-3.5 h-3.5 animate-spin')}
+                <span>Sincronizando...</span>
+              </span>
+            `;
+          } else if (drive.status === 'erro') {
+            badgeNuvem = `
+              <button onclick="sincronizarDoDrive(false)" title="Falha na última sincronização. Clique para tentar novamente." class="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-semibold bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/40 transition">
+                ${iconSvg('cloud', 'w-3.5 h-3.5')}
+                <span>Erro Drive • Tentar</span>
+              </button>
+            `;
+          } else {
+            badgeNuvem = `
+              <button onclick="sincronizarDoDrive(false)" title="Clique para puxar atualizações do Google Drive agora" class="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-semibold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/40 transition">
+                ${iconSvg('cloud', 'w-3.5 h-3.5 text-emerald-400')}
+                <span>Drive Conectado${drive.ultimaSincronizacao ? ` (${escapeHtml(drive.ultimaSincronizacao)})` : ''}</span>
+              </button>
+            `;
+          }
         }
       }
 
