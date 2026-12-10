@@ -1,0 +1,3456 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Torre de Controle Logística</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            slate: {
+              850: '#172033',
+              925: '#0c1322',
+              950: '#060a13',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* Barra de rolagem customizada para UI industrial escura */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0b1120;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #273549;
+      border-radius: 6px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #3b4f6b;
+    }
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+      background-color: #060a13;
+      color: #f1f5f9;
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen antialiased selection:bg-amber-500/30 selection:text-amber-200">
+  <div id="app"></div>
+
+  <script>
+    /**
+     * TORRE DE CONTROLE LOGÍSTICA
+     * Aplicação standalone em arquivo único (HTML/CSS/JS) com sintaxe 100% íntegra.
+     */
+
+    const STORAGE_KEY = 'TCL_STATE_V1_ZEROED';
+    const DRIVE_URL_KEY = 'TCL_DRIVE_API_URL';
+    const SESSION_AUTH_KEY = 'TCL_AUTH_SESSION_V1';
+
+    function getDriveApiUrl() {
+      try {
+        return (localStorage.getItem(DRIVE_URL_KEY) || '').trim();
+      } catch (_) {
+        return '';
+      }
+    }
+
+    // Usuários padrão (incluindo Matrícula 0000 com perfil Administrador / Manutenção)
+    function getDefaultUsers() {
+      return [
+        {
+          id: 'usr-0000',
+          nome: 'Administrador de Sistema',
+          matricula: '0000',
+          turno: 'ADM',
+          cargo: 'Manutenção & Controle',
+          perfil: 'Administrador',
+          ativo: true
+        },
+        {
+          id: 'usr-1001',
+          nome: 'Carlos Eduardo Silva',
+          matricula: '1001',
+          turno: 'T1',
+          cargo: 'Conferente / Operador',
+          perfil: 'Operador',
+          ativo: true
+        },
+        {
+          id: 'usr-1002',
+          nome: 'Mariana Oliveira Santos',
+          matricula: '1002',
+          turno: 'T1',
+          cargo: 'Analista de Recebimento',
+          perfil: 'Operador',
+          ativo: true
+        },
+        {
+          id: 'usr-2001',
+          nome: 'Rafael Mendes Costa',
+          matricula: '2001',
+          turno: 'T2',
+          cargo: 'Supervisor de Turno',
+          perfil: 'Operador',
+          ativo: true
+        },
+        {
+          id: 'usr-3001',
+          nome: 'Juliana Ferreira Lima',
+          matricula: '3001',
+          turno: 'T3',
+          cargo: 'Conferente Noturno',
+          perfil: 'Operador',
+          ativo: true
+        }
+      ];
+    }
+
+    // Estado inicial 100% zerado para operações, rua, pendências e programações
+    function getInitialState() {
+      return {
+        usuarios: getDefaultUsers(),
+        sessao: {
+          usuarioLogadoId: 'usr-0000',
+          turnoAtivo: 'T1',
+          briefingTurno: 'Nenhuma pendência herdada.'
+        },
+        // Pátio 1: 1 doca (R-01) | Pátio 2: 3 docas (E-01, E-02, E-03)
+        docas: [
+          { id: 'R-01', patio: 'Patio 1 - Recebimento', codigo: 'R-01', status: 'Livre', pedidoId: null, observacao: '' },
+          { id: 'E-01', patio: 'Patio 2 - Expedicao', codigo: 'E-01', status: 'Livre', pedidoId: null, observacao: '' },
+          { id: 'E-02', patio: 'Patio 2 - Expedicao', codigo: 'E-02', status: 'Livre', pedidoId: null, observacao: '' },
+          { id: 'E-03', patio: 'Patio 2 - Expedicao', codigo: 'E-03', status: 'Livre', pedidoId: null, observacao: '' }
+        ],
+        pedidos: [],
+        aguardandoRua: [],
+        pendencias: [],
+        programacoes: [],
+        passagens: [],
+        ui: {
+          rotaAtiva: 'visao-geral',
+          mobileMenuOpen: false,
+          tvMode: {
+            enabled: false,
+            scale: 'normal',
+            autoScroll: false
+          },
+          driveSync: {
+            url: getDriveApiUrl(),
+            status: getDriveApiUrl() ? 'conectado' : 'local',
+            ultimaSincronizacao: null
+          },
+          toast: null,
+          passagem: null,
+          modalBriefingOpen: false,
+          modalNovoPedidoOpen: false,
+          modalNovaRuaOpen: false,
+          modalNovaPendenciaOpen: false,
+          modalNovaProgramacaoOpen: false,
+          modalNfSaidaPedidoId: null,
+          confirmarZerarBaseStep: 0,
+          confirmarRestaurarUsuarios: false,
+          usuarioEditandoId: null,
+          usuarioEmForm: {
+            nome: '',
+            matricula: '',
+            turno: 'T1',
+            cargo: '',
+            perfil: 'Operador',
+            ativo: true
+          },
+          filtros: {
+            pedidoTipo: 'TODOS',
+            pendenciaStatus: 'TODAS',
+            usuarioBusca: ''
+          }
+        }
+      };
+    }
+
+    let state = loadState();
+    let tvScrollInterval = null;
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return getInitialState();
+        const parsed = JSON.parse(raw);
+        const base = getInitialState();
+        return {
+          ...base,
+          ...parsed,
+          usuarios: Array.isArray(parsed.usuarios) && parsed.usuarios.length > 0 ? parsed.usuarios : getDefaultUsers(),
+          sessao: { ...base.sessao, ...(parsed.sessao || {}) },
+          docas: Array.isArray(parsed.docas) && parsed.docas.length === 4 ? parsed.docas : base.docas,
+          pedidos: Array.isArray(parsed.pedidos) ? parsed.pedidos : [],
+          aguardandoRua: Array.isArray(parsed.aguardandoRua) ? parsed.aguardandoRua : [],
+          pendencias: Array.isArray(parsed.pendencias) ? parsed.pendencias : [],
+          programacoes: Array.isArray(parsed.programacoes) ? parsed.programacoes : [],
+          passagens: Array.isArray(parsed.passagens) ? parsed.passagens : [],
+          ui: {
+            ...base.ui,
+            ...(parsed.ui || {}),
+            autenticado: loadAuthSession(),
+            loginMatricula: '',
+            loginErro: '',
+            tvMode: { ...base.ui.tvMode, ...((parsed.ui && parsed.ui.tvMode) || {}) },
+            driveSync: {
+              url: getDriveApiUrl(),
+              status: getDriveApiUrl() ? 'conectado' : 'local',
+              ultimaSincronizacao: null
+            },
+            usuarioEmForm: { ...base.ui.usuarioEmForm, ...((parsed.ui && parsed.ui.usuarioEmForm) || {}) },
+            filtros: { ...base.ui.filtros, ...((parsed.ui && parsed.ui.filtros) || {}) },
+            toast: null,
+            passagem: null,
+            confirmarZerarBaseStep: 0,
+            confirmarRestaurarUsuarios: false
+          }
+        };
+      } catch (err) {
+        console.error('Erro ao carregar localStorage, iniciando estado limpo:', err);
+        return getInitialState();
+      }
+    }
+
+    function loadAuthSession() {
+      try {
+        return localStorage.getItem(SESSION_AUTH_KEY) === 'true';
+      } catch (_) {
+        return false;
+      }
+    }
+
+    function saveAuthSession(autenticado) {
+      try {
+        if (autenticado) {
+          localStorage.setItem(SESSION_AUTH_KEY, 'true');
+        } else {
+          localStorage.removeItem(SESSION_AUTH_KEY);
+        }
+      } catch (_) {}
+    }
+
+    function saveState(skipCloud = false) {
+      const toPersist = {
+        usuarios: state.usuarios,
+        sessao: state.sessao,
+        docas: state.docas,
+        pedidos: state.pedidos,
+        aguardandoRua: state.aguardandoRua,
+        pendencias: state.pendencias,
+        programacoes: state.programacoes,
+        passagens: state.passagens || [],
+        ui: {
+          rotaAtiva: state.ui.rotaAtiva,
+          tvMode: state.ui.tvMode,
+          filtros: state.ui.filtros
+        }
+      };
+
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(toPersist));
+      } catch (err) {
+        console.error('Erro ao salvar no localStorage:', err);
+      }
+
+      const driveUrl = getDriveApiUrl();
+      if (!skipCloud && driveUrl && driveUrl.startsWith('https://')) {
+        enviarParaDrive(driveUrl, toPersist, true);
+      }
+    }
+
+    async function enviarParaDrive(driveUrl, payloadObj, silencioso = false) {
+      if (!driveUrl || !driveUrl.startsWith('https://')) return;
+      try {
+        state.ui.driveSync.status = 'sincronizando';
+        if (!silencioso) render();
+
+        const dados = payloadObj || {
+          usuarios: state.usuarios,
+          sessao: state.sessao,
+          docas: state.docas,
+          pedidos: state.pedidos,
+          aguardandoRua: state.aguardandoRua,
+          pendencias: state.pendencias,
+          programacoes: state.programacoes,
+          passagens: state.passagens || []
+        };
+
+        await fetch(driveUrl, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(dados)
+        });
+
+        state.ui.driveSync.status = 'conectado';
+        state.ui.driveSync.ultimaSincronizacao = new Date().toLocaleTimeString('pt-BR', {
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit'
+        });
+        render();
+        if (!silencioso) {
+          showToast('Base atual enviada para o Google Drive com sucesso!', 'success');
+        }
+      } catch (err) {
+        console.error('Erro ao enviar dados para o Google Drive:', err);
+        state.ui.driveSync.status = 'erro';
+        render();
+        if (!silencioso) {
+          showToast('Falha ao enviar dados para o Google Drive. Verifique a URL.', 'error');
+        }
+      }
+    }
+
+    async function sincronizarDoDrive(silencioso = false) {
+      const driveUrl = getDriveApiUrl();
+      if (!driveUrl || !driveUrl.startsWith('https://')) {
+        if (!silencioso) {
+          showToast('Nenhuma URL do Google Drive configurada. Configure em Admin & Usuários.', 'info');
+        }
+        return;
+      }
+
+      try {
+        state.ui.driveSync.status = 'sincronizando';
+        render();
+
+        const resp = await fetch(driveUrl, { method: 'GET', cache: 'no-store' });
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        const dadosNuvem = await resp.json();
+
+        if (dadosNuvem && typeof dadosNuvem === 'object' && Array.isArray(dadosNuvem.docas)) {
+          const base = getInitialState();
+          state.usuarios = Array.isArray(dadosNuvem.usuarios) && dadosNuvem.usuarios.length > 0 ? dadosNuvem.usuarios : state.usuarios;
+          state.sessao = { ...base.sessao, ...(dadosNuvem.sessao || {}) };
+          if (!state.usuarios.some(u => u.id === state.sessao.usuarioLogadoId)) {
+            state.sessao.usuarioLogadoId = state.usuarios[0].id;
+          }
+          state.docas = dadosNuvem.docas.length === 4 ? dadosNuvem.docas : base.docas;
+          state.pedidos = Array.isArray(dadosNuvem.pedidos) ? dadosNuvem.pedidos : [];
+          state.aguardandoRua = Array.isArray(dadosNuvem.aguardandoRua) ? dadosNuvem.aguardandoRua : [];
+          state.pendencias = Array.isArray(dadosNuvem.pendencias) ? dadosNuvem.pendencias : [];
+          state.programacoes = Array.isArray(dadosNuvem.programacoes) ? dadosNuvem.programacoes : [];
+          state.passagens = Array.isArray(dadosNuvem.passagens) ? dadosNuvem.passagens : [];
+
+          saveState(true);
+          state.ui.driveSync.status = 'conectado';
+          state.ui.driveSync.ultimaSincronizacao = new Date().toLocaleTimeString('pt-BR', {
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit'
+          });
+          render();
+          if (!silencioso) {
+            showToast('Dados atualizados a partir do Google Drive!', 'success');
+          }
+        } else {
+          state.ui.driveSync.status = 'conectado';
+          state.ui.driveSync.ultimaSincronizacao = new Date().toLocaleTimeString('pt-BR', {
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit'
+          });
+          render();
+          if (!silencioso) {
+            showToast('Conexão OK! Planilha vazia — clique em "Enviar Base Atual para o Drive" para inicializar.', 'info');
+          }
+        }
+      } catch (err) {
+        console.error('Erro ao ler do Google Drive:', err);
+        state.ui.driveSync.status = 'erro';
+        render();
+        if (!silencioso) {
+          showToast('Não foi possível ler o Google Drive. Verifique se o Web App está publicado como "Qualquer pessoa".', 'error');
+        }
+      }
+    }
+
+    function salvarUrlGoogleDrive(e) {
+      e.preventDefault();
+      if (!isAdmin()) {
+        showToast('Apenas Administradores (Matrícula 0000) podem configurar o Google Drive.', 'error');
+        return;
+      }
+      const fd = new FormData(e.target);
+      const url = (fd.get('driveUrl') || '').trim();
+      if (!url || !url.startsWith('https://script.google.com/')) {
+        showToast('Cole uma URL válida do Google Apps Script (https://script.google.com/...).', 'error');
+        return;
+      }
+      try {
+        localStorage.setItem(DRIVE_URL_KEY, url);
+      } catch (_) {}
+      state.ui.driveSync.url = url;
+      state.ui.driveSync.status = 'conectado';
+      render();
+      showToast('URL do Google Drive salva! Testando conexão...', 'success');
+      sincronizarDoDrive(false);
+    }
+
+    function desconectarGoogleDrive() {
+      if (!isAdmin()) {
+        showToast('Apenas Administradores podem desconectar o Google Drive.', 'error');
+        return;
+      }
+      try {
+        localStorage.removeItem(DRIVE_URL_KEY);
+      } catch (_) {}
+      state.ui.driveSync.url = '';
+      state.ui.driveSync.status = 'local';
+      state.ui.driveSync.ultimaSincronizacao = null;
+      render();
+      showToast('Google Drive desconectado. Operando apenas em cache local.', 'info');
+    }
+
+    function showToast(message, type = 'info') {
+      state.ui.toast = { message, type, id: Date.now() };
+      render();
+      setTimeout(() => {
+        if (state.ui.toast && Date.now() - state.ui.toast.id >= 3400) {
+          state.ui.toast = null;
+          render();
+        }
+      }, 3500);
+    }
+
+    // Helpers de dados
+    function getUsuarioLogado() {
+      return state.usuarios.find(u => u.id === state.sessao.usuarioLogadoId) || state.usuarios[0] || {
+        id: 'usr-0000',
+        nome: 'Administrador de Sistema',
+        matricula: '0000',
+        turno: 'ADM',
+        cargo: 'Manutenção & Controle',
+        perfil: 'Administrador',
+        ativo: true
+      };
+    }
+
+    function isAdmin() {
+      const u = getUsuarioLogado();
+      return Boolean(u && (u.perfil === 'Administrador' || u.matricula === '0000'));
+    }
+
+    function getUsuariosAtivos() {
+      return state.usuarios.filter(u => u.ativo);
+    }
+
+    function getNomeUsuario(idOrName) {
+      if (!idOrName) return '—';
+      const u = state.usuarios.find(item => item.id === idOrName || item.nome === idOrName);
+      return u ? u.nome : idOrName;
+    }
+
+    function uid(prefix = 'id') {
+      return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    }
+
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    // Ícones SVG
+    function iconSvg(name, cls = 'w-5 h-5') {
+      const icons = {
+        dashboard: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/></svg>`,
+        truck: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 17a2 2 0 11-4 0 2 2 0 014 0zM19 17a2 2 0 11-4 0 2 2 0 014 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0"/></svg>`,
+        orders: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"/></svg>`,
+        expedited: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>`,
+        alert: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>`,
+        calendar: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>`,
+        admin: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>`,
+        users: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"/></svg>`,
+        swap: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/></svg>`,
+        plus: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>`,
+        trash: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>`,
+        edit: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>`,
+        download: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>`,
+        upload: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>`,
+        tv: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>`,
+        cloud: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z"/></svg>`,
+        refresh: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>`,
+        menu: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>`,
+        close: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>`
+      };
+      return icons[name] || '';
+    }
+
+    // =========================================================================
+    // AÇÕES OPERACIONAIS (PÁTIOS, RUA, PEDIDOS, EXPEDIÇÃO, PENDÊNCIAS, PROG.)
+    // =========================================================================
+
+    function setRota(rota) {
+      state.ui.rotaAtiva = rota;
+      state.ui.mobileMenuOpen = false;
+      state.ui.confirmarZerarBaseStep = 0;
+      state.ui.confirmarRestaurarUsuarios = false;
+      saveState();
+      render();
+    }
+
+    function acessoRapidoAdmin() {
+      const adminUser =
+        state.usuarios.find(u => u.matricula === '0000' && u.ativo) ||
+        state.usuarios.find(u => u.perfil === 'Administrador' && u.ativo);
+      if (adminUser) {
+        state.sessao.usuarioLogadoId = adminUser.id;
+      }
+      state.ui.rotaAtiva = 'admin-usuarios';
+      state.ui.mobileMenuOpen = false;
+      saveState();
+      render();
+      showToast(`Acesso Admin ativado (${adminUser ? adminUser.nome : 'Matrícula 0000'}).`, 'success');
+    }
+
+    function trocarUsuarioSessao(userId) {
+      const u = state.usuarios.find(item => item.id === userId);
+      if (!u) return;
+      state.sessao.usuarioLogadoId = u.id;
+      if (u.turno && ['T1', 'T2', 'T3'].includes(u.turno)) {
+        state.sessao.turnoAtivo = u.turno;
+      }
+      saveState();
+      render();
+      showToast(`Operador ativo: ${u.nome}`, 'info');
+    }
+
+    function aoSelecionarOperadorLogin(userId) {
+      const u = state.usuarios.find(item => item.id === userId);
+      if (!u) return;
+      state.sessao.usuarioLogadoId = u.id;
+      state.ui.loginMatricula = '';
+      state.ui.loginErro = '';
+      if (u.turno && ['T1', 'T2', 'T3'].includes(u.turno)) {
+        state.sessao.turnoAtivo = u.turno;
+      }
+      saveState(true);
+      render();
+    }
+
+    function realizarLogin(e) {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const userId = fd.get('operadorId') || state.sessao.usuarioLogadoId;
+      const matriculaDigitada = (fd.get('matricula') || '').trim();
+      const turnoSelecionado = fd.get('turno') || 'T1';
+
+      const usuario = state.usuarios.find(u => u.id === userId && u.ativo);
+      if (!usuario) {
+        state.ui.loginErro = 'Selecione um operador ativo válido.';
+        render();
+        return;
+      }
+
+      if (!matriculaDigitada) {
+        state.ui.loginErro = 'Informe a matrícula do operador para acessar a Torre.';
+        render();
+        return;
+      }
+
+      if (matriculaDigitada !== '0000' && matriculaDigitada !== String(usuario.matricula).trim()) {
+        state.ui.loginErro = `Matrícula inválida para ${usuario.nome}. Confirme a matrícula ou use 0000 para acesso Admin.`;
+        render();
+        return;
+      }
+
+      state.sessao.usuarioLogadoId = usuario.id;
+      if (['T1', 'T2', 'T3'].includes(turnoSelecionado)) {
+        state.sessao.turnoAtivo = turnoSelecionado;
+      }
+      state.ui.loginMatricula = '';
+      state.ui.loginErro = '';
+      state.ui.autenticado = true;
+      saveAuthSession(true);
+      saveState();
+      render();
+      showToast(`Bem-vindo, ${usuario.nome} • Turno ${state.sessao.turnoAtivo}.`, 'success');
+    }
+
+    function acessoRapidoLoginAdmin() {
+      const adminUser =
+        state.usuarios.find(u => u.matricula === '0000' && u.ativo) ||
+        state.usuarios.find(u => u.perfil === 'Administrador' && u.ativo) ||
+        state.usuarios[0];
+      if (!adminUser) return;
+      state.sessao.usuarioLogadoId = adminUser.id;
+      state.ui.loginMatricula = '0000';
+      state.ui.loginErro = '';
+      if (['T1', 'T2', 'T3'].includes(state.sessao.turnoAtivo)) {
+        state.sessao.turnoAtivo = state.sessao.turnoAtivo;
+      } else {
+        state.sessao.turnoAtivo = 'T1';
+      }
+      state.ui.autenticado = true;
+      saveAuthSession(true);
+      saveState();
+      render();
+      showToast(`Acesso administrativo (${adminUser.nome}) liberado!`, 'success');
+    }
+
+    function sairParaLogin() {
+      state.ui.autenticado = false;
+      state.ui.mobileMenuOpen = false;
+      state.ui.loginMatricula = '';
+      state.ui.loginErro = '';
+      saveAuthSession(false);
+      render();
+      showToast('Sessão encerrada. Selecione o operador para entrar.', 'info');
+    }
+
+    function renderTelaLogin() {
+      const usuariosAtivos = getUsuariosAtivos();
+      const selecionado =
+        usuariosAtivos.find(u => u.id === state.sessao.usuarioLogadoId) ||
+        usuariosAtivos[0] ||
+        getDefaultUsers()[0];
+      const turnoAtual = ['T1', 'T2', 'T3'].includes(state.sessao.turnoAtivo) ? state.sessao.turnoAtivo : 'T1';
+
+      return `
+        <div class="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4 sm:p-6 relative overflow-hidden">
+          <div class="pointer-events-none absolute -top-32 -left-32 w-96 h-96 rounded-full bg-amber-500/10 blur-3xl"></div>
+          <div class="pointer-events-none absolute -bottom-32 -right-32 w-96 h-96 rounded-full bg-blue-500/10 blur-3xl"></div>
+
+          <div class="w-full max-w-md rounded-2xl bg-slate-900/95 border border-slate-800 shadow-2xl p-6 sm:p-7 space-y-5 relative z-10">
+            <div class="flex items-center justify-between gap-3 pb-4 border-b border-slate-800">
+              <div class="flex items-center gap-3">
+                <div class="w-11 h-11 rounded-xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400">
+                  ${iconSvg('dashboard', 'w-6 h-6')}
+                </div>
+                <div>
+                  <div class="text-[11px] font-mono uppercase tracking-wider text-amber-400 font-bold">Controle Operacional</div>
+                  <h1 class="text-lg font-extrabold text-white tracking-tight">Torre de Controle Logística</h1>
+                </div>
+              </div>
+              <span class="px-2.5 py-1 rounded-lg text-xs font-mono font-bold bg-blue-500/15 text-blue-400 border border-blue-500/40 shrink-0">
+                Turno ${escapeHtml(turnoAtual)}
+              </span>
+            </div>
+
+            <form onsubmit="realizarLogin(event)" class="space-y-4">
+              <div>
+                <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
+                  Operador Ativo
+                </label>
+                <select
+                  name="operadorId"
+                  onchange="aoSelecionarOperadorLogin(this.value)"
+                  class="w-full bg-emerald-950/30 border border-emerald-500/40 rounded-xl px-3.5 py-2.5 text-sm font-bold text-emerald-400 focus:outline-none focus:border-emerald-400 transition"
+                >
+                  ${usuariosAtivos
+                    .map(
+                      u => `
+                    <option value="${escapeHtml(u.id)}" class="bg-slate-950 text-emerald-400" ${
+                        u.id === selecionado.id ? 'selected' : ''
+                      }>
+                      ${escapeHtml(u.nome)}
+                    </option>
+                  `
+                    )
+                    .join('')}
+                </select>
+                <div class="mt-2 flex items-center justify-between text-xs text-slate-400 px-1">
+                  <span>Cargo: <strong class="text-slate-200">${escapeHtml(selecionado.cargo)}</strong></span>
+                  <span class="px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-mono text-[11px]">${escapeHtml(
+                    selecionado.perfil
+                  )}</span>
+                </div>
+              </div>
+
+              <div>
+                <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
+                  Matrícula
+                </label>
+                <input
+                  type="text"
+                  name="matricula"
+                  value="${escapeHtml(state.ui.loginMatricula || '')}"
+                  oninput="state.ui.loginMatricula = this.value; state.ui.loginErro = '';"
+                  placeholder="Digite a matrícula (ex.: 1001 ou 0000)"
+                  autocomplete="off"
+                  class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm font-mono text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 transition"
+                />
+              </div>
+
+              <div>
+                <span class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
+                  Turno de Trabalho
+                </span>
+                <div class="grid grid-cols-3 gap-2">
+                  ${['T1', 'T2', 'T3']
+                    .map(t => {
+                      const ativo = turnoAtual === t;
+                      return `
+                      <label class="cursor-pointer">
+                        <input
+                          type="radio"
+                          name="turno"
+                          value="${t}"
+                          ${ativo ? 'checked' : ''}
+                          onchange="state.sessao.turnoAtivo = this.value; render();"
+                          class="sr-only"
+                        />
+                        <div class="text-center py-2.5 rounded-xl font-mono text-xs font-bold border transition ${
+                          ativo
+                            ? 'bg-blue-500/20 border-blue-400 text-blue-300 shadow-sm'
+                            : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                        }">
+                          Turno ${t}
+                        </div>
+                      </label>
+                    `;
+                    })
+                    .join('')}
+                </div>
+              </div>
+
+              ${
+                state.ui.loginErro
+                  ? `
+                <div class="p-3 rounded-xl bg-rose-950/70 border border-rose-500/40 text-xs text-rose-200 font-medium">
+                  ${escapeHtml(state.ui.loginErro)}
+                </div>
+              `
+                  : ''
+              }
+
+              <button
+                type="submit"
+                class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm transition shadow-lg shadow-amber-500/10"
+              >
+                Entrar na Torre de Controle
+              </button>
+            </form>
+
+            <div class="pt-3 border-t border-slate-800 flex items-center justify-between gap-2">
+              <span class="text-[11px] text-slate-400">Acesso rápido de manutenção:</span>
+              <button
+                type="button"
+                onclick="acessoRapidoLoginAdmin()"
+                class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-amber-500/30 text-xs font-mono font-bold text-amber-400 transition"
+              >
+                Admin • Matrícula 0000
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // Passagem de turno
+    function passarTurno() {
+      const ordem = ['T1', 'T2', 'T3'];
+      const proximo = ordem[(ordem.indexOf(state.sessao.turnoAtivo) + 1) % ordem.length];
+      state.ui.passagem = { operadorId: '', turno: proximo, obs: '', ciente: false };
+      state.ui.mobileMenuOpen = false;
+      render();
+    }
+
+    function fecharPassagem() {
+      state.ui.passagem = null;
+      render();
+    }
+
+    function listarObrigacoes() {
+      const lista = [];
+      filaPorPrioridade().forEach(v =>
+        lista.push(`Chamar veículo ${v.placa} (${PRIORIDADES[getPrioridade(v)].nome}), aguardando carregamento`)
+      );
+      state.pedidos
+        .filter(p => p.status === 'Em Operacao')
+        .forEach(p =>
+          lista.push(`Concluir ${p.tipo === 'Recebimento' ? 'recebimento' : 'expedição'} ${p.codigo}, placa ${p.placa}, etapa: ${p.etapa}`)
+        );
+      state.pendencias
+        .filter(p => p.status === 'Aberta')
+        .forEach(p => lista.push(`Resolver pendência: ${p.titulo || p.descricao || 'sem título'}`));
+      state.programacoes
+        .filter(p => p.status !== 'Convertido em Operação')
+        .forEach(p => lista.push(`Programação: ${p.fornecedor}${p.janela ? `, janela ${p.janela}` : ''}`));
+      return lista;
+    }
+
+    function confirmarPassagem() {
+      const d = state.ui.passagem;
+      const destino = state.usuarios.find(u => u.id === d.operadorId && u.ativo);
+      if (!destino) return showToast('Selecione para quem vai passar o turno.', 'error');
+      if (!d.ciente) return showToast('Marque que o operador está ciente das obrigações.', 'error');
+
+      const origem = getUsuarioLogado();
+      const obrigacoes = listarObrigacoes();
+      state.passagens = state.passagens || [];
+      state.passagens.unshift({
+        data: new Date().toLocaleString('pt-BR'),
+        de: `${origem.nome} (${state.sessao.turnoAtivo})`,
+        para: `${destino.nome} (${d.turno})`,
+        obrigacoes,
+        obs: d.obs.trim()
+      });
+      state.sessao.turnoAtivo = d.turno;
+      state.sessao.usuarioLogadoId = destino.id;
+      state.sessao.briefingTurno = [...obrigacoes, d.obs.trim()].filter(Boolean).join(' | ') || 'Nenhuma pendência herdada.';
+      state.ui.passagem = null;
+      saveState();
+      render();
+      showToast(`Turno passado para ${destino.nome} (${d.turno}).`, 'success');
+    }
+
+    function renderModalPassagem() {
+      const d = state.ui.passagem;
+      if (!d) return '';
+      const operadores = getUsuariosAtivos().filter(u => u.id !== getUsuarioLogado().id);
+      const obrigacoes = listarObrigacoes();
+      const ultima = (state.passagens || [])[0];
+      return `
+        <div class="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+          <div class="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-slate-900 border border-slate-700 rounded-2xl p-5 space-y-4">
+            <h3 class="text-base font-bold text-white">Passar Turno</h3>
+            <div>
+              <p class="text-xs font-semibold text-slate-300 mb-2">Para quem vai passar o turno?</p>
+              <div class="space-y-1.5">
+                ${operadores
+                  .map(
+                    u => `
+                  <label class="flex items-center gap-3 p-2.5 rounded-xl border cursor-pointer ${
+                    d.operadorId === u.id ? 'border-amber-500 bg-amber-500/10' : 'border-slate-700 bg-slate-950'
+                  }">
+                    <input type="radio" name="destino" value="${escapeHtml(u.id)}" ${
+                      d.operadorId === u.id ? 'checked' : ''
+                    } onchange="state.ui.passagem.operadorId = this.value; render();" />
+                    <span class="text-sm text-white">${escapeHtml(u.nome)} <span class="text-xs text-slate-400">• ${escapeHtml(
+                      u.turno
+                    )} • ${escapeHtml(u.cargo)}</span></span>
+                  </label>`
+                  )
+                  .join('') || '<p class="text-xs text-slate-400">Nenhum outro operador ativo. Cadastre em Admin &amp; Usuários.</p>'}
+              </div>
+            </div>
+            <label class="block text-xs font-semibold text-slate-300">Turno que assume
+              <select onchange="state.ui.passagem.turno = this.value" class="mt-1 w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white">
+                ${['T1', 'T2', 'T3'].map(t => `<option ${t === d.turno ? 'selected' : ''}>${t}</option>`).join('')}
+              </select>
+            </label>
+            <div>
+              <p class="text-xs font-semibold text-amber-400 mb-2">Obrigações em aberto (${obrigacoes.length})</p>
+              <ul class="space-y-1 text-xs text-slate-200 list-disc pl-5">
+                ${obrigacoes.map(o => `<li>${escapeHtml(o)}</li>`).join('') || '<li>Nada em aberto.</li>'}
+              </ul>
+              ${ultima && ultima.obs ? `<p class="mt-2 text-xs text-slate-400">Recado da passagem anterior: ${escapeHtml(ultima.obs)}</p>` : ''}
+            </div>
+            <label class="block text-xs font-semibold text-slate-300">Outras obrigações / recado
+              <textarea rows="3" oninput="state.ui.passagem.obs = this.value" class="mt-1 w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white">${escapeHtml(
+                d.obs
+              )}</textarea>
+            </label>
+            <label class="flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
+              <input type="checkbox" ${d.ciente ? 'checked' : ''} onchange="state.ui.passagem.ciente = this.checked" />
+              O operador que assume está ciente das obrigações
+            </label>
+            <div class="flex justify-end gap-2">
+              <button onclick="fecharPassagem()" class="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-200">Cancelar</button>
+              <button onclick="confirmarPassagem()" class="px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 text-slate-950">Confirmar Passagem</button>
+            </div>
+          </div>
+        </div>`;
+    }
+
+    function salvarBriefing(e) {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      state.sessao.turnoAtivo = fd.get('turnoAtivo') || state.sessao.turnoAtivo;
+      state.sessao.briefingTurno = (fd.get('briefingTurno') || '').trim();
+      state.ui.modalBriefingOpen = false;
+      saveState();
+      render();
+      showToast('Pendências herdadas atualizadas.', 'success');
+    }
+
+    // Aguardando Carregamento (Prioridades P1..P4)
+    const PRIORIDADES = {
+      P1: { nome: 'P1 • Urgente', cor: 'bg-rose-600 text-white border-rose-400' },
+      P2: { nome: 'P2 • Alta', cor: 'bg-amber-500 text-slate-950 border-amber-300' },
+      P3: { nome: 'P3 • Normal', cor: 'bg-slate-700 text-white border-slate-500' },
+      P4: { nome: 'P4 • Baixa', cor: 'bg-slate-800 text-slate-300 border-slate-700' }
+    };
+
+    function getPrioridade(item) {
+      return PRIORIDADES[item.prioridade] ? item.prioridade : 'P3';
+    }
+
+    function filaPorPrioridade() {
+      return [...state.aguardandoRua].sort((a, b) => getPrioridade(a).localeCompare(getPrioridade(b)));
+    }
+
+    function opcoesPrioridade(atual) {
+      return Object.entries(PRIORIDADES)
+        .map(([k, v]) => `<option value="${k}" ${k === atual ? 'selected' : ''}>${v.nome}</option>`)
+        .join('');
+    }
+
+    function alterarPrioridade(id, prioridade) {
+      const item = state.aguardandoRua.find(r => r.id === id);
+      if (!item) return;
+      item.prioridade = prioridade;
+      saveState();
+      render();
+      showToast(`Prioridade de ${item.placa}: ${PRIORIDADES[prioridade].nome}`, 'info');
+    }
+
+    function adicionarAguardandoRua(e) {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const placa = (fd.get('placa') || '').trim().toUpperCase();
+      const motorista = (fd.get('motorista') || '').trim();
+      const transportadora = (fd.get('transportadora') || '').trim();
+      const patioDestino = fd.get('patioDestino');
+      const numeroPedido = (fd.get('numeroPedido') || '').trim();
+      const observacao = (fd.get('observacao') || '').trim();
+
+      if (!placa || !motorista) {
+        showToast('Preencha ao menos Placa e Motorista.', 'error');
+        return;
+      }
+
+      state.aguardandoRua.push({
+        id: uid('rua'),
+        placa,
+        motorista,
+        transportadora: transportadora || 'Não informada',
+        patioDestino,
+        prioridade: fd.get('prioridade') || 'P3',
+        numeroPedido: numeroPedido || `PED-${Math.floor(1000 + Math.random() * 9000)}`,
+        observacao,
+        turno: state.sessao.turnoAtivo
+      });
+
+      state.ui.modalNovaRuaOpen = false;
+      saveState();
+      render();
+      showToast(`Veículo ${placa} adicionado em Aguardando Carregamento (${patioDestino}).`, 'success');
+    }
+
+    function removerAguardandoRua(id) {
+      state.aguardandoRua = state.aguardandoRua.filter(item => item.id !== id);
+      saveState();
+      render();
+      showToast('Registro removido da fila de rua.', 'info');
+    }
+
+    function chamarParaDoca(ruaId) {
+      const item = state.aguardandoRua.find(r => r.id === ruaId);
+      if (!item) return;
+
+      const isRecebimento = item.patioDestino === 'Patio 1 - Recebimento';
+      const docaLivre = state.docas.find(d =>
+        isRecebimento
+          ? d.patio === 'Patio 1 - Recebimento' && d.status === 'Livre'
+          : d.patio === 'Patio 2 - Expedicao' && d.status === 'Livre'
+      );
+
+      if (!docaLivre) {
+        showToast(
+          isRecebimento
+            ? 'Doca R-01 ocupada no momento! Libere a doca antes de chamar novo veículo.'
+            : 'Todas as docas de Expedição (E-01 a E-03) estão ocupadas no momento.',
+          'error'
+        );
+        return;
+      }
+
+      const tipo = isRecebimento ? 'Recebimento' : 'Expedicao';
+      const usuarioLogado = getUsuarioLogado();
+
+      const novoPedido = {
+        id: uid('ped'),
+        codigo: item.numeroPedido,
+        tipo,
+        placa: item.placa,
+        motorista: item.motorista,
+        transportadora: item.transportadora,
+        docaId: docaLivre.id,
+        etapa: 'Adentrar Cavalo na Doca',
+        status: 'Em Operacao',
+        turno: state.sessao.turnoAtivo,
+        responsavelRecebimentoId: isRecebimento ? usuarioLogado.id : '',
+        responsavelConferenciaId: '',
+        nfSaida: null,
+        observacao: item.observacao
+      };
+
+      state.pedidos.push(novoPedido);
+      docaLivre.status = 'Ocupada';
+      docaLivre.pedidoId = novoPedido.id;
+      docaLivre.observacao = `${tipo}: ${item.placa}`;
+
+      state.aguardandoRua = state.aguardandoRua.filter(r => r.id !== ruaId);
+
+      saveState();
+      render();
+      showToast(`Veículo ${item.placa} chamado para a doca ${docaLivre.codigo}!`, 'success');
+    }
+
+    // Pedidos em Operação
+    function criarPedidoDireto(e) {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const tipo = fd.get('tipo');
+      const codigo = (fd.get('codigo') || '').trim() || `PED-${Math.floor(1000 + Math.random() * 9000)}`;
+      const placa = (fd.get('placa') || '').trim().toUpperCase();
+      const motorista = (fd.get('motorista') || '').trim();
+      const transportadora = (fd.get('transportadora') || '').trim();
+      const docaId = fd.get('docaId');
+      const respRecId = fd.get('responsavelRecebimentoId') || '';
+      const respConfId = fd.get('responsavelConferenciaId') || '';
+      const observacao = (fd.get('observacao') || '').trim();
+
+      if (!placa || !motorista) {
+        showToast('Informe Placa e Motorista.', 'error');
+        return;
+      }
+
+      let docaSelecionada = null;
+      if (docaId) {
+        const d = state.docas.find(item => item.id === docaId);
+        if (!d) {
+          showToast('Doca inválida.', 'error');
+          return;
+        }
+        if (d.status !== 'Livre') {
+          showToast(`A doca ${d.codigo} já está ocupada.`, 'error');
+          return;
+        }
+        const compativel =
+          (tipo === 'Recebimento' && d.patio === 'Patio 1 - Recebimento') ||
+          (tipo === 'Expedicao' && d.patio === 'Patio 2 - Expedicao');
+        if (!compativel) {
+          showToast(`A doca ${d.codigo} não pertence ao fluxo de ${tipo}.`, 'error');
+          return;
+        }
+        docaSelecionada = d;
+      }
+
+      const novoPedido = {
+        id: uid('ped'),
+        codigo,
+        tipo,
+        placa,
+        motorista,
+        transportadora: transportadora || 'Não informada',
+        docaId: docaSelecionada ? docaSelecionada.id : null,
+        etapa: 'Adentrar Cavalo na Doca',
+        status: 'Em Operacao',
+        turno: state.sessao.turnoAtivo,
+        responsavelRecebimentoId: tipo === 'Recebimento' ? respRecId : '',
+        responsavelConferenciaId: tipo === 'Recebimento' ? respConfId : '',
+        nfSaida: null,
+        observacao
+      };
+
+      state.pedidos.push(novoPedido);
+      if (docaSelecionada) {
+        docaSelecionada.status = 'Ocupada';
+        docaSelecionada.pedidoId = novoPedido.id;
+        docaSelecionada.observacao = `${tipo}: ${placa}`;
+      }
+
+      state.ui.modalNovoPedidoOpen = false;
+      saveState();
+      render();
+      showToast(`Pedido ${codigo} criado em Operação.`, 'success');
+    }
+
+    function atualizarResponsavelPedido(pedidoId, campo, userId) {
+      const ped = state.pedidos.find(p => p.id === pedidoId);
+      if (!ped) return;
+      ped[campo] = userId;
+      saveState();
+      render();
+      showToast('Responsável atualizado.', 'info');
+    }
+
+    function avancarEtapaRecebimento(pedidoId, proximaEtapa) {
+      const ped = state.pedidos.find(p => p.id === pedidoId);
+      if (!ped) return;
+
+      if (proximaEtapa === 'Concluir Recebimento / Liberar Doca') {
+        ped.status = 'Concluido';
+        ped.etapa = 'Recebimento Concluído';
+        if (ped.docaId) {
+          const doca = state.docas.find(d => d.id === ped.docaId);
+          if (doca) {
+            doca.status = 'Livre';
+            doca.pedidoId = null;
+            doca.observacao = '';
+          }
+          ped.docaId = null;
+        }
+        saveState();
+        render();
+        showToast(`Recebimento do pedido ${ped.codigo} concluído e doca liberada!`, 'success');
+        return;
+      }
+
+      ped.etapa = proximaEtapa;
+      saveState();
+      render();
+      showToast(`Pedido ${ped.codigo} avançou para: ${proximaEtapa}`, 'info');
+    }
+
+    function avancarEtapaExpedicao(pedidoId, proximaEtapa) {
+      const ped = state.pedidos.find(p => p.id === pedidoId);
+      if (!ped) return;
+
+      if (proximaEtapa === 'Emitir NF de Saída') {
+        state.ui.modalNfSaidaPedidoId = pedidoId;
+        render();
+        return;
+      }
+
+      ped.etapa = proximaEtapa;
+      saveState();
+      render();
+      showToast(`Expedição ${ped.codigo} atualizada: ${proximaEtapa}`, 'info');
+    }
+
+    function salvarNfSaida(e) {
+      e.preventDefault();
+      const pedidoId = state.ui.modalNfSaidaPedidoId;
+      const ped = state.pedidos.find(p => p.id === pedidoId);
+      if (!ped) return;
+
+      const fd = new FormData(e.target);
+      const numeroNfe = (fd.get('numeroNfe') || '').trim();
+      const serie = (fd.get('serie') || '').trim() || '1';
+      const pesoBruto = (fd.get('pesoBruto') || '').trim();
+      const valorNota = (fd.get('valorNota') || '').trim();
+
+      if (!numeroNfe) {
+        showToast('Informe o Número da NF-e.', 'error');
+        return;
+      }
+
+      // Intencionalmente SEM Chave de Acesso conforme especificação
+      ped.nfSaida = {
+        numeroNfe,
+        serie,
+        pesoBruto: pesoBruto || '0 kg',
+        valorNota: valorNota || 'R$ 0,00',
+        emitidaEmTurno: state.sessao.turnoAtivo
+      };
+      ped.etapa = 'NF-e Emitida — Pronto p/ Expedir';
+      state.ui.modalNfSaidaPedidoId = null;
+
+      saveState();
+      render();
+      showToast(`NF-e ${numeroNfe} (Série ${serie}) vinculada ao pedido ${ped.codigo}.`, 'success');
+    }
+
+    function expedirELiberarVeiculo(pedidoId) {
+      const ped = state.pedidos.find(p => p.id === pedidoId);
+      if (!ped) return;
+
+      if (!ped.nfSaida) {
+        showToast('Emita a NF de Saída antes de expedir e liberar o veículo.', 'error');
+        return;
+      }
+
+      ped.status = 'Expedido';
+      ped.etapa = 'Expedido & Liberado';
+      ped.expedidoPorId = getUsuarioLogado().id;
+      ped.expedidoNoTurno = state.sessao.turnoAtivo;
+
+      if (ped.docaId) {
+        const doca = state.docas.find(d => d.id === ped.docaId);
+        if (doca) {
+          doca.status = 'Livre';
+          doca.pedidoId = null;
+          doca.observacao = '';
+        }
+        ped.docaId = null;
+      }
+
+      saveState();
+      render();
+      showToast(`Veículo ${ped.placa} (Pedido ${ped.codigo}) expedido e movido para Expedidos!`, 'success');
+    }
+
+    // Docas Manutenção rápida
+    function alternarManutencaoDoca(docaId) {
+      const doca = state.docas.find(d => d.id === docaId);
+      if (!doca) return;
+      if (doca.status === 'Ocupada') {
+        showToast('Conclua ou libere a operação da doca antes de colocá-la em manutenção.', 'error');
+        return;
+      }
+      doca.status = doca.status === 'Manutencao' ? 'Livre' : 'Manutencao';
+      saveState();
+      render();
+      showToast(`Doca ${doca.codigo} agora está: ${doca.status === 'Manutencao' ? 'Manutenção' : 'Livre'}`, 'info');
+    }
+
+    // Pendências
+    function adicionarPendencia(e) {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const titulo = (fd.get('titulo') || '').trim();
+      const descricao = (fd.get('descricao') || '').trim();
+      const categoria = fd.get('categoria') || 'Operacional';
+      const prioridade = fd.get('prioridade') || 'Média';
+      const responsavelId = fd.get('responsavelId') || getUsuarioLogado().id;
+
+      if (!titulo) {
+        showToast('Informe o título da pendência.', 'error');
+        return;
+      }
+
+      state.pendencias.push({
+        id: uid('pend'),
+        titulo,
+        descricao,
+        categoria,
+        prioridade,
+        status: 'Aberta',
+        responsavelId,
+        criadoPorId: getUsuarioLogado().id,
+        turno: state.sessao.turnoAtivo
+      });
+
+      state.ui.modalNovaPendenciaOpen = false;
+      saveState();
+      render();
+      showToast('Pendência registrada.', 'success');
+    }
+
+    function alternarStatusPendencia(id) {
+      const p = state.pendencias.find(item => item.id === id);
+      if (!p) return;
+      p.status = p.status === 'Aberta' ? 'Resolvida' : 'Aberta';
+      saveState();
+      render();
+      showToast(`Pendência marcada como ${p.status}.`, 'info');
+    }
+
+    function removerPendencia(id) {
+      state.pendencias = state.pendencias.filter(item => item.id !== id);
+      saveState();
+      render();
+      showToast('Pendência removida.', 'info');
+    }
+
+    // Programações & Modo TV LED
+    function adicionarProgramacao(e) {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const janela = (fd.get('janela') || '').trim();
+      const tipo = fd.get('tipo') || 'Recebimento';
+      const patio = tipo === 'Recebimento' ? 'Patio 1 - Recebimento' : 'Patio 2 - Expedicao';
+      const fornecedor = (fd.get('fornecedor') || '').trim();
+      const placaPrevista = (fd.get('placaPrevista') || '').trim().toUpperCase();
+      const numeroPedido = (fd.get('numeroPedido') || '').trim();
+      const docaPrevista = fd.get('docaPrevista') || (tipo === 'Recebimento' ? 'R-01' : 'E-01');
+
+      if (!fornecedor) {
+        showToast('Informe o Fornecedor / Cliente.', 'error');
+        return;
+      }
+
+      state.programacoes.push({
+        id: uid('prog'),
+        janela: janela || 'A definir',
+        tipo,
+        patio,
+        fornecedor,
+        placaPrevista: placaPrevista || 'A definir',
+        numeroPedido: numeroPedido || `PROG-${Math.floor(100 + Math.random() * 899)}`,
+        docaPrevista,
+        status: 'Programado',
+        turno: state.sessao.turnoAtivo
+      });
+
+      state.ui.modalNovaProgramacaoOpen = false;
+      saveState();
+      render();
+      showToast('Programação cadastrada.', 'success');
+    }
+
+    function converterProgramacaoParaRua(progId) {
+      const prog = state.programacoes.find(p => p.id === progId);
+      if (!prog) return;
+
+      state.aguardandoRua.push({
+        id: uid('rua'),
+        placa: prog.placaPrevista === 'A definir' ? 'SEM-PLACA' : prog.placaPrevista,
+        motorista: `Motorista (${prog.fornecedor})`,
+        transportadora: prog.fornecedor,
+        patioDestino: prog.patio,
+        prioridade: 'P3',
+        numeroPedido: prog.numeroPedido,
+        observacao: `Originado da Programação (${prog.janela})`,
+        turno: state.sessao.turnoAtivo
+      });
+
+      prog.status = 'Convertido em Operação';
+      saveState();
+      render();
+      showToast(`Programação ${prog.numeroPedido} enviada para Aguardando Carregamento!`, 'success');
+    }
+
+    function removerProgramacao(id) {
+      state.programacoes = state.programacoes.filter(p => p.id !== id);
+      saveState();
+      render();
+      showToast('Programação removida.', 'info');
+    }
+
+    function toggleTvMode() {
+      state.ui.tvMode.enabled = !state.ui.tvMode.enabled;
+      if (!state.ui.tvMode.enabled) {
+        state.ui.tvMode.autoScroll = false;
+        gerenciarAutoScrollTv();
+      }
+      saveState();
+      render();
+    }
+
+    function setTvScale(scale) {
+      state.ui.tvMode.scale = scale;
+      saveState();
+      render();
+    }
+
+    function toggleTvAutoScroll() {
+      state.ui.tvMode.autoScroll = !state.ui.tvMode.autoScroll;
+      gerenciarAutoScrollTv();
+      saveState();
+      render();
+    }
+
+    function gerenciarAutoScrollTv() {
+      if (tvScrollInterval) {
+        clearInterval(tvScrollInterval);
+        tvScrollInterval = null;
+      }
+      if (state.ui.tvMode.enabled && state.ui.tvMode.autoScroll) {
+        tvScrollInterval = setInterval(() => {
+          const container = document.getElementById('tv-scroll-container');
+          if (!container) return;
+          if (container.scrollTop + container.clientHeight >= container.scrollHeight - 4) {
+            container.scrollTop = 0;
+          } else {
+            container.scrollTop += 1;
+          }
+        }, 45);
+      }
+    }
+
+    // =========================================================================
+    // ADMIN & USUÁRIOS (CRUD, MATRÍCULA 0000, ZERAR BASE EM 2 ETAPAS, JSON)
+    // =========================================================================
+
+    function salvarUsuario(e) {
+      e.preventDefault();
+      if (!isAdmin()) {
+        showToast('Acesso restrito: apenas Administrador (Matrícula 0000) pode gerenciar usuários.', 'error');
+        return;
+      }
+
+      const fd = new FormData(e.target);
+      const nome = (fd.get('nome') || '').trim();
+      const matricula = (fd.get('matricula') || '').trim();
+      const turno = fd.get('turno') || 'T1';
+      const cargo = (fd.get('cargo') || '').trim() || 'Operador Logístico';
+      const perfil = fd.get('perfil') || 'Operador';
+      const ativo = fd.get('ativo') === 'on';
+
+      if (!nome || !matricula) {
+        showToast('Nome completo e Matrícula são obrigatórios.', 'error');
+        return;
+      }
+
+      const editId = state.ui.usuarioEditandoId;
+      const duplicado = state.usuarios.find(u => u.matricula === matricula && u.id !== editId);
+      if (duplicado) {
+        showToast(`Já existe um usuário com a matrícula ${matricula}.`, 'error');
+        return;
+      }
+
+      if (editId) {
+        const alvo = state.usuarios.find(u => u.id === editId);
+        if (alvo) {
+          if (alvo.matricula === '0000' && (!ativo || perfil !== 'Administrador')) {
+            showToast('A conta matriz 0000 deve permanecer como Administrador ativo.', 'error');
+            return;
+          }
+          alvo.nome = nome;
+          alvo.matricula = matricula;
+          alvo.turno = turno;
+          alvo.cargo = cargo;
+          alvo.perfil = perfil;
+          alvo.ativo = ativo;
+          showToast(`Usuário ${nome} atualizado.`, 'success');
+        }
+      } else {
+        state.usuarios.push({
+          id: uid('usr'),
+          nome,
+          matricula,
+          turno,
+          cargo,
+          perfil,
+          ativo
+        });
+        showToast(`Usuário ${nome} (Matrícula ${matricula}) cadastrado!`, 'success');
+      }
+
+      limparFormUsuario();
+      saveState();
+      render();
+    }
+
+    function editarUsuario(userId) {
+      const u = state.usuarios.find(item => item.id === userId);
+      if (!u) return;
+      state.ui.usuarioEditandoId = u.id;
+      state.ui.usuarioEmForm = {
+        nome: u.nome,
+        matricula: u.matricula,
+        turno: u.turno,
+        cargo: u.cargo,
+        perfil: u.perfil,
+        ativo: u.ativo
+      };
+      render();
+    }
+
+    function limparFormUsuario() {
+      state.ui.usuarioEditandoId = null;
+      state.ui.usuarioEmForm = {
+        nome: '',
+        matricula: '',
+        turno: 'T1',
+        cargo: '',
+        perfil: 'Operador',
+        ativo: true
+      };
+    }
+
+    function alternarAtivoUsuario(userId) {
+      if (!isAdmin()) {
+        showToast('Apenas Administrador pode ativar/desativar usuários.', 'error');
+        return;
+      }
+      const u = state.usuarios.find(item => item.id === userId);
+      if (!u) return;
+      if (u.matricula === '0000') {
+        showToast('O usuário Administrador (0000) não pode ser desativado.', 'error');
+        return;
+      }
+      u.ativo = !u.ativo;
+      if (!u.ativo && state.sessao.usuarioLogadoId === u.id) {
+        const admin = state.usuarios.find(item => item.matricula === '0000') || state.usuarios[0];
+        state.sessao.usuarioLogadoId = admin.id;
+      }
+      saveState();
+      render();
+      showToast(`Usuário ${u.nome} ${u.ativo ? 'ativado' : 'desativado'}.`, 'info');
+    }
+
+    function excluirUsuario(userId) {
+      if (!isAdmin()) {
+        showToast('Apenas Administrador pode excluir usuários.', 'error');
+        return;
+      }
+      const u = state.usuarios.find(item => item.id === userId);
+      if (!u) return;
+      if (u.matricula === '0000') {
+        showToast('A conta matriz Administrador (0000) é protegida contra exclusão.', 'error');
+        return;
+      }
+      state.usuarios = state.usuarios.filter(item => item.id !== userId);
+      if (state.sessao.usuarioLogadoId === userId) {
+        const admin = state.usuarios.find(item => item.matricula === '0000') || state.usuarios[0];
+        state.sessao.usuarioLogadoId = admin.id;
+      }
+      if (state.ui.usuarioEditandoId === userId) {
+        limparFormUsuario();
+      }
+      saveState();
+      render();
+      showToast(`Usuário ${u.nome} excluído.`, 'info');
+    }
+
+    function restaurarUsuariosPadrao() {
+      if (!isAdmin()) {
+        showToast('Apenas Administrador pode restaurar usuários padrão.', 'error');
+        return;
+      }
+      state.usuarios = getDefaultUsers();
+      state.sessao.usuarioLogadoId = 'usr-0000';
+      state.ui.confirmarRestaurarUsuarios = false;
+      limparFormUsuario();
+      saveState();
+      render();
+      showToast('Lista de usuários padrão restaurada com sucesso.', 'success');
+    }
+
+    function zerarBaseOperacional() {
+      if (!isAdmin()) {
+        showToast('Apenas Administrador (Matrícula 0000) pode zerar a base.', 'error');
+        return;
+      }
+      state.pedidos = [];
+      state.aguardandoRua = [];
+      state.pendencias = [];
+      state.programacoes = [];
+      state.passagens = [];
+      state.docas = [
+        { id: 'R-01', patio: 'Patio 1 - Recebimento', codigo: 'R-01', status: 'Livre', pedidoId: null, observacao: '' },
+        { id: 'E-01', patio: 'Patio 2 - Expedicao', codigo: 'E-01', status: 'Livre', pedidoId: null, observacao: '' },
+        { id: 'E-02', patio: 'Patio 2 - Expedicao', codigo: 'E-02', status: 'Livre', pedidoId: null, observacao: '' },
+        { id: 'E-03', patio: 'Patio 2 - Expedicao', codigo: 'E-03', status: 'Livre', pedidoId: null, observacao: '' }
+      ];
+      state.sessao.briefingTurno = 'Nenhuma pendência herdada.';
+      state.ui.confirmarZerarBaseStep = 0;
+      saveState();
+      render();
+      showToast('Base operacional 100% zerada! Usuários preservados.', 'success');
+    }
+
+    function exportarJson() {
+      const payload = {
+        exportadoPor: getUsuarioLogado().nome,
+        versao: 'TCL_V1',
+        usuarios: state.usuarios,
+        sessao: state.sessao,
+        docas: state.docas,
+        pedidos: state.pedidos,
+        aguardandoRua: state.aguardandoRua,
+        pendencias: state.pendencias,
+        programacoes: state.programacoes,
+        passagens: state.passagens || []
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `torre-controle-logistica-${state.sessao.turnoAtivo.toLowerCase()}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('Backup JSON exportado com sucesso.', 'success');
+    }
+
+    function importarJson(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        try {
+          const data = JSON.parse(ev.target.result);
+          if (!data || typeof data !== 'object') throw new Error('JSON inválido');
+          if (Array.isArray(data.usuarios) && data.usuarios.length > 0) state.usuarios = data.usuarios;
+          if (Array.isArray(data.docas) && data.docas.length === 4) state.docas = data.docas;
+          if (Array.isArray(data.pedidos)) state.pedidos = data.pedidos;
+          if (Array.isArray(data.aguardandoRua)) state.aguardandoRua = data.aguardandoRua;
+          if (Array.isArray(data.pendencias)) state.pendencias = data.pendencias;
+          if (Array.isArray(data.programacoes)) state.programacoes = data.programacoes;
+          if (Array.isArray(data.passagens)) state.passagens = data.passagens;
+          if (data.sessao) state.sessao = { ...state.sessao, ...data.sessao };
+
+          if (!state.usuarios.some(u => u.id === state.sessao.usuarioLogadoId)) {
+            state.sessao.usuarioLogadoId = state.usuarios[0].id;
+          }
+          saveState();
+          render();
+          showToast('Arquivo JSON importado com sucesso!', 'success');
+        } catch (err) {
+          showToast('Falha ao importar JSON: arquivo inválido ou corrompido.', 'error');
+        }
+      };
+      reader.readAsText(file);
+      event.target.value = '';
+    }
+
+    // =========================================================================
+    // COMPONENTES DE INTERFACE (SIDEBAR, TOPBAR, TELAS E MODAIS)
+    // =========================================================================
+
+    function renderSidebarContent() {
+      const usuarioLogado = getUsuarioLogado();
+      const usuariosAtivos = getUsuariosAtivos();
+      const pedidosEmOp = state.pedidos.filter(p => p.status === 'Em Operacao');
+      const recEmOp = pedidosEmOp.filter(p => p.tipo === 'Recebimento');
+      const expEmOp = pedidosEmOp.filter(p => p.tipo === 'Expedicao');
+      const expedidos = state.pedidos.filter(p => p.status === 'Expedido');
+      const pendAbertas = state.pendencias.filter(p => p.status === 'Aberta');
+
+      const navItems = [
+        { id: 'visao-geral', label: 'Visão Geral', icon: 'dashboard', badge: null },
+        { id: 'aguardando-rua', label: 'Aguardando na Rua', icon: 'truck', badge: state.aguardandoRua.length },
+        { id: 'pedidos-operacao', label: 'Pedidos em Operação', icon: 'orders', badge: pedidosEmOp.length },
+        { id: 'recebimento', label: 'Recebimento (P1)', icon: 'orders', badge: recEmOp.length },
+        { id: 'expedicao', label: 'Expedição (P2)', icon: 'truck', badge: expEmOp.length },
+        { id: 'expedidos', label: 'Expedidos', icon: 'expedited', badge: expedidos.length },
+        { id: 'pendencias', label: 'Pendências', icon: 'alert', badge: pendAbertas.length },
+        { id: 'programacoes', label: 'Programações', icon: 'calendar', badge: state.programacoes.length },
+        { id: 'admin-usuarios', label: 'Admin & Usuários', icon: 'admin', badge: state.usuarios.length, highlight: true }
+      ];
+
+      return `
+        <div class="flex flex-col h-full bg-slate-925 border-r border-slate-800/90 text-slate-100 select-none">
+          <!-- Brand Header -->
+          <div class="p-4 border-b border-slate-800/80 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400 shadow-inner">
+                ${iconSvg('dashboard', 'w-5 h-5')}
+              </div>
+              <div>
+                <div class="text-xs font-mono uppercase tracking-wider text-amber-400 font-bold">Controle Operacional</div>
+                <div class="text-sm font-extrabold text-white tracking-tight">Torre Logística</div>
+              </div>
+            </div>
+            <button onclick="state.ui.mobileMenuOpen = false; render();" class="lg:hidden p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
+              ${iconSvg('close', 'w-5 h-5')}
+            </button>
+          </div>
+
+          <!-- Cartão de Sessão / Operador Ativo e Turno -->
+          <div class="p-3.5 mx-3 mt-3 rounded-xl bg-slate-900/90 border border-slate-800 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Operador Ativo</span>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <select
+                onchange="trocarUsuarioSessao(this.value)"
+                aria-label="Selecionar Operador Ativo"
+                class="min-w-0 flex-1 bg-emerald-950/30 border border-emerald-500/30 rounded-lg px-2.5 py-2 text-xs text-emerald-400 font-semibold focus:outline-none focus:border-emerald-400 transition"
+              >
+                ${usuariosAtivos
+                  .map(
+                    u => `
+                  <option value="${escapeHtml(u.id)}" class="bg-slate-950 text-emerald-400" ${
+                      u.id === usuarioLogado.id ? 'selected' : ''
+                    }>
+                    ${escapeHtml(u.nome)}
+                  </option>
+                `
+                  )
+                  .join('')}
+              </select>
+
+              <span class="shrink-0 px-2.5 py-2 rounded-lg text-xs font-mono font-bold bg-blue-500/15 text-blue-400 border border-blue-500/40">
+                Turno ${escapeHtml(state.sessao.turnoAtivo)}
+              </span>
+            </div>
+
+            <div class="flex items-center justify-between text-[11px] text-slate-400">
+              <span class="truncate">Cargo: <strong class="text-slate-200">${escapeHtml(usuarioLogado.cargo)}</strong></span>
+              <span class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-mono">${escapeHtml(usuarioLogado.perfil)}</span>
+            </div>
+
+            <div class="grid grid-cols-2 gap-1.5 pt-1">
+              <button
+                onclick="passarTurno()"
+                class="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition shadow-sm"
+              >
+                ${iconSvg('swap', 'w-3.5 h-3.5')}
+                <span>Passar Turno</span>
+              </button>
+              <button
+                onclick="state.ui.modalBriefingOpen = true; render();"
+                class="flex items-center justify-center gap-1 px-2.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs border border-slate-700 transition"
+              >
+                <span>Pendências Herdadas</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Navegação -->
+          <nav class="flex-1 overflow-y-auto px-3 py-4 space-y-1">
+            ${navItems
+              .map(item => {
+                const active = state.ui.rotaAtiva === item.id;
+                const activeClasses = active
+                  ? 'bg-amber-500/15 text-amber-300 border-amber-500/40 font-semibold'
+                  : item.highlight
+                  ? 'text-slate-200 hover:bg-slate-900 border-slate-800/80 bg-slate-900/40'
+                  : 'text-slate-400 hover:text-slate-100 hover:bg-slate-900/70 border-transparent';
+
+                return `
+                <button
+                  onclick="setRota('${item.id}')"
+                  class="w-full flex items-center justify-between px-3 py-2.5 rounded-xl border text-xs sm:text-sm transition ${activeClasses}"
+                >
+                  <span class="flex items-center gap-2.5 truncate">
+                    <span class="${active ? 'text-amber-400' : item.highlight ? 'text-amber-400/80' : 'text-slate-500'}">
+                      ${iconSvg(item.icon, 'w-4 h-4')}
+                    </span>
+                    <span class="truncate">${escapeHtml(item.label)}</span>
+                  </span>
+                  ${
+                    item.badge !== null
+                      ? `<span class="ml-2 px-2 py-0.5 rounded-full text-[11px] font-mono font-bold ${
+                          active
+                            ? 'bg-amber-500 text-slate-950'
+                            : item.badge > 0
+                            ? 'bg-slate-800 text-slate-200'
+                            : 'bg-slate-900 text-slate-500'
+                        }">${item.badge}</span>`
+                      : ''
+                  }
+                </button>
+              `;
+              })
+              .join('')}
+          </nav>
+
+          <!-- Rodapé Admin Rápido -->
+          <div class="p-3 border-t border-slate-800/80 space-y-1.5">
+            <button
+              onclick="acessoRapidoAdmin()"
+              class="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-xs text-slate-300 transition"
+            >
+              <span class="flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full ${isAdmin() ? 'bg-emerald-400' : 'bg-amber-400'}"></span>
+                <span>Acesso Admin (0000)</span>
+              </span>
+              <span class="font-mono text-[11px] text-amber-400 font-semibold">${isAdmin() ? 'ATIVO' : 'ENTRAR'}</span>
+            </button>
+            <button
+              onclick="sairParaLogin()"
+              class="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-xs font-semibold text-slate-400 hover:text-white transition"
+            >
+              <span>Trocar Operador / Tela de Login</span>
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderTopbar() {
+      const usuario = getUsuarioLogado();
+      const drive = state.ui.driveSync || { url: '', status: 'local', ultimaSincronizacao: null };
+      const temDrive = Boolean(drive.url);
+      const rotaTitulos = {
+        'visao-geral': 'Visão Geral dos Pátios e Docas',
+        'aguardando-rua': 'Aguardando Carregamento / Fila de Rua',
+        'pedidos-operacao': 'Pedidos em Separação / Operação',
+        'recebimento': 'Recebimento • Pátio 1 (Doca R-01)',
+        'expedicao': 'Expedição • Pátio 2 (Docas E-01 a E-03)',
+        'expedidos': 'Veículos & Pedidos Expedidos',
+        'pendencias': 'Pendências Operacionais',
+        'programacoes': 'Programações & Janelas',
+        'admin-usuarios': 'Administração, Usuários & Base'
+      };
+
+      let badgeNuvem = `
+        <button onclick="setRota('admin-usuarios')" title="Clique para conectar seu Google Drive" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-slate-400 border border-slate-700 transition">
+          ${iconSvg('cloud', 'w-3.5 h-3.5 text-slate-400')}
+          <span>Base Local</span>
+        </button>
+      `;
+
+      if (temDrive) {
+        if (drive.status === 'sincronizando') {
+          badgeNuvem = `
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/40">
+              ${iconSvg('refresh', 'w-3.5 h-3.5 animate-spin')}
+              <span>Sincronizando...</span>
+            </span>
+          `;
+        } else if (drive.status === 'erro') {
+          badgeNuvem = `
+            <button onclick="sincronizarDoDrive(false)" title="Falha na última sincronização. Clique para tentar novamente." class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/40 transition">
+              ${iconSvg('cloud', 'w-3.5 h-3.5')}
+              <span>Erro Drive • Tentar</span>
+            </button>
+          `;
+        } else {
+          badgeNuvem = `
+            <button onclick="sincronizarDoDrive(false)" title="Clique para puxar atualizações do Google Drive agora" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/40 transition">
+              ${iconSvg('cloud', 'w-3.5 h-3.5 text-emerald-400')}
+              <span>Drive Conectado${drive.ultimaSincronizacao ? ` (${escapeHtml(drive.ultimaSincronizacao)})` : ''}</span>
+            </button>
+          `;
+        }
+      }
+
+      return `
+        <header class="sticky top-0 z-30 bg-slate-950/90 backdrop-blur-md border-b border-slate-800/90 px-4 sm:px-6 py-3">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <button onclick="state.ui.mobileMenuOpen = true; render();" class="lg:hidden p-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-200 hover:border-amber-500/50">
+                ${iconSvg('menu', 'w-5 h-5')}
+              </button>
+              <div>
+                <h1 class="text-base sm:text-xl font-bold text-white tracking-tight">${escapeHtml(rotaTitulos[state.ui.rotaAtiva] || 'Torre de Controle Logística')}</h1>
+                <p class="text-xs text-slate-400 flex flex-wrap items-center gap-1.5 mt-0.5">
+                  <span class="px-2 py-0.5 rounded-md font-mono font-bold bg-blue-500/15 border border-blue-500/40 text-blue-400">Turno ${escapeHtml(state.sessao.turnoAtivo)}</span>
+                  <span>• Operador:</span>
+                  <span class="text-emerald-400 font-semibold">${escapeHtml(usuario.nome)}</span>
+                </p>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              ${badgeNuvem}
+              <button onclick="passarTurno()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-amber-300 border border-amber-500/30 transition">
+                ${iconSvg('swap', 'w-4 h-4')}
+                <span>Passar Turno</span>
+              </button>
+              <button onclick="state.ui.modalBriefingOpen = true; render();" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 transition">
+                <span>Pendências Herdadas</span>
+              </button>
+              <button onclick="acessoRapidoAdmin()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold transition">
+                ${iconSvg('admin', 'w-4 h-4')}
+                <span>Admin (0000)</span>
+              </button>
+            </div>
+          </div>
+
+          ${
+            state.sessao.briefingTurno && state.sessao.briefingTurno !== 'Nenhuma pendência herdada.'
+              ? `
+            <div class="mt-2.5 px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between gap-3 text-xs">
+              <div class="text-amber-200">
+                <strong class="font-mono uppercase text-amber-400 mr-1.5">[Briefing ${escapeHtml(state.sessao.turnoAtivo)}]</strong>
+                ${escapeHtml(state.sessao.briefingTurno)}
+              </div>
+              <button onclick="state.ui.modalBriefingOpen = true; render();" class="text-amber-400 hover:underline font-semibold shrink-0">Editar</button>
+            </div>
+          `
+              : ''
+          }
+        </header>
+      `;
+    }
+
+    // =========================================================================
+    // TELA 1: VISÃO GERAL (PÁTIOS E DOCAS ZERADOS / EM TEMPO REAL)
+    // =========================================================================
+    function renderVisaoGeral() {
+      const pedidosEmOp = state.pedidos.filter(p => p.status === 'Em Operacao');
+      const expedidos = state.pedidos.filter(p => p.status === 'Expedido');
+      const pendAbertas = state.pendencias.filter(p => p.status === 'Aberta');
+
+      const docaPatio1 = state.docas.filter(d => d.patio === 'Patio 1 - Recebimento');
+      const docasPatio2 = state.docas.filter(d => d.patio === 'Patio 2 - Expedicao');
+
+      const kpis = [
+        {
+          label: 'Aguardando na Rua',
+          valor: state.aguardandoRua.length,
+          sub: 'Fila externa de veículos',
+          cor: 'border-slate-800',
+          acao: "setRota('aguardando-rua')"
+        },
+        {
+          label: 'Pedidos em Operação',
+          valor: pedidosEmOp.length,
+          sub: 'Recebimento & Expedição ativos',
+          cor: 'border-amber-500/30',
+          acao: "setRota('pedidos-operacao')"
+        },
+        {
+          label: 'Expedidos no Dia',
+          valor: expedidos.length,
+          sub: 'Veículos liberados com NF-e',
+          cor: 'border-emerald-500/30',
+          acao: "setRota('expedidos')"
+        },
+        {
+          label: 'Pendências Abertas',
+          valor: pendAbertas.length,
+          sub: 'Ocorrências para tratar',
+          cor: 'border-rose-500/30',
+          acao: "setRota('pendencias')"
+        }
+      ];
+
+      function renderCardDoca(doca) {
+        const pedido = doca.pedidoId ? state.pedidos.find(p => p.id === doca.pedidoId) : null;
+        const statusStyles = {
+          Livre: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+          Ocupada: 'bg-amber-500/15 text-amber-300 border-amber-500/40',
+          Manutencao: 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+        };
+
+        return `
+          <div class="p-4 rounded-2xl bg-slate-900/90 border ${
+            doca.status === 'Ocupada' ? 'border-amber-500/40' : 'border-slate-800'
+          } flex flex-col justify-between gap-3">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <span class="text-xs font-mono text-slate-400">${escapeHtml(doca.patio)}</span>
+                <div class="text-2xl font-extrabold font-mono text-white mt-0.5">${escapeHtml(doca.codigo)}</div>
+              </div>
+              <span class="px-2.5 py-1 rounded-full text-xs font-bold border ${statusStyles[doca.status] || statusStyles.Livre}">
+                ${doca.status === 'Manutencao' ? 'Manutenção' : escapeHtml(doca.status)}
+              </span>
+            </div>
+
+            ${
+              pedido
+                ? `
+              <div class="p-3 rounded-xl bg-slate-950/90 border border-slate-800 space-y-1.5 text-xs">
+                <div class="flex items-center justify-between">
+                  <span class="font-mono font-bold text-amber-400">${escapeHtml(pedido.codigo)}</span>
+                  <span class="font-mono font-bold text-white bg-slate-800 px-2 py-0.5 rounded">${escapeHtml(pedido.placa)}</span>
+                </div>
+                <div class="text-slate-300 truncate">Motorista: <strong>${escapeHtml(pedido.motorista)}</strong></div>
+                <div class="text-slate-400">Etapa: <span class="text-sky-300 font-semibold">${escapeHtml(pedido.etapa)}</span></div>
+              </div>
+            `
+                : `
+              <div class="p-3 rounded-xl bg-slate-950/60 border border-dashed border-slate-800 text-xs text-slate-500 text-center">
+                Doca disponível — sem veículo acoplado
+              </div>
+            `
+            }
+
+            <div class="flex items-center justify-between gap-2 pt-1">
+              ${
+                doca.status === 'Livre'
+                  ? `<button onclick="setRota('aguardando-rua')" class="flex-1 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 transition">Chamar da Fila</button>`
+                  : doca.status === 'Ocupada' && pedido
+                  ? `<button onclick="setRota('${
+                      pedido.tipo === 'Recebimento' ? 'recebimento' : 'expedicao'
+                    }')" class="flex-1 px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition">Gerenciar Etapa</button>`
+                  : `<div class="flex-1 text-xs text-rose-300 font-medium">Bloqueada para manutenção</div>`
+              }
+              ${
+                doca.status !== 'Ocupada'
+                  ? `<button onclick="alternarManutencaoDoca('${doca.id}')" title="Alternar Manutenção" class="px-2.5 py-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-xs text-slate-400 hover:text-slate-200 transition">
+                      ${doca.status === 'Manutencao' ? 'Liberar' : 'Manut.'}
+                    </button>`
+                  : ''
+              }
+            </div>
+          </div>
+        `;
+      }
+
+      return `
+        <div class="space-y-6">
+          <!-- KPIs -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+            ${kpis
+              .map(
+                k => `
+              <button onclick="${k.acao}" class="text-left p-4 rounded-2xl bg-slate-900/90 hover:bg-slate-900 border ${k.cor} transition group">
+                <div class="text-xs font-semibold uppercase tracking-wider text-slate-400 group-hover:text-slate-300">${k.label}</div>
+                <div class="text-3xl font-extrabold font-mono text-white mt-1.5">${k.valor}</div>
+                <div class="text-xs text-slate-500 mt-1">${k.sub}</div>
+              </button>
+            `
+              )
+              .join('')}
+          </div>
+
+          <!-- Ações Rápidas -->
+          <div class="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-slate-900/70 border border-slate-800">
+            <div>
+              <h2 class="text-sm font-bold text-white">Ações Rápidas da Operação</h2>
+              <p class="text-xs text-slate-400">Inicie testes ou registre chegadas de veículos na rua e novos pedidos.</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="state.ui.modalNovaRuaOpen = true; render();" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition">
+                ${iconSvg('plus', 'w-4 h-4')}
+                <span>Registrar Veículo na Rua</span>
+              </button>
+              <button onclick="state.ui.modalNovoPedidoOpen = true; render();" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-semibold border border-slate-700 transition">
+                ${iconSvg('plus', 'w-4 h-4')}
+                <span>Novo Pedido Direto</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Pátios -->
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <!-- Pátio 1: Recebimento (1 Doca: R-01) -->
+            <div class="space-y-3">
+              <div class="flex items-center justify-between">
+                <h3 class="text-sm font-bold uppercase tracking-wider text-sky-400 font-mono">Pátio 1 • Recebimento</h3>
+                <span class="text-xs text-slate-400">1 Doca</span>
+              </div>
+              <div class="grid grid-cols-1 gap-4">
+                ${docaPatio1.map(renderCardDoca).join('')}
+              </div>
+            </div>
+
+            <!-- Pátio 2: Expedição (3 Docas: E-01, E-02, E-03) -->
+            <div class="lg:col-span-2 space-y-3">
+              <div class="flex items-center justify-between">
+                <h3 class="text-sm font-bold uppercase tracking-wider text-amber-400 font-mono">Pátio 2 • Expedição</h3>
+                <span class="text-xs text-slate-400">3 Docas (E-01 a E-03)</span>
+              </div>
+              <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                ${docasPatio2.map(renderCardDoca).join('')}
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // TELA 2: AGUARDANDO CARREGAMENTO
+    // =========================================================================
+    function renderAguardandoRua() {
+      const fila = filaPorPrioridade();
+
+      return `
+        <div class="space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-base font-bold text-white">Aguardando Carregamento (${fila.length})</h2>
+              <p class="text-xs text-slate-400">Ordenados por prioridade (P1 Urgente primeiro). Use "Chamar para Doca" para alocar na doca livre.</p>
+            </div>
+            <button onclick="state.ui.modalNovaRuaOpen = true; render();" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition">
+              ${iconSvg('plus', 'w-4 h-4')}
+              <span>Adicionar Veículo à Fila</span>
+            </button>
+          </div>
+
+          ${
+            fila.length === 0
+              ? `
+            <div class="p-10 rounded-2xl bg-slate-900/60 border border-dashed border-slate-800 text-center space-y-2">
+              <div class="text-sm font-semibold text-slate-300">Nenhum veículo aguardando carregamento</div>
+              <p class="text-xs text-slate-500">A fila está zerada. Clique em "Adicionar Veículo à Fila" para iniciar.</p>
+            </div>
+          `
+              : `
+            <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+              ${fila
+                .map((item, idx) => {
+                  const prioKey = getPrioridade(item);
+                  const prio = PRIORIDADES[prioKey];
+                  return `
+                <div class="p-4 rounded-2xl bg-slate-900 border ${
+                  prioKey === 'P1' ? 'border-rose-500/60' : 'border-slate-800'
+                } space-y-3">
+                  <div class="flex items-start justify-between gap-2">
+                    <div>
+                      <div class="flex items-center gap-2">
+                        <span class="px-2 py-0.5 rounded bg-slate-800 font-mono text-xs text-slate-300">#${idx + 1}</span>
+                        <span class="text-lg font-extrabold font-mono text-white">${escapeHtml(item.placa)}</span>
+                        <span class="px-2 py-0.5 rounded-md border text-[11px] font-bold ${prio.cor}">${prio.nome}</span>
+                      </div>
+                      <div class="text-xs text-slate-400 mt-1">Pedido: <strong class="text-amber-300 font-mono">${escapeHtml(
+                        item.numeroPedido
+                      )}</strong></div>
+                    </div>
+                    <span class="px-2.5 py-1 rounded-lg text-[11px] font-semibold ${
+                      item.patioDestino === 'Patio 1 - Recebimento'
+                        ? 'bg-sky-500/15 text-sky-300 border border-sky-500/30'
+                        : 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
+                    }">${escapeHtml(item.patioDestino)}</span>
+                  </div>
+
+                  <div class="text-xs space-y-1 text-slate-300">
+                    <div>Motorista: <strong>${escapeHtml(item.motorista)}</strong></div>
+                    <div>Transportadora: <span class="text-slate-400">${escapeHtml(item.transportadora)}</span></div>
+                    ${item.observacao ? `<div class="text-slate-400 italic">Obs.: ${escapeHtml(item.observacao)}</div>` : ''}
+                  </div>
+
+                  <div class="flex items-center justify-between gap-2 pt-1">
+                    <label class="text-[11px] text-slate-400">Prioridade:</label>
+                    <select onchange="alterarPrioridade('${item.id}', this.value)" class="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white">
+                      ${opcoesPrioridade(prioKey)}
+                    </select>
+                  </div>
+
+                  <div class="flex items-center gap-2 pt-2 border-t border-slate-800">
+                    <button onclick="chamarParaDoca('${item.id}')" class="flex-1 px-3 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold transition">
+                      Chamar para Doca
+                    </button>
+                    <button onclick="removerAguardandoRua('${item.id}')" title="Remover da fila" class="p-2 rounded-xl bg-slate-800 hover:bg-rose-950 text-slate-400 hover:text-rose-300 transition">
+                      ${iconSvg('trash', 'w-4 h-4')}
+                    </button>
+                  </div>
+                </div>
+              `;
+                })
+                .join('')}
+            </div>
+          `
+          }
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // TELA 3 & 4: PEDIDOS EM OPERAÇÃO, RECEBIMENTO (P1) E EXPEDIÇÃO (P2)
+    // =========================================================================
+    function renderCardPedidoOperacao(ped) {
+      const usuariosAtivos = getUsuariosAtivos();
+      const doca = ped.docaId ? state.docas.find(d => d.id === ped.docaId) : null;
+
+      const etapasRecebimento = [
+        'Adentrar Cavalo na Doca',
+        'Iniciar Descarregamento',
+        'Em Conferência Física',
+        'Conferência Finalizada',
+        'Concluir Recebimento / Liberar Doca'
+      ];
+
+      const etapasExpedicao = [
+        'Adentrar Cavalo na Doca',
+        'Em Separação / Picking',
+        'Em Carregamento',
+        'Liberar Carregamento',
+        'Emitir NF de Saída'
+      ];
+
+      const isRec = ped.tipo === 'Recebimento';
+      const listaEtapas = isRec ? etapasRecebimento : etapasExpedicao;
+
+      return `
+        <div class="p-4 sm:p-5 rounded-2xl bg-slate-900 border ${
+          isRec ? 'border-sky-500/30' : 'border-amber-500/30'
+        } space-y-4">
+          <div class="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="px-2.5 py-0.5 rounded-md text-xs font-bold ${
+                  isRec ? 'bg-sky-500/15 text-sky-300' : 'bg-amber-500/15 text-amber-300'
+                }">${isRec ? 'RECEBIMENTO' : 'EXPEDIÇÃO'}</span>
+                <span class="font-mono font-extrabold text-base text-white">${escapeHtml(ped.codigo)}</span>
+                <span class="px-2 py-0.5 rounded bg-slate-800 font-mono text-xs text-slate-200">${escapeHtml(ped.placa)}</span>
+              </div>
+              <p class="text-xs text-slate-400 mt-1">
+                Motorista: <strong class="text-slate-200">${escapeHtml(ped.motorista)}</strong> • Transp.: ${escapeHtml(
+        ped.transportadora
+      )}
+              </p>
+            </div>
+            <div class="text-right">
+              <span class="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 font-mono text-xs text-amber-400 font-bold">
+                Doca: ${doca ? escapeHtml(doca.codigo) : 'Sem Doca'}
+              </span>
+              <div class="text-[11px] text-slate-500 mt-1">Turno ${escapeHtml(ped.turno)}</div>
+            </div>
+          </div>
+
+          <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 flex flex-wrap items-center justify-between gap-2">
+            <div class="text-xs">
+              <span class="text-slate-400">Etapa atual:</span>
+              <strong class="text-emerald-400 ml-1">${escapeHtml(ped.etapa)}</strong>
+            </div>
+            ${
+              ped.nfSaida
+                ? `
+              <span class="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-mono text-xs font-bold">
+                NF-e ${escapeHtml(ped.nfSaida.numeroNfe)} (Série ${escapeHtml(ped.nfSaida.serie)})
+              </span>
+            `
+                : ''
+            }
+          </div>
+
+          ${
+            isRec
+              ? `
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-400 mb-1">Responsável Recebimento</label>
+                <select onchange="atualizarResponsavelPedido('${ped.id}', 'responsavelRecebimentoId', this.value)" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-100">
+                  <option value="">-- Selecionar --</option>
+                  ${usuariosAtivos
+                    .map(
+                      u =>
+                        `<option value="${escapeHtml(u.id)}" ${
+                          u.id === ped.responsavelRecebimentoId ? 'selected' : ''
+                        }>${escapeHtml(u.nome)}</option>`
+                    )
+                    .join('')}
+                </select>
+              </div>
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-400 mb-1">Responsável Conferência</label>
+                <select onchange="atualizarResponsavelPedido('${ped.id}', 'responsavelConferenciaId', this.value)" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-100">
+                  <option value="">-- Selecionar --</option>
+                  ${usuariosAtivos
+                    .map(
+                      u =>
+                        `<option value="${escapeHtml(u.id)}" ${
+                          u.id === ped.responsavelConferenciaId ? 'selected' : ''
+                        }>${escapeHtml(u.nome)}</option>`
+                    )
+                    .join('')}
+                </select>
+              </div>
+            </div>
+          `
+              : ''
+          }
+
+          <div class="space-y-2">
+            <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Etapas do Fluxo</div>
+            <div class="flex flex-wrap gap-1.5">
+              ${listaEtapas
+                .map(et => {
+                  const isCurrent = ped.etapa === et;
+                  const fn = isRec
+                    ? `avancarEtapaRecebimento('${ped.id}', '${et}')`
+                    : `avancarEtapaExpedicao('${ped.id}', '${et}')`;
+                  const isFinalRec = et === 'Concluir Recebimento / Liberar Doca';
+                  const isNfBtn = et === 'Emitir NF de Saída';
+                  return `
+                  <button
+                    onclick="${fn}"
+                    class="px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${
+                      isCurrent
+                        ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300'
+                        : isFinalRec
+                        ? 'bg-sky-500 hover:bg-sky-400 text-slate-950 border-sky-400 font-bold'
+                        : isNfBtn
+                        ? 'bg-amber-500 hover:bg-amber-400 text-slate-950 border-amber-400 font-bold'
+                        : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700'
+                    }"
+                  >
+                    ${escapeHtml(et)}
+                  </button>
+                `;
+                })
+                .join('')}
+            </div>
+          </div>
+
+          ${
+            !isRec
+              ? `
+            <div class="pt-3 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2">
+              <span class="text-xs text-slate-400">
+                ${
+                  ped.nfSaida
+                    ? `Peso: ${escapeHtml(ped.nfSaida.pesoBruto)} • Valor: ${escapeHtml(ped.nfSaida.valorNota)}`
+                    : 'Emita a NF-e para habilitar a liberação do veículo.'
+                }
+              </span>
+              <button
+                onclick="expedirELiberarVeiculo('${ped.id}')"
+                ${!ped.nfSaida ? 'disabled' : ''}
+                class="px-4 py-2 rounded-xl text-xs font-bold transition ${
+                  ped.nfSaida
+                    ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 cursor-pointer'
+                    : 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                }"
+              >
+                Expedir e Liberar Veículo
+              </button>
+            </div>
+          `
+              : ''
+          }
+        </div>
+      `;
+    }
+
+    function renderPedidosOperacao(filtroForcado = null) {
+      const pedidosEmOp = state.pedidos.filter(p => p.status === 'Em Operacao');
+      const filtro = filtroForcado || state.ui.filtros.pedidoTipo;
+      const filtrados = pedidosEmOp.filter(p => (filtro === 'TODOS' ? true : p.tipo === filtro));
+
+      return `
+        <div class="space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2">
+              ${
+                !filtroForcado
+                  ? `
+                <button onclick="state.ui.filtros.pedidoTipo = 'TODOS'; render();" class="px-3 py-1.5 rounded-xl text-xs font-semibold ${
+                  filtro === 'TODOS' ? 'bg-amber-500 text-slate-950 font-bold' : 'bg-slate-900 text-slate-300 border border-slate-800'
+                }">Todos (${pedidosEmOp.length})</button>
+                <button onclick="state.ui.filtros.pedidoTipo = 'Recebimento'; render();" class="px-3 py-1.5 rounded-xl text-xs font-semibold ${
+                  filtro === 'Recebimento' ? 'bg-sky-500 text-slate-950 font-bold' : 'bg-slate-900 text-slate-300 border border-slate-800'
+                }">Recebimento (${pedidosEmOp.filter(p => p.tipo === 'Recebimento').length})</button>
+                <button onclick="state.ui.filtros.pedidoTipo = 'Expedicao'; render();" class="px-3 py-1.5 rounded-xl text-xs font-semibold ${
+                  filtro === 'Expedicao' ? 'bg-amber-500 text-slate-950 font-bold' : 'bg-slate-900 text-slate-300 border border-slate-800'
+                }">Expedição (${pedidosEmOp.filter(p => p.tipo === 'Expedicao').length})</button>
+              `
+                  : `<span class="text-xs text-slate-400">Exibindo ${filtrados.length} operação(ões) ativa(s)</span>`
+              }
+            </div>
+            <button onclick="state.ui.modalNovoPedidoOpen = true; render();" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition">
+              ${iconSvg('plus', 'w-4 h-4')}
+              <span>Novo Pedido em Operação</span>
+            </button>
+          </div>
+
+          ${
+            filtrados.length === 0
+              ? `
+            <div class="p-10 rounded-2xl bg-slate-900/60 border border-dashed border-slate-800 text-center space-y-2">
+              <div class="text-sm font-semibold text-slate-300">Nenhum pedido em operação nesta visão</div>
+              <p class="text-xs text-slate-500">Chame um veículo da fila de rua ou crie um novo pedido diretamente.</p>
+            </div>
+          `
+              : `
+            <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
+              ${filtrados.map(renderCardPedidoOperacao).join('')}
+            </div>
+          `
+          }
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // TELA 5: EXPEDIDOS
+    // =========================================================================
+    function renderExpedidos() {
+      const expedidos = state.pedidos.filter(p => p.status === 'Expedido');
+
+      return `
+        <div class="space-y-5">
+          <div>
+            <h2 class="text-base font-bold text-white">Veículos & Pedidos Expedidos (${expedidos.length})</h2>
+            <p class="text-xs text-slate-400">Histórico de cargas expedidas e liberadas com Nota Fiscal de Saída emitida.</p>
+          </div>
+
+          ${
+            expedidos.length === 0
+              ? `
+            <div class="p-10 rounded-2xl bg-slate-900/60 border border-dashed border-slate-800 text-center space-y-2">
+              <div class="text-sm font-semibold text-slate-300">Nenhum veículo expedido ainda</div>
+              <p class="text-xs text-slate-500">Quando uma expedição tiver a NF-e emitida e o veículo liberado, ela aparecerá aqui.</p>
+            </div>
+          `
+              : `
+            <div class="overflow-x-auto rounded-2xl bg-slate-900 border border-slate-800">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-slate-950 text-slate-400 uppercase font-mono border-b border-slate-800">
+                  <tr>
+                    <th class="px-4 py-3">Pedido</th>
+                    <th class="px-4 py-3">Placa</th>
+                    <th class="px-4 py-3">Motorista</th>
+                    <th class="px-4 py-3">NF-e / Série</th>
+                    <th class="px-4 py-3">Peso / Valor</th>
+                    <th class="px-4 py-3">Liberado Por</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-800/80">
+                  ${expedidos
+                    .map(
+                      ped => `
+                    <tr class="hover:bg-slate-800/40">
+                      <td class="px-4 py-3 font-mono font-bold text-amber-400">${escapeHtml(ped.codigo)}</td>
+                      <td class="px-4 py-3 font-mono font-bold text-white">${escapeHtml(ped.placa)}</td>
+                      <td class="px-4 py-3 text-slate-200">${escapeHtml(ped.motorista)}</td>
+                      <td class="px-4 py-3 font-mono text-emerald-300 font-bold">
+                        ${ped.nfSaida ? `NF ${escapeHtml(ped.nfSaida.numeroNfe)} (Série ${escapeHtml(ped.nfSaida.serie)})` : '—'}
+                      </td>
+                      <td class="px-4 py-3 text-slate-300">
+                        ${ped.nfSaida ? `${escapeHtml(ped.nfSaida.pesoBruto)} • ${escapeHtml(ped.nfSaida.valorNota)}` : '—'}
+                      </td>
+                      <td class="px-4 py-3 text-slate-400">
+                        ${escapeHtml(getNomeUsuario(ped.expedidoPorId))} (${escapeHtml(ped.expedidoNoTurno || ped.turno)})
+                      </td>
+                    </tr>
+                  `
+                    )
+                    .join('')}
+                </tbody>
+              </table>
+            </div>
+          `
+          }
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // TELA 6: PENDÊNCIAS
+    // =========================================================================
+    function renderPendencias() {
+      const filtro = state.ui.filtros.pendenciaStatus;
+      const lista = state.pendencias.filter(p => (filtro === 'TODAS' ? true : p.status === filtro));
+
+      return `
+        <div class="space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <button onclick="state.ui.filtros.pendenciaStatus = 'TODAS'; render();" class="px-3 py-1.5 rounded-xl text-xs font-semibold ${
+                filtro === 'TODAS' ? 'bg-amber-500 text-slate-950 font-bold' : 'bg-slate-900 text-slate-300 border border-slate-800'
+              }">Todas (${state.pendencias.length})</button>
+              <button onclick="state.ui.filtros.pendenciaStatus = 'Aberta'; render();" class="px-3 py-1.5 rounded-xl text-xs font-semibold ${
+                filtro === 'Aberta' ? 'bg-rose-500 text-white font-bold' : 'bg-slate-900 text-slate-300 border border-slate-800'
+              }">Abertas (${state.pendencias.filter(p => p.status === 'Aberta').length})</button>
+              <button onclick="state.ui.filtros.pendenciaStatus = 'Resolvida'; render();" class="px-3 py-1.5 rounded-xl text-xs font-semibold ${
+                filtro === 'Resolvida' ? 'bg-emerald-500 text-slate-950 font-bold' : 'bg-slate-900 text-slate-300 border border-slate-800'
+              }">Resolvidas (${state.pendencias.filter(p => p.status === 'Resolvida').length})</button>
+            </div>
+            <button onclick="state.ui.modalNovaPendenciaOpen = true; render();" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition">
+              ${iconSvg('plus', 'w-4 h-4')}
+              <span>Nova Pendência</span>
+            </button>
+          </div>
+
+          ${
+            lista.length === 0
+              ? `
+            <div class="p-10 rounded-2xl bg-slate-900/60 border border-dashed border-slate-800 text-center space-y-2">
+              <div class="text-sm font-semibold text-slate-300">Nenhuma pendência registrada</div>
+              <p class="text-xs text-slate-500">Tudo limpo no turno ${escapeHtml(state.sessao.turnoAtivo)}.</p>
+            </div>
+          `
+              : `
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              ${lista
+                .map(
+                  p => `
+                <div class="p-4 rounded-2xl bg-slate-900 border ${
+                  p.status === 'Aberta' ? 'border-rose-500/30' : 'border-slate-800 opacity-80'
+                } space-y-3">
+                  <div class="flex items-start justify-between gap-2">
+                    <div>
+                      <div class="flex items-center gap-2">
+                        <span class="px-2 py-0.5 rounded text-[11px] font-bold ${
+                          p.prioridade === 'Alta'
+                            ? 'bg-rose-500/20 text-rose-300'
+                            : p.prioridade === 'Média'
+                            ? 'bg-amber-500/20 text-amber-300'
+                            : 'bg-slate-800 text-slate-300'
+                        }">${escapeHtml(p.prioridade)}</span>
+                        <span class="text-xs text-slate-400 font-mono">${escapeHtml(p.categoria)} • Turno ${escapeHtml(p.turno)}</span>
+                      </div>
+                      <h3 class="text-sm font-bold text-white mt-1.5">${escapeHtml(p.titulo)}</h3>
+                    </div>
+                    <span class="px-2.5 py-1 rounded-full text-xs font-bold ${
+                      p.status === 'Aberta' ? 'bg-rose-500/15 text-rose-300' : 'bg-emerald-500/15 text-emerald-300'
+                    }">${escapeHtml(p.status)}</span>
+                  </div>
+
+                  ${p.descricao ? `<p class="text-xs text-slate-300">${escapeHtml(p.descricao)}</p>` : ''}
+
+                  <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800 text-xs">
+                    <span class="text-slate-400">Resp.: <strong class="text-slate-200">${escapeHtml(
+                      getNomeUsuario(p.responsavelId)
+                    )}</strong></span>
+                    <div class="flex items-center gap-2">
+                      <button onclick="alternarStatusPendencia('${p.id}')" class="px-3 py-1.5 rounded-xl font-semibold ${
+                        p.status === 'Aberta'
+                          ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold'
+                          : 'bg-slate-800 text-slate-200'
+                      }">
+                        ${p.status === 'Aberta' ? 'Marcar Resolvida' : 'Reabrir'}
+                      </button>
+                      <button onclick="removerPendencia('${p.id}')" class="p-1.5 rounded-xl bg-slate-800 hover:bg-rose-950 text-slate-400 hover:text-rose-300">
+                        ${iconSvg('trash', 'w-4 h-4')}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              `
+                )
+                .join('')}
+            </div>
+          `
+          }
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // TELA 7: PROGRAMAÇÕES + MODO TV LED
+    // =========================================================================
+    function renderProgramacoes() {
+      const tv = state.ui.tvMode;
+      const scaleClasses = {
+        normal: 'text-xs sm:text-sm',
+        grande: 'text-base sm:text-lg',
+        xl: 'text-lg sm:text-2xl'
+      };
+
+      const conteudoTabela =
+        state.programacoes.length === 0
+          ? `
+        <div class="p-12 rounded-2xl bg-slate-900/60 border border-dashed border-slate-800 text-center space-y-2">
+          <div class="text-base font-semibold text-slate-300">Nenhuma programação agendada</div>
+          <p class="text-xs text-slate-500">Cadastre janelas de recebimento ou expedição ou ative o Modo TV LED para exibição em painel.</p>
+        </div>
+      `
+          : `
+        <div id="tv-scroll-container" class="${
+          tv.enabled ? 'max-h-[calc(100vh-140px)] overflow-y-auto' : 'overflow-x-auto'
+        } rounded-2xl bg-slate-900 border border-slate-800">
+          <table class="w-full text-left ${scaleClasses[tv.scale] || scaleClasses.normal}">
+            <thead class="bg-slate-950 text-amber-400 uppercase font-mono border-b border-slate-800 sticky top-0">
+              <tr>
+                <th class="px-4 py-3.5">Janela</th>
+                <th class="px-4 py-3.5">Operação</th>
+                <th class="px-4 py-3.5">Fornecedor / Cliente</th>
+                <th class="px-4 py-3.5">Pedido</th>
+                <th class="px-4 py-3.5">Placa</th>
+                <th class="px-4 py-3.5">Doca</th>
+                <th class="px-4 py-3.5">Status</th>
+                ${!tv.enabled ? '<th class="px-4 py-3.5 text-right">Ações</th>' : ''}
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-800/80">
+              ${state.programacoes
+                .map(
+                  prog => `
+                <tr class="hover:bg-slate-800/40">
+                  <td class="px-4 py-3.5 font-mono font-bold text-white">${escapeHtml(prog.janela)}</td>
+                  <td class="px-4 py-3.5">
+                    <span class="px-2.5 py-1 rounded-lg font-bold ${
+                      prog.tipo === 'Recebimento' ? 'bg-sky-500/15 text-sky-300' : 'bg-amber-500/15 text-amber-300'
+                    }">${escapeHtml(prog.tipo)}</span>
+                  </td>
+                  <td class="px-4 py-3.5 font-semibold text-slate-100">${escapeHtml(prog.fornecedor)}</td>
+                  <td class="px-4 py-3.5 font-mono text-amber-300">${escapeHtml(prog.numeroPedido)}</td>
+                  <td class="px-4 py-3.5 font-mono font-bold text-white">${escapeHtml(prog.placaPrevista)}</td>
+                  <td class="px-4 py-3.5 font-mono text-slate-300">${escapeHtml(prog.docaPrevista)}</td>
+                  <td class="px-4 py-3.5">
+                    <span class="px-2.5 py-1 rounded-full font-bold ${
+                      prog.status === 'Programado' ? 'bg-slate-800 text-slate-200' : 'bg-emerald-500/20 text-emerald-300'
+                    }">${escapeHtml(prog.status)}</span>
+                  </td>
+                  ${
+                    !tv.enabled
+                      ? `
+                    <td class="px-4 py-3.5 text-right space-x-1.5">
+                      ${
+                        prog.status === 'Programado'
+                          ? `<button onclick="converterProgramacaoParaRua('${prog.id}')" class="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold">Enviar p/ Rua</button>`
+                          : ''
+                      }
+                      <button onclick="removerProgramacao('${prog.id}')" class="p-1.5 rounded-xl bg-slate-800 hover:bg-rose-950 text-slate-400 hover:text-rose-300 align-middle">
+                        ${iconSvg('trash', 'w-4 h-4')}
+                      </button>
+                    </td>
+                  `
+                      : ''
+                  }
+                </tr>
+              `
+                )
+                .join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
+
+      if (tv.enabled) {
+        return `
+          <div class="fixed inset-0 z-50 bg-slate-950 p-4 sm:p-6 flex flex-col gap-4">
+            <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800">
+              <div class="flex items-center gap-3">
+                <span class="px-3 py-1 rounded-lg bg-amber-500 text-slate-950 font-mono font-extrabold text-sm">PAINEL TV LED</span>
+                <h2 class="text-lg sm:text-2xl font-extrabold text-white">Programações • Turno ${escapeHtml(state.sessao.turnoAtivo)}</h2>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <div class="flex rounded-xl bg-slate-900 border border-slate-800 p-1">
+                  ${['normal', 'grande', 'xl']
+                    .map(
+                      sc => `
+                    <button onclick="setTvScale('${sc}')" class="px-3 py-1 rounded-lg text-xs font-bold uppercase ${
+                        tv.scale === sc ? 'bg-amber-500 text-slate-950' : 'text-slate-400 hover:text-white'
+                      }">${sc}</button>
+                  `
+                    )
+                    .join('')}
+                </div>
+                <button onclick="toggleTvAutoScroll()" class="px-3.5 py-2 rounded-xl text-xs font-bold border ${
+                  tv.autoScroll
+                    ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300'
+                    : 'bg-slate-900 border-slate-700 text-slate-300'
+                }">
+                  Auto-Scroll: ${tv.autoScroll ? 'ON' : 'OFF'}
+                </button>
+                <button onclick="toggleTvMode()" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold">
+                  Sair do Modo TV
+                </button>
+              </div>
+            </div>
+            <div class="flex-1 overflow-hidden">
+              ${conteudoTabela}
+            </div>
+          </div>
+        `;
+      }
+
+      return `
+        <div class="space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-base font-bold text-white">Programações & Janelas (${state.programacoes.length})</h2>
+              <p class="text-xs text-slate-400">Agendamentos de recebimento e expedição com suporte ao Modo TV LED.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button onclick="toggleTvMode()" class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-amber-300 border border-amber-500/40 text-xs font-bold transition">
+                ${iconSvg('tv', 'w-4 h-4')}
+                <span>Modo TV LED</span>
+              </button>
+              <button onclick="state.ui.modalNovaProgramacaoOpen = true; render();" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition">
+                ${iconSvg('plus', 'w-4 h-4')}
+                <span>Nova Programação</span>
+              </button>
+            </div>
+          </div>
+          ${conteudoTabela}
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // TELA 8: ADMIN & USUÁRIOS (MATRÍCULA 0000, GOOGLE DRIVE, ZERAR BASE, JSON)
+    // =========================================================================
+    function renderAdminUsuarios() {
+      const adminOk = isAdmin();
+      const usuarioLogado = getUsuarioLogado();
+      const form = state.ui.usuarioEmForm;
+      const drive = state.ui.driveSync || { url: '', status: 'local', ultimaSincronizacao: null };
+      const busca = (state.ui.filtros.usuarioBusca || '').trim().toLowerCase();
+
+      const usuariosFiltrados = state.usuarios.filter(u => {
+        if (!busca) return true;
+        return (
+          u.nome.toLowerCase().includes(busca) ||
+          u.matricula.toLowerCase().includes(busca) ||
+          u.cargo.toLowerCase().includes(busca) ||
+          u.turno.toLowerCase().includes(busca)
+        );
+      });
+
+      return `
+        <div class="space-y-6">
+          <!-- Banner de Status de Permissão Admin -->
+          <div class="p-4 sm:p-5 rounded-2xl bg-slate-900 border ${
+            adminOk ? 'border-emerald-500/40' : 'border-amber-500/40'
+          } flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div class="space-y-1">
+              <div class="flex items-center gap-2">
+                <span class="px-2.5 py-0.5 rounded-full text-xs font-mono font-bold ${
+                  adminOk ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'
+                }">
+                  ${adminOk ? 'MODO ADMINISTRADOR ATIVO' : 'MODO OPERADOR'}
+                </span>
+                <span class="text-xs text-slate-400">Usuário atual: <strong class="text-white">${escapeHtml(
+                  usuarioLogado.nome
+                )}</strong> (Matrícula <strong class="font-mono text-amber-400">${escapeHtml(
+        usuarioLogado.matricula
+      )}</strong>)</span>
+              </div>
+              <p class="text-xs text-slate-400">
+                A conta matriz <strong class="font-mono text-slate-200">Matrícula 0000</strong> possui privilégios totais de manutenção, cadastro/edição de usuários, reset da base operacional e exportação/importação de dados.
+              </p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              ${
+                !adminOk
+                  ? `
+                <button onclick="acessoRapidoAdmin()" class="px-4 py-2.5 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 transition">
+                  Entrar como Admin (0000)
+                </button>
+              `
+                  : ''
+              }
+              <button onclick="exportarJson()" class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 transition">
+                ${iconSvg('download', 'w-4 h-4 text-emerald-400')}
+                <span>Exportar JSON</span>
+              </button>
+              <label class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 cursor-pointer transition">
+                ${iconSvg('upload', 'w-4 h-4 text-sky-400')}
+                <span>Importar JSON</span>
+                <input type="file" accept=".json,application/json" onchange="importarJson(event)" class="hidden" />
+              </label>
+            </div>
+          </div>
+
+          <!-- Integração com Google Drive (Base de Dados Compartilhada) -->
+          <div class="p-4 sm:p-5 rounded-2xl bg-slate-900 border ${
+            drive.url ? 'border-emerald-500/40' : 'border-sky-500/30'
+          } space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <div class="flex items-center gap-2">
+                  ${iconSvg('cloud', 'w-5 h-5 text-sky-400')}
+                  <h3 class="text-sm font-bold text-white">Integração com Google Drive (Base de Dados)</h3>
+                  <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                    drive.url ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30' : 'bg-slate-800 text-slate-300'
+                  }">${drive.url ? 'CONECTADO AO DRIVE' : 'NÃO CONFIGURADO (APENAS LOCAL)'}</span>
+                </div>
+                <p class="text-xs text-slate-400 mt-1">
+                  Cole abaixo a URL do App da Web gerada no Google Apps Script da sua planilha. Todas as alterações serão salvas automaticamente no seu Google Drive.
+                </p>
+              </div>
+              ${
+                drive.ultimaSincronizacao
+                  ? `<span class="text-xs font-mono text-emerald-400 shrink-0">Última sincronização: ${escapeHtml(
+                      drive.ultimaSincronizacao
+                    )}</span>`
+                  : ''
+              }
+            </div>
+
+            <form onsubmit="salvarUrlGoogleDrive(event)" class="space-y-3">
+              <label class="block text-xs font-semibold text-slate-300">
+                URL do Web App do Google Apps Script
+                <input
+                  type="url"
+                  name="driveUrl"
+                  value="${escapeHtml(drive.url)}"
+                  placeholder="https://script.google.com/macros/s/AKfycb.../exec"
+                  class="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs sm:text-sm font-mono text-sky-300 focus:outline-none focus:border-sky-400"
+                />
+              </label>
+
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="submit" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold bg-sky-500 hover:bg-sky-400 text-slate-950 transition">
+                  ${iconSvg('cloud', 'w-4 h-4')}
+                  <span>Salvar URL e Conectar</span>
+                </button>
+
+                ${
+                  drive.url
+                    ? `
+                  <button type="button" onclick="sincronizarDoDrive(false)" class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-bold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/40 transition">
+                    ${iconSvg('refresh', 'w-4 h-4')}
+                    <span>Puxar Dados do Drive</span>
+                  </button>
+                  <button type="button" onclick="enviarParaDrive(getDriveApiUrl(), null, false)" class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 transition">
+                    ${iconSvg('upload', 'w-4 h-4 text-amber-400')}
+                    <span>Enviar Base Atual para o Drive</span>
+                  </button>
+                  <button type="button" onclick="desconectarGoogleDrive()" class="px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-rose-950/60 hover:bg-rose-900/60 text-rose-300 border border-rose-500/30 transition">
+                    Desconectar
+                  </button>
+                `
+                    : ''
+                }
+              </div>
+            </form>
+          </div>
+
+          <!-- Manutenção da Base Operacional (Zerar Base em 2 etapas) -->
+          <div class="p-4 sm:p-5 rounded-2xl bg-slate-900 border border-rose-500/30 space-y-3">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 class="text-sm font-bold text-rose-300">Manutenção da Base Operacional</h3>
+                <p class="text-xs text-slate-400 mt-0.5">
+                  Limpa todos os pedidos, veículos aguardando na rua, pendências e programações e libera as 4 docas (R-01, E-01, E-02, E-03). <strong class="text-slate-200">Os usuários cadastrados são mantidos.</strong>
+                </p>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-2 shrink-0">
+                ${
+                  state.ui.confirmarZerarBaseStep === 0
+                    ? `
+                  <button
+                    onclick="if(!isAdmin()){ showToast('Ative o Administrador (0000) primeiro.', 'error'); return; } state.ui.confirmarZerarBaseStep = 1; render();"
+                    class="px-4 py-2.5 rounded-xl text-xs font-bold bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-500/40 transition"
+                  >
+                    Zerar Base Operacional
+                  </button>
+                `
+                    : `
+                  <span class="text-xs text-rose-300 font-semibold">Confirmar limpeza total?</span>
+                  <button onclick="zerarBaseOperacional()" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-500 text-white transition">
+                    Sim, Zerar Tudo Agora
+                  </button>
+                  <button onclick="state.ui.confirmarZerarBaseStep = 0; render();" class="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300">
+                    Cancelar
+                  </button>
+                `
+                }
+              </div>
+            </div>
+          </div>
+
+          <!-- Grid: Formulário de Usuário + Tabela de Usuários -->
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <!-- Formulário Criar / Editar Usuário -->
+            <div class="lg:col-span-4 p-4 sm:p-5 rounded-2xl bg-slate-900 border border-slate-800 space-y-4 h-fit">
+              <div class="flex items-center justify-between">
+                <h3 class="text-sm font-bold text-white">
+                  ${state.ui.usuarioEditandoId ? 'Editar Usuário' : 'Cadastrar Novo Usuário'}
+                </h3>
+                ${
+                  state.ui.usuarioEditandoId
+                    ? `<button onclick="limparFormUsuario(); render();" class="text-xs text-amber-400 hover:underline">Cancelar edição</button>`
+                    : ''
+                }
+              </div>
+
+              <form onsubmit="salvarUsuario(event)" class="space-y-3">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-300 mb-1">Nome Completo *</label>
+                  <input type="text" name="nome" required value="${escapeHtml(
+                    form.nome
+                  )}" placeholder="Ex.: João Pedro Almeida" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500" />
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Matrícula *</label>
+                    <input type="text" name="matricula" required value="${escapeHtml(
+                      form.matricula
+                    )}" placeholder="Ex.: 1045" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-amber-500" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Turno</label>
+                    <select name="turno" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500">
+                      ${['T1', 'T2', 'T3', 'ADM']
+                        .map(t => `<option value="${t}" ${form.turno === t ? 'selected' : ''}>${t}</option>`)
+                        .join('')}
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label class="block text-xs font-semibold text-slate-300 mb-1">Cargo / Função</label>
+                  <input type="text" name="cargo" value="${escapeHtml(
+                    form.cargo
+                  )}" placeholder="Ex.: Conferente / Analista" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500" />
+                </div>
+
+                <div>
+                  <label class="block text-xs font-semibold text-slate-300 mb-1">Perfil de Acesso</label>
+                  <select name="perfil" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500">
+                    <option value="Operador" ${form.perfil === 'Operador' ? 'selected' : ''}>Operador</option>
+                    <option value="Administrador" ${form.perfil === 'Administrador' ? 'selected' : ''}>Administrador</option>
+                  </select>
+                </div>
+
+                <label class="flex items-center gap-2 text-xs text-slate-300 pt-1 cursor-pointer">
+                  <input type="checkbox" name="ativo" ${
+                    form.ativo ? 'checked' : ''
+                  } class="rounded bg-slate-950 border-slate-700 text-amber-500 focus:ring-amber-500" />
+                  <span>Usuário ativo (disponível nos seletores operacionais)</span>
+                </label>
+
+                <button type="submit" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition">
+                  ${state.ui.usuarioEditandoId ? 'Salvar Alterações' : 'Cadastrar Usuário'}
+                </button>
+              </form>
+            </div>
+
+            <!-- Lista de Usuários -->
+            <div class="lg:col-span-8 p-4 sm:p-5 rounded-2xl bg-slate-900 border border-slate-800 space-y-4">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h3 class="text-sm font-bold text-white">Usuários Cadastrados (${usuariosFiltrados.length})</h3>
+                  <p class="text-xs text-slate-400">Gerencie operadores, conferentes e administradores da Torre.</p>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    value="${escapeHtml(state.ui.filtros.usuarioBusca)}"
+                    oninput="state.ui.filtros.usuarioBusca = this.value; render();"
+                    placeholder="Buscar nome ou matrícula..."
+                    class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500"
+                  />
+                  ${
+                    !state.ui.confirmarRestaurarUsuarios
+                      ? `
+                    <button onclick="state.ui.confirmarRestaurarUsuarios = true; render();" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-300 border border-slate-700">
+                      Restaurar Padrão
+                    </button>
+                  `
+                      : `
+                    <button onclick="restaurarUsuariosPadrao()" class="px-3 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-bold">
+                      Confirmar
+                    </button>
+                    <button onclick="state.ui.confirmarRestaurarUsuarios = false; render();" class="px-2.5 py-2 rounded-xl bg-slate-800 text-xs text-slate-300">
+                      Não
+                    </button>
+                  `
+                  }
+                </div>
+              </div>
+
+              <div class="overflow-x-auto rounded-xl border border-slate-800">
+                <table class="w-full text-left text-xs">
+                  <thead class="bg-slate-950 text-slate-400 uppercase font-mono border-b border-slate-800">
+                    <tr>
+                      <th class="px-3.5 py-3">Matrícula</th>
+                      <th class="px-3.5 py-3">Nome / Cargo</th>
+                      <th class="px-3.5 py-3">Turno</th>
+                      <th class="px-3.5 py-3">Perfil</th>
+                      <th class="px-3.5 py-3">Status</th>
+                      <th class="px-3.5 py-3 text-right">Ações</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-800/80">
+                    ${usuariosFiltrados
+                      .map(
+                        u => `
+                      <tr class="hover:bg-slate-800/40 ${!u.ativo ? 'opacity-60' : ''}">
+                        <td class="px-3.5 py-3 font-mono font-bold ${
+                          u.matricula === '0000' ? 'text-amber-400' : 'text-slate-200'
+                        }">${escapeHtml(u.matricula)}</td>
+                        <td class="px-3.5 py-3">
+                          <div class="font-bold text-white">${escapeHtml(u.nome)}</div>
+                          <div class="text-[11px] text-slate-400">${escapeHtml(u.cargo)}</div>
+                        </td>
+                        <td class="px-3.5 py-3 font-mono text-slate-300">${escapeHtml(u.turno)}</td>
+                        <td class="px-3.5 py-3">
+                          <span class="px-2 py-0.5 rounded text-[11px] font-semibold ${
+                            u.perfil === 'Administrador'
+                              ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
+                              : 'bg-slate-800 text-slate-300'
+                          }">${escapeHtml(u.perfil)}</span>
+                        </td>
+                        <td class="px-3.5 py-3">
+                          <span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                            u.ativo ? 'bg-emerald-500/15 text-emerald-300' : 'bg-rose-500/15 text-rose-300'
+                          }">${u.ativo ? 'Ativo' : 'Inativo'}</span>
+                        </td>
+                        <td class="px-3.5 py-3 text-right whitespace-nowrap space-x-1">
+                          <button onclick="trocarUsuarioSessao('${
+                            u.id
+                          }')" title="Assumir sessão com este usuário" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-semibold text-amber-300">
+                            Usar
+                          </button>
+                          <button onclick="editarUsuario('${
+                            u.id
+                          }')" title="Editar" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 align-middle">
+                            ${iconSvg('edit', 'w-3.5 h-3.5')}
+                          </button>
+                          ${
+                            u.matricula !== '0000'
+                              ? `
+                            <button onclick="alternarAtivoUsuario('${u.id}')" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-300">
+                              ${u.ativo ? 'Desativar' : 'Ativar'}
+                            </button>
+                            <button onclick="excluirUsuario('${
+                              u.id
+                            }')" title="Excluir" class="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-950 text-slate-400 hover:text-rose-300 align-middle">
+                              ${iconSvg('trash', 'w-3.5 h-3.5')}
+                            </button>
+                          `
+                              : ''
+                          }
+                        </td>
+                      </tr>
+                    `
+                      )
+                      .join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // MODAIS OPERACIONAIS
+    // =========================================================================
+    function renderModals() {
+      const usuariosAtivos = getUsuariosAtivos();
+      const docasLivres = state.docas.filter(d => d.status === 'Livre');
+      let html = '';
+
+      // 1. Modal Pendências Herdadas / Briefing
+      if (state.ui.modalBriefingOpen) {
+        html += `
+          <div class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+            <div class="w-full max-w-lg bg-slate-900 border border-slate-700 rounded-2xl p-5 space-y-4 shadow-2xl">
+              <div class="flex items-center justify-between">
+                <h3 class="text-base font-bold text-white">Pendências Herdadas & Turno</h3>
+                <button onclick="state.ui.modalBriefingOpen = false; render();" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
+                  ${iconSvg('close', 'w-5 h-5')}
+                </button>
+              </div>
+              <form onsubmit="salvarBriefing(event)" class="space-y-3">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-300 mb-1">Turno Ativo</label>
+                  <select name="turnoAtivo" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white">
+                    ${['T1', 'T2', 'T3']
+                      .map(t => `<option value="${t}" ${state.sessao.turnoAtivo === t ? 'selected' : ''}>${t}</option>`)
+                      .join('')}
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-300 mb-1">Resumo / Pendências Herdadas do Turno Anterior</label>
+                  <textarea name="briefingTurno" rows="4" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500">${escapeHtml(
+                    state.sessao.briefingTurno
+                  )}</textarea>
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                  <button type="button" onclick="state.ui.modalBriefingOpen = false; render();" class="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300">Cancelar</button>
+                  <button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950">Salvar Briefing</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        `;
+      }
+
+      // 2. Modal Aguardando Carregamento
+      if (state.ui.modalNovaRuaOpen) {
+        html += `
+          <div class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+            <div class="w-full max-w-lg bg-slate-900 border border-slate-700 rounded-2xl p-5 space-y-4 shadow-2xl">
+              <div class="flex items-center justify-between">
+                <h3 class="text-base font-bold text-white">Adicionar Veículo em Aguardando Carregamento</h3>
+                <button onclick="state.ui.modalNovaRuaOpen = false; render();" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
+                  ${iconSvg('close', 'w-5 h-5')}
+                </button>
+              </div>
+              <form onsubmit="adicionarAguardandoRua(event)" class="space-y-3">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Placa do Veículo *</label>
+                    <input type="text" name="placa" required placeholder="ABC-1D23" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono uppercase text-white" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Pátio de Destino *</label>
+                    <select name="patioDestino" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white">
+                      <option value="Patio 1 - Recebimento">Patio 1 - Recebimento (Doca R-01)</option>
+                      <option value="Patio 2 - Expedicao">Patio 2 - Expedicao (Docas E-01..E-03)</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Motorista *</label>
+                    <input type="text" name="motorista" required placeholder="Nome do motorista" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Transportadora</label>
+                    <input type="text" name="transportadora" placeholder="Nome da transportadora" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
+                  </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Número do Pedido / Carga</label>
+                    <input type="text" name="numeroPedido" placeholder="Ex.: PED-2026" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Prioridade</label>
+                    <select name="prioridade" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white">
+                      ${opcoesPrioridade('P3')}
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-300 mb-1">Observação</label>
+                  <input type="text" name="observacao" placeholder="Opcional" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                  <button type="button" onclick="state.ui.modalNovaRuaOpen = false; render();" class="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300">Cancelar</button>
+                  <button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950">Adicionar à Fila</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        `;
+      }
+
+      // 3. Modal Novo Pedido Direto em Operação
+      if (state.ui.modalNovoPedidoOpen) {
+        html += `
+          <div class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+            <div class="w-full max-w-lg bg-slate-900 border border-slate-700 rounded-2xl p-5 space-y-4 shadow-2xl">
+              <div class="flex items-center justify-between">
+                <h3 class="text-base font-bold text-white">Novo Pedido em Operação</h3>
+                <button onclick="state.ui.modalNovoPedidoOpen = false; render();" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
+                  ${iconSvg('close', 'w-5 h-5')}
+                </button>
+              </div>
+              <form onsubmit="criarPedidoDireto(event)" class="space-y-3">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Fluxo Operacional *</label>
+                    <select name="tipo" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white">
+                      <option value="Recebimento">Recebimento (Pátio 1)</option>
+                      <option value="Expedicao">Expedição (Pátio 2)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Doca Livre (Opcional)</label>
+                    <select name="docaId" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white">
+                      <option value="">-- Sem Doca Acoplada --</option>
+                      ${docasLivres
+                        .map(
+                          d =>
+                            `<option value="${escapeHtml(d.id)}">${escapeHtml(d.codigo)} (${escapeHtml(d.patio)})</option>`
+                        )
+                        .join('')}
+                    </select>
+                  </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Código do Pedido</label>
+                    <input type="text" name="codigo" placeholder="Ex.: PED-8801" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Placa *</label>
+                    <input type="text" name="placa" required placeholder="XYZ-9A87" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono uppercase text-white" />
+                  </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Motorista *</label>
+                    <input type="text" name="motorista" required placeholder="Nome do motorista" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Transportadora</label>
+                    <input type="text" name="transportadora" placeholder="Transportadora" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
+                  </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Resp. Recebimento (se P1)</label>
+                    <select name="responsavelRecebimentoId" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white">
+                      <option value="">-- Selecionar --</option>
+                      ${usuariosAtivos
+                        .map(u => `<option value="${escapeHtml(u.id)}">${escapeHtml(u.nome)}</option>`)
+                        .join('')}
+                    </select>
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Resp. Conferência (se P1)</label>
+                    <select name="responsavelConferenciaId" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white">
+                      <option value="">-- Selecionar --</option>
+                      ${usuariosAtivos
+                        .map(u => `<option value="${escapeHtml(u.id)}">${escapeHtml(u.nome)}</option>`)
+                        .join('')}
+                    </select>
+                  </div>
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                  <button type="button" onclick="state.ui.modalNovoPedidoOpen = false; render();" class="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300">Cancelar</button>
+                  <button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950">Criar Pedido</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        `;
+      }
+
+      // 4. Modal Emitir NF de Saída (SEM Chave de Acesso)
+      if (state.ui.modalNfSaidaPedidoId) {
+        const ped = state.pedidos.find(p => p.id === state.ui.modalNfSaidaPedidoId);
+        if (ped) {
+          html += `
+            <div class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+              <div class="w-full max-w-md bg-slate-900 border border-amber-500/40 rounded-2xl p-5 space-y-4 shadow-2xl">
+                <div class="flex items-center justify-between">
+                  <div>
+                    <h3 class="text-base font-bold text-white">Emitir NF de Saída</h3>
+                    <p class="text-xs text-slate-400">Pedido <strong class="font-mono text-amber-400">${escapeHtml(
+                      ped.codigo
+                    )}</strong> • Placa <strong class="font-mono text-white">${escapeHtml(ped.placa)}</strong></p>
+                  </div>
+                  <button onclick="state.ui.modalNfSaidaPedidoId = null; render();" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
+                    ${iconSvg('close', 'w-5 h-5')}
+                  </button>
+                </div>
+                <form onsubmit="salvarNfSaida(event)" class="space-y-3">
+                  <div class="grid grid-cols-2 gap-3">
+                    <div>
+                      <label class="block text-xs font-semibold text-slate-300 mb-1">Número da NF-e *</label>
+                      <input type="text" name="numeroNfe" required value="${
+                        ped.nfSaida ? escapeHtml(ped.nfSaida.numeroNfe) : ''
+                      }" placeholder="Ex.: 00045821" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white" />
+                    </div>
+                    <div>
+                      <label class="block text-xs font-semibold text-slate-300 mb-1">Série</label>
+                      <input type="text" name="serie" value="${
+                        ped.nfSaida ? escapeHtml(ped.nfSaida.serie) : '1'
+                      }" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white" />
+                    </div>
+                  </div>
+                  <div class="grid grid-cols-2 gap-3">
+                    <div>
+                      <label class="block text-xs font-semibold text-slate-300 mb-1">Peso Bruto</label>
+                      <input type="text" name="pesoBruto" value="${
+                        ped.nfSaida ? escapeHtml(ped.nfSaida.pesoBruto) : ''
+                      }" placeholder="Ex.: 14.500 kg" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
+                    </div>
+                    <div>
+                      <label class="block text-xs font-semibold text-slate-300 mb-1">Valor Total da Nota</label>
+                      <input type="text" name="valorNota" value="${
+                        ped.nfSaida ? escapeHtml(ped.nfSaida.valorNota) : ''
+                      }" placeholder="Ex.: R$ 48.900,00" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
+                    </div>
+                  </div>
+                  <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="state.ui.modalNfSaidaPedidoId = null; render();" class="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300">Cancelar</button>
+                    <button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950">Confirmar NF-e</button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          `;
+        }
+      }
+
+      // 5. Modal Nova Pendência
+      if (state.ui.modalNovaPendenciaOpen) {
+        html += `
+          <div class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+            <div class="w-full max-w-md bg-slate-900 border border-slate-700 rounded-2xl p-5 space-y-4 shadow-2xl">
+              <div class="flex items-center justify-between">
+                <h3 class="text-base font-bold text-white">Registrar Nova Pendência</h3>
+                <button onclick="state.ui.modalNovaPendenciaOpen = false; render();" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
+                  ${iconSvg('close', 'w-5 h-5')}
+                </button>
+              </div>
+              <form onsubmit="adicionarPendencia(event)" class="space-y-3">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-300 mb-1">Título da Pendência *</label>
+                  <input type="text" name="titulo" required placeholder="Ex.: Divergência de volume na Doca R-01" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Categoria</label>
+                    <select name="categoria" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white">
+                      <option value="Operacional">Operacional</option>
+                      <option value="Documental / NF">Documental / NF</option>
+                      <option value="Manutenção Doca">Manutenção Doca</option>
+                      <option value="Transporte">Transporte</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Prioridade</label>
+                    <select name="prioridade" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white">
+                      <option value="Alta">Alta</option>
+                      <option value="Média" selected>Média</option>
+                      <option value="Baixa">Baixa</option>
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-300 mb-1">Responsável</label>
+                  <select name="responsavelId" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white">
+                    ${usuariosAtivos
+                      .map(
+                        u =>
+                          `<option value="${escapeHtml(u.id)}" ${
+                            u.id === getUsuarioLogado().id ? 'selected' : ''
+                          }>${escapeHtml(u.nome)}</option>`
+                      )
+                      .join('')}
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-300 mb-1">Descrição / Detalhes</label>
+                  <textarea name="descricao" rows="3" placeholder="Detalhes da ocorrência..." class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"></textarea>
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                  <button type="button" onclick="state.ui.modalNovaPendenciaOpen = false; render();" class="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300">Cancelar</button>
+                  <button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950">Salvar Pendência</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        `;
+      }
+
+      // 6. Modal Nova Programação
+      if (state.ui.modalNovaProgramacaoOpen) {
+        html += `
+          <div class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+            <div class="w-full max-w-md bg-slate-900 border border-slate-700 rounded-2xl p-5 space-y-4 shadow-2xl">
+              <div class="flex items-center justify-between">
+                <h3 class="text-base font-bold text-white">Nova Programação</h3>
+                <button onclick="state.ui.modalNovaProgramacaoOpen = false; render();" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
+                  ${iconSvg('close', 'w-5 h-5')}
+                </button>
+              </div>
+              <form onsubmit="adicionarProgramacao(event)" class="space-y-3">
+                <div class="grid grid-cols-2 gap-3">
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Janela / Horário</label>
+                    <input type="text" name="janela" placeholder="Ex.: 14:00 - 15:00" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Tipo</label>
+                    <select name="tipo" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white">
+                      <option value="Recebimento">Recebimento</option>
+                      <option value="Expedicao">Expedição</option>
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-300 mb-1">Fornecedor / Cliente *</label>
+                  <input type="text" name="fornecedor" required placeholder="Nome do fornecedor ou cliente" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
+                </div>
+                <div class="grid grid-cols-3 gap-2">
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Pedido</label>
+                    <input type="text" name="numeroPedido" placeholder="PED-01" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Placa</label>
+                    <input type="text" name="placaPrevista" placeholder="ABC-1234" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono uppercase text-white" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Doca</label>
+                    <select name="docaPrevista" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white">
+                      <option value="R-01">R-01</option>
+                      <option value="E-01">E-01</option>
+                      <option value="E-02">E-02</option>
+                      <option value="E-03">E-03</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                  <button type="button" onclick="state.ui.modalNovaProgramacaoOpen = false; render();" class="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300">Cancelar</button>
+                  <button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950">Salvar Programação</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        `;
+      }
+
+      // 7. Modal Passar Turno
+      html += renderModalPassagem();
+
+      return html;
+    }
+
+    function renderToast() {
+      const t = state.ui.toast;
+      if (!t) return '';
+      const styles = {
+        success: 'bg-emerald-950/95 border-emerald-500/60 text-emerald-200',
+        error: 'bg-rose-950/95 border-rose-500/60 text-rose-200',
+        info: 'bg-slate-900/95 border-amber-500/50 text-slate-100'
+      };
+      return `
+        <div class="fixed bottom-4 right-4 z-50 max-w-sm px-4 py-3 rounded-2xl border shadow-2xl text-xs font-semibold flex items-center gap-2.5 ${
+          styles[t.type] || styles.info
+        }">
+          <span class="w-2 h-2 rounded-full ${
+            t.type === 'success' ? 'bg-emerald-400' : t.type === 'error' ? 'bg-rose-400' : 'bg-amber-400'
+          }"></span>
+          <span>${escapeHtml(t.message)}</span>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // RENDER PRINCIPAL
+    // =========================================================================
+    function render() {
+      const app = document.getElementById('app');
+      if (!app) return;
+
+      if (!state.ui.autenticado) {
+        app.innerHTML = `${renderTelaLogin()}${renderToast()}`;
+        return;
+      }
+
+      let conteudoPagina = '';
+      switch (state.ui.rotaAtiva) {
+        case 'visao-geral':
+          conteudoPagina = renderVisaoGeral();
+          break;
+        case 'aguardando-rua':
+          conteudoPagina = renderAguardandoRua();
+          break;
+        case 'pedidos-operacao':
+          conteudoPagina = renderPedidosOperacao(null);
+          break;
+        case 'recebimento':
+          conteudoPagina = renderPedidosOperacao('Recebimento');
+          break;
+        case 'expedicao':
+          conteudoPagina = renderPedidosOperacao('Expedicao');
+          break;
+        case 'expedidos':
+          conteudoPagina = renderExpedidos();
+          break;
+        case 'pendencias':
+          conteudoPagina = renderPendencias();
+          break;
+        case 'programacoes':
+          conteudoPagina = renderProgramacoes();
+          break;
+        case 'admin-usuarios':
+          conteudoPagina = renderAdminUsuarios();
+          break;
+        default:
+          conteudoPagina = renderVisaoGeral();
+      }
+
+      app.innerHTML = `
+        <div class="min-h-screen flex bg-slate-950 text-slate-100">
+          <!-- Sidebar Desktop -->
+          <aside class="hidden lg:block w-72 shrink-0 sticky top-0 h-screen">
+            ${renderSidebarContent()}
+          </aside>
+
+          <!-- Drawer Mobile -->
+          ${
+            state.ui.mobileMenuOpen
+              ? `
+            <div class="fixed inset-0 z-40 lg:hidden flex">
+              <div onclick="state.ui.mobileMenuOpen = false; render();" class="fixed inset-0 bg-black/70 backdrop-blur-xs"></div>
+              <div class="relative w-72 max-w-[85vw] h-full z-50">
+                ${renderSidebarContent()}
+              </div>
+            </div>
+          `
+              : ''
+          }
+
+          <!-- Conteúdo Principal -->
+          <div class="flex-1 flex flex-col min-w-0">
+            ${renderTopbar()}
+            <main class="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto">
+              ${conteudoPagina}
+            </main>
+          </div>
+        </div>
+
+        ${renderModals()}
+        ${renderToast()}
+      `;
+
+      gerenciarAutoScrollTv();
+    }
+
+    // Inicialização segura no carregamento da janela
+    window.addEventListener('DOMContentLoaded', () => {
+      saveState(true);
+      render();
+      if (getDriveApiUrl()) {
+        sincronizarDoDrive(true);
+      }
+    });
+  </script>
+</body>
+</html>
