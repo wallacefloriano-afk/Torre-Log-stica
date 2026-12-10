@@ -72,7 +72,7 @@
           id: 'usr-0000',
           nome: 'Administrador de Sistema',
           matricula: '0000',
-          senha: 'admin',
+          senha: '5651',
           turno: 'ADM',
           cargo: 'Manutenção & Controle',
           perfil: 'Administrador',
@@ -196,10 +196,15 @@
         if (!raw) return getInitialState();
         const parsed = JSON.parse(raw);
         const base = getInitialState();
+        const usuariosCarregados =
+          Array.isArray(parsed.usuarios) && parsed.usuarios.length > 0 ? parsed.usuarios : getDefaultUsers();
+        const adminAtualizado = usuariosCarregados.map(u =>
+          u.matricula === '0000' && (!u.senha || u.senha === 'admin') ? { ...u, senha: '5651' } : u
+        );
         return {
           ...base,
           ...parsed,
-          usuarios: Array.isArray(parsed.usuarios) && parsed.usuarios.length > 0 ? parsed.usuarios : getDefaultUsers(),
+          usuarios: adminAtualizado,
           sessao: { ...base.sessao, ...(parsed.sessao || {}) },
           docas: Array.isArray(parsed.docas) && parsed.docas.length === 4 ? parsed.docas : base.docas,
           pedidos: Array.isArray(parsed.pedidos) ? parsed.pedidos : [],
@@ -443,7 +448,7 @@
         id: 'usr-0000',
         nome: 'Administrador de Sistema',
         matricula: '0000',
-        senha: 'admin',
+        senha: '5651',
         turno: 'ADM',
         cargo: 'Manutenção & Controle',
         perfil: 'Administrador',
@@ -626,6 +631,10 @@
     }
 
     function validarSenhaUsuario(usuario, senhaDigitada) {
+      if (isUsuarioAdmin(usuario)) {
+        const senhaAdmin = usuario.senha ? String(usuario.senha) : '5651';
+        return senhaDigitada === senhaAdmin;
+      }
       const senhaCadastrada = usuario.senha ? String(usuario.senha) : '123';
       return (
         senhaDigitada === senhaCadastrada ||
@@ -715,26 +724,6 @@
       state.ui.loginPendenteAceite = null;
       state.ui.loginErro = '';
       render();
-    }
-
-    function acessoRapidoLoginAdmin() {
-      const adminUser =
-        state.usuarios.find(u => u.matricula === '0000' && u.ativo) ||
-        state.usuarios.find(u => u.perfil === 'Administrador' && u.ativo) ||
-        state.usuarios[0];
-      if (!adminUser) return;
-      state.sessao.usuarioLogadoId = adminUser.id;
-      state.ui.loginPendenteAceite = null;
-      state.ui.loginMatricula = '';
-      state.ui.loginErro = '';
-      if (!['T1', 'T2', 'T3'].includes(state.sessao.turnoAtivo)) {
-        state.sessao.turnoAtivo = 'T1';
-      }
-      state.ui.autenticado = true;
-      saveAuthSession(true);
-      saveState();
-      render();
-      showToast(`Acesso administrativo (${adminUser.nome}) liberado!`, 'success');
     }
 
     function sairParaLogin() {
@@ -871,17 +860,6 @@
               </form>
             `
             }
-
-            <div class="pt-3 border-t border-slate-800 flex items-center justify-between gap-2">
-              <span class="text-[11px] text-slate-400">Acesso rápido de manutenção:</span>
-              <button
-                type="button"
-                onclick="acessoRapidoLoginAdmin()"
-                class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-amber-500/30 text-xs font-mono font-bold text-amber-400 transition"
-              >
-                Admin • Matrícula 0000
-              </button>
-            </div>
           </div>
         </div>
       `;
@@ -1556,7 +1534,7 @@
       state.ui.usuarioEmForm = {
         nome: u.nome,
         matricula: u.matricula,
-        senha: u.senha || '123',
+        senha: u.senha || (u.matricula === '0000' ? '5651' : '123'),
         turno: u.turno,
         cargo: u.cargo,
         perfil: u.perfil,
@@ -3498,7 +3476,7 @@
       if (!app) return;
 
       if (!state.ui.autenticado) {
-        app.innerHTML = `${renderTelaLogin()}${renderToast()}`;
+        app.innerHTML = `${renderTelaLogin()}${renderModals()}${renderToast()}`;
         return;
       }
 
