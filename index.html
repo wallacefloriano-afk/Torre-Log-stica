@@ -147,6 +147,7 @@
           loginMatricula: '',
           loginErro: '',
           loginPendenteAceite: null,
+          modalSenhaAdmin: null,
           tvMode: {
             enabled: false,
             scale: 'normal',
@@ -213,6 +214,7 @@
             loginMatricula: '',
             loginErro: '',
             loginPendenteAceite: null,
+            modalSenhaAdmin: null,
             tvMode: { ...base.ui.tvMode, ...((parsed.ui && parsed.ui.tvMode) || {}) },
             driveSync: {
               url: getDriveApiUrl(),
@@ -454,6 +456,10 @@
       return Boolean(u && (u.perfil === 'Administrador' || u.matricula === '0000'));
     }
 
+    function isUsuarioAdmin(u) {
+      return Boolean(u && (u.perfil === 'Administrador' || String(u.matricula).trim() === '0000'));
+    }
+
     function getUsuariosAtivos() {
       return state.usuarios.filter(u => u.ativo);
     }
@@ -497,7 +503,8 @@
         cloud: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z"/></svg>`,
         refresh: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>`,
         menu: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>`,
-        close: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>`
+        close: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>`,
+        logout: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>`
       };
       return icons[name] || '';
     }
@@ -511,23 +518,104 @@
       render();
     }
 
+    function solicitarSenhaAdmin(usuarioAlvo, rotaDestino = 'admin-usuarios', mensagemToast = null) {
+      const alvo =
+        usuarioAlvo ||
+        state.usuarios.find(u => u.matricula === '0000' && u.ativo) ||
+        state.usuarios.find(u => u.perfil === 'Administrador' && u.ativo);
+
+      if (!alvo) {
+        showToast('Nenhum usuário Administrador ativo encontrado.', 'error');
+        return;
+      }
+
+      state.ui.mobileMenuOpen = false;
+      state.ui.modalSenhaAdmin = {
+        usuarioId: alvo.id,
+        nome: alvo.nome,
+        matricula: alvo.matricula,
+        rotaDestino,
+        mensagemToast,
+        erro: ''
+      };
+      render();
+    }
+
+    function fecharModalSenhaAdmin() {
+      state.ui.modalSenhaAdmin = null;
+      render();
+    }
+
+    function confirmarSenhaAdmin(e) {
+      e.preventDefault();
+      const modal = state.ui.modalSenhaAdmin;
+      if (!modal) return;
+
+      const fd = new FormData(e.target);
+      const senhaDigitada = (fd.get('senhaAdmin') || '').trim();
+      const usuario = state.usuarios.find(u => u.id === modal.usuarioId && u.ativo);
+
+      if (!usuario) {
+        state.ui.modalSenhaAdmin = null;
+        showToast('Usuário Administrador não encontrado ou inativo.', 'error');
+        render();
+        return;
+      }
+
+      if (!senhaDigitada || !validarSenhaUsuario(usuario, senhaDigitada)) {
+        state.ui.modalSenhaAdmin.erro = `Senha incorreta para ${usuario.nome} (Matrícula ${usuario.matricula}).`;
+        render();
+        return;
+      }
+
+      state.sessao.usuarioLogadoId = usuario.id;
+      if (usuario.turno && ['T1', 'T2', 'T3'].includes(usuario.turno)) {
+        state.sessao.turnoAtivo = usuario.turno;
+      }
+      if (modal.rotaDestino) {
+        state.ui.rotaAtiva = modal.rotaDestino;
+      }
+      const msg = modal.mensagemToast || `Acesso Admin ativado (${usuario.nome}).`;
+      state.ui.modalSenhaAdmin = null;
+      saveState();
+      render();
+      showToast(msg, 'success');
+    }
+
     function acessoRapidoAdmin() {
       const adminUser =
         state.usuarios.find(u => u.matricula === '0000' && u.ativo) ||
         state.usuarios.find(u => u.perfil === 'Administrador' && u.ativo);
-      if (adminUser) {
-        state.sessao.usuarioLogadoId = adminUser.id;
+
+      if (!adminUser) {
+        showToast('Nenhum Administrador ativo encontrado.', 'error');
+        return;
       }
-      state.ui.rotaAtiva = 'admin-usuarios';
-      state.ui.mobileMenuOpen = false;
-      saveState();
-      render();
-      showToast(`Acesso Admin ativado (${adminUser ? adminUser.nome : 'Matrícula 0000'}).`, 'success');
+
+      if (getUsuarioLogado().id === adminUser.id) {
+        setRota('admin-usuarios');
+        return;
+      }
+
+      solicitarSenhaAdmin(
+        adminUser,
+        'admin-usuarios',
+        `Acesso Admin ativado (${adminUser.nome}).`
+      );
     }
 
     function trocarUsuarioSessao(userId) {
       const u = state.usuarios.find(item => item.id === userId);
       if (!u) return;
+
+      if (u.id === getUsuarioLogado().id) return;
+
+      if (isUsuarioAdmin(u)) {
+        solicitarSenhaAdmin(u, state.ui.rotaAtiva, `Operador ativo: ${u.nome}`);
+        render();
+        return;
+      }
+
       state.sessao.usuarioLogadoId = u.id;
       if (u.turno && ['T1', 'T2', 'T3'].includes(u.turno)) {
         state.sessao.turnoAtivo = u.turno;
@@ -653,6 +741,7 @@
       state.ui.autenticado = false;
       state.ui.mobileMenuOpen = false;
       state.ui.loginPendenteAceite = null;
+      state.ui.modalSenhaAdmin = null;
       state.ui.loginMatricula = '';
       state.ui.loginErro = '';
       saveAuthSession(false);
@@ -1763,7 +1852,7 @@
                 <span class="w-2 h-2 rounded-full ${isAdmin() ? 'bg-emerald-400' : 'bg-amber-400'}"></span>
                 <span>Acesso Admin (0000)</span>
               </span>
-              <span class="font-mono text-[11px] text-amber-400 font-semibold">${isAdmin() ? 'ATIVO' : 'ENTRAR'}</span>
+              <span class="font-mono text-[11px] text-amber-400 font-semibold">${isAdmin() ? 'ATIVO' : 'SENHA'}</span>
             </button>
             <button
               onclick="sairParaLogin()"
@@ -1793,7 +1882,7 @@
       };
 
       let badgeNuvem = `
-        <button onclick="setRota('admin-usuarios')" title="Clique para conectar seu Google Drive" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-slate-400 border border-slate-700 transition">
+        <button onclick="setRota('admin-usuarios')" title="Clique para conectar seu Google Drive" class="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-slate-400 border border-slate-700 transition">
           ${iconSvg('cloud', 'w-3.5 h-3.5 text-slate-400')}
           <span>Base Local</span>
         </button>
@@ -1802,21 +1891,21 @@
       if (temDrive) {
         if (drive.status === 'sincronizando') {
           badgeNuvem = `
-            <span class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/40">
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/40">
               ${iconSvg('refresh', 'w-3.5 h-3.5 animate-spin')}
               <span>Sincronizando...</span>
             </span>
           `;
         } else if (drive.status === 'erro') {
           badgeNuvem = `
-            <button onclick="sincronizarDoDrive(false)" title="Falha na última sincronização. Clique para tentar novamente." class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/40 transition">
+            <button onclick="sincronizarDoDrive(false)" title="Falha na última sincronização. Clique para tentar novamente." class="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-semibold bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/40 transition">
               ${iconSvg('cloud', 'w-3.5 h-3.5')}
               <span>Erro Drive • Tentar</span>
             </button>
           `;
         } else {
           badgeNuvem = `
-            <button onclick="sincronizarDoDrive(false)" title="Clique para puxar atualizações do Google Drive agora" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/40 transition">
+            <button onclick="sincronizarDoDrive(false)" title="Clique para puxar atualizações do Google Drive agora" class="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-semibold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/40 transition">
               ${iconSvg('cloud', 'w-3.5 h-3.5 text-emerald-400')}
               <span>Drive Conectado${drive.ultimaSincronizacao ? ` (${escapeHtml(drive.ultimaSincronizacao)})` : ''}</span>
             </button>
@@ -1850,10 +1939,21 @@
               <button onclick="state.ui.modalBriefingOpen = true; render();" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 transition">
                 <span>Pendências Herdadas</span>
               </button>
-              <button onclick="acessoRapidoAdmin()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold transition">
+              <button onclick="acessoRapidoAdmin()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 transition">
                 ${iconSvg('admin', 'w-4 h-4')}
                 <span>Admin (0000)</span>
               </button>
+              <div class="inline-flex items-center gap-2 pl-2.5 pr-1.5 py-1 rounded-xl bg-slate-900 border border-slate-800">
+                <span class="text-xs font-semibold text-emerald-400 max-w-[160px] truncate">${escapeHtml(usuario.nome)}</span>
+                <button
+                  type="button"
+                  onclick="sairParaLogin()"
+                  class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-rose-950 text-xs font-bold text-slate-200 hover:text-rose-300 border border-slate-700 hover:border-rose-500/40 transition"
+                >
+                  ${iconSvg('logout', 'w-3.5 h-3.5')}
+                  <span>Sair</span>
+                </button>
+              </div>
             </div>
           </div>
 
@@ -2970,6 +3070,51 @@
       const usuariosAtivos = getUsuariosAtivos();
       const docasLivres = state.docas.filter(d => d.status === 'Livre');
       let html = '';
+
+      if (state.ui.modalSenhaAdmin) {
+        const m = state.ui.modalSenhaAdmin;
+        html += `
+          <div class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+            <div class="w-full max-w-sm bg-slate-900 border border-amber-500/40 rounded-2xl p-5 space-y-4 shadow-2xl">
+              <div class="flex items-center justify-between gap-2">
+                <div>
+                  <div class="text-[11px] font-mono uppercase tracking-wider text-amber-400 font-bold">Autenticação de Admin</div>
+                  <h3 class="text-base font-bold text-white">${escapeHtml(m.nome)}</h3>
+                  <p class="text-xs text-slate-400">Matrícula <span class="font-mono text-slate-200">${escapeHtml(m.matricula)}</span></p>
+                </div>
+                <button type="button" onclick="fecharModalSenhaAdmin()" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
+                  ${iconSvg('close', 'w-5 h-5')}
+                </button>
+              </div>
+
+              <form onsubmit="confirmarSenhaAdmin(event)" class="space-y-3">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-300 mb-1">Senha do Administrador *</label>
+                  <input
+                    type="password"
+                    name="senhaAdmin"
+                    required
+                    autofocus
+                    placeholder="Digite a senha do Admin"
+                    class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white focus:outline-none focus:border-amber-500"
+                  />
+                </div>
+
+                ${
+                  m.erro
+                    ? `<div class="p-2.5 rounded-xl bg-rose-950/70 border border-rose-500/40 text-xs text-rose-200">${escapeHtml(m.erro)}</div>`
+                    : ''
+                }
+
+                <div class="flex justify-end gap-2 pt-1">
+                  <button type="button" onclick="fecharModalSenhaAdmin()" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300">Cancelar</button>
+                  <button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950">Confirmar</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        `;
+      }
 
       if (state.ui.modalBriefingOpen) {
         html += `
