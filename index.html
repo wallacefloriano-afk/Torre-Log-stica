@@ -29,7 +29,6 @@
     };
   </script>
   <style>
-    /* Barra de rolagem customizada para UI industrial escura */
     ::-webkit-scrollbar {
       width: 8px;
       height: 8px;
@@ -64,6 +63,19 @@
     const DRIVE_URL_KEY = 'TCL_DRIVE_API_URL';
     const SESSION_AUTH_KEY = 'TCL_AUTH_SESSION_V1';
 
+    const CARGOS_HIERARQUIA = [
+      'Gerente de Logística',
+      'Coordenador de Logística',
+      'Supervisor de Logística',
+      'Analista de Logística',
+      'Assistente de Logística',
+      'Líder de Turno',
+      'Conferente',
+      'Auxiliar de Logística',
+      'Operador de Empilhadeira',
+      'Prensista'
+    ];
+
     function getDriveApiUrl() {
       try {
         return (localStorage.getItem(DRIVE_URL_KEY) || '').trim();
@@ -72,7 +84,6 @@
       }
     }
 
-    // Usuários padrão (incluindo Matrícula 0000 com perfil Administrador / Manutenção)
     function getDefaultUsers() {
       return [
         {
@@ -107,7 +118,7 @@
           nome: 'Rafael Mendes Costa',
           matricula: '2001',
           turno: 'T2',
-          cargo: 'Supervisor',
+          cargo: 'Supervisor de Logística',
           perfil: 'Operador',
           ativo: true
         },
@@ -116,46 +127,77 @@
           nome: 'Juliana Ferreira Lima',
           matricula: '3001',
           turno: 'T3',
-          cargo: 'Líder de Logística',
+          cargo: 'Conferente',
           perfil: 'Operador',
           ativo: true
         }
       ];
     }
 
-    // Calcula sempre a próxima matrícula disponível em sequência (+1 sobre o maior número existente)
-    function gerarProximaMatricula(usuariosLista = null, ignorarId = null) {
-      const lista = Array.isArray(usuariosLista) ? usuariosLista : (state && state.usuarios) || getDefaultUsers();
-      let maior = 1000;
-
-      lista.forEach(u => {
-        if (!u || (ignorarId && u.id === ignorarId)) return;
-        const matLimpa = String(u.matricula || '').trim();
-        if (matLimpa === '0000') return;
-        const apenasDigitos = matLimpa.replace(/\D/g, '');
-        if (!apenasDigitos) return;
-        const num = parseInt(apenasDigitos, 10);
-        if (!Number.isNaN(num) && num > maior) {
-          maior = num;
+    function getDefaultFuncionarios() {
+      return [
+        {
+          id: 'func-101',
+          nome: 'Carlos Eduardo Silva',
+          matricula: '1001',
+          turno: 'T1',
+          cargo: 'Conferente',
+          presenca: 'Presente',
+          observacao: '',
+          ativo: true
+        },
+        {
+          id: 'func-102',
+          nome: 'Marcos Antônio Souza',
+          matricula: '1002',
+          turno: 'T1',
+          cargo: 'Operador de Empilhadeira',
+          presenca: 'Presente',
+          observacao: '',
+          ativo: true
+        },
+        {
+          id: 'func-103',
+          nome: 'Paulo Henrique Dias',
+          matricula: '1003',
+          turno: 'T1',
+          cargo: 'Prensista',
+          presenca: 'Presente',
+          observacao: '',
+          ativo: true
+        },
+        {
+          id: 'func-201',
+          nome: 'Rafael Mendes Costa',
+          matricula: '2001',
+          turno: 'T2',
+          cargo: 'Supervisor de Logística',
+          presenca: 'Presente',
+          observacao: '',
+          ativo: true
+        },
+        {
+          id: 'func-301',
+          nome: 'Juliana Ferreira Lima',
+          matricula: '3001',
+          turno: 'T3',
+          cargo: 'Conferente',
+          presenca: 'Presente',
+          observacao: '',
+          ativo: true
         }
-      });
-
-      return String(maior + 1);
+      ];
     }
 
-    // Estado inicial 100% zerado para operações, rua, pendências e programações
     function getInitialState() {
-      const usuariosPadrao = getDefaultUsers();
-      const proximaMat = gerarProximaMatricula(usuariosPadrao);
-
       return {
-        usuarios: usuariosPadrao,
+        usuarios: getDefaultUsers(),
+        funcionarios: getDefaultFuncionarios(),
         sessao: {
           usuarioLogadoId: 'usr-0000',
           turnoAtivo: 'T1',
           briefingTurno: 'Nenhuma pendência herdada.'
         },
-        // Pátio 1: 1 doca (R-01) | Pátio 2: 3 docas (E-01, E-02, E-03)
         docas: [
           { id: 'R-01', patio: 'Patio 1 - Recebimento', codigo: 'R-01', status: 'Livre', pedidoId: null, observacao: '' },
           { id: 'E-01', patio: 'Patio 2 - Expedicao', codigo: 'E-01', status: 'Livre', pedidoId: null, observacao: '' },
@@ -169,6 +211,7 @@
         passagens: [],
         ui: {
           rotaAtiva: 'visao-geral',
+          funcionariosTab: 'presenca',
           mobileMenuOpen: false,
           tvMode: {
             enabled: false,
@@ -200,18 +243,22 @@
             ativo: true
           },
           funcionarioEditandoId: null,
-          funcionarioForm: {
+          funcionarioEmForm: {
             nome: '',
-            matricula: proximaMat,
+            matricula: '',
             turno: 'T1',
-            cargo: '',
+            cargoSelect: CARGOS_HIERARQUIA[0],
+            cargoCustom: '',
+            presenca: 'Presente',
+            observacao: '',
             ativo: true
           },
           filtros: {
             pedidoTipo: 'TODOS',
             pendenciaStatus: 'TODAS',
             usuarioBusca: '',
-            funcionarioBusca: ''
+            funcionarioBusca: '',
+            funcionarioTurno: 'TODOS'
           }
         }
       };
@@ -226,20 +273,11 @@
         if (!raw) return getInitialState();
         const parsed = JSON.parse(raw);
         const base = getInitialState();
-        const usuariosCarregados =
-          Array.isArray(parsed.usuarios) && parsed.usuarios.length > 0 ? parsed.usuarios : getDefaultUsers();
-        const funcFormBase = {
-          ...base.ui.funcionarioForm,
-          ...((parsed.ui && parsed.ui.funcionarioForm) || {})
-        };
-        if (!(parsed.ui && parsed.ui.funcionarioEditandoId)) {
-          funcFormBase.matricula = gerarProximaMatricula(usuariosCarregados);
-        }
-
         return {
           ...base,
           ...parsed,
-          usuarios: usuariosCarregados,
+          usuarios: Array.isArray(parsed.usuarios) && parsed.usuarios.length > 0 ? parsed.usuarios : getDefaultUsers(),
+          funcionarios: Array.isArray(parsed.funcionarios) ? parsed.funcionarios : getDefaultFuncionarios(),
           sessao: { ...base.sessao, ...(parsed.sessao || {}) },
           docas: Array.isArray(parsed.docas) && parsed.docas.length === 4 ? parsed.docas : base.docas,
           pedidos: Array.isArray(parsed.pedidos) ? parsed.pedidos : [],
@@ -253,6 +291,7 @@
             autenticado: loadAuthSession(),
             loginMatricula: '',
             loginErro: '',
+            funcionariosTab: (parsed.ui && parsed.ui.funcionariosTab) || 'presenca',
             tvMode: { ...base.ui.tvMode, ...((parsed.ui && parsed.ui.tvMode) || {}) },
             driveSync: {
               url: getDriveApiUrl(),
@@ -260,7 +299,7 @@
               ultimaSincronizacao: null
             },
             usuarioEmForm: { ...base.ui.usuarioEmForm, ...((parsed.ui && parsed.ui.usuarioEmForm) || {}) },
-            funcionarioForm: funcFormBase,
+            funcionarioEmForm: { ...base.ui.funcionarioEmForm, ...((parsed.ui && parsed.ui.funcionarioEmForm) || {}) },
             filtros: { ...base.ui.filtros, ...((parsed.ui && parsed.ui.filtros) || {}) },
             toast: null,
             passagem: null,
@@ -295,6 +334,7 @@
     function saveState(skipCloud = false) {
       const toPersist = {
         usuarios: state.usuarios,
+        funcionarios: state.funcionarios,
         sessao: state.sessao,
         docas: state.docas,
         pedidos: state.pedidos,
@@ -304,6 +344,7 @@
         passagens: state.passagens || [],
         ui: {
           rotaAtiva: state.ui.rotaAtiva,
+          funcionariosTab: state.ui.funcionariosTab,
           tvMode: state.ui.tvMode,
           filtros: state.ui.filtros
         }
@@ -329,6 +370,7 @@
 
         const dados = payloadObj || {
           usuarios: state.usuarios,
+          funcionarios: state.funcionarios,
           sessao: state.sessao,
           docas: state.docas,
           pedidos: state.pedidos,
@@ -385,6 +427,7 @@
         if (dadosNuvem && typeof dadosNuvem === 'object' && Array.isArray(dadosNuvem.docas)) {
           const base = getInitialState();
           state.usuarios = Array.isArray(dadosNuvem.usuarios) && dadosNuvem.usuarios.length > 0 ? dadosNuvem.usuarios : state.usuarios;
+          state.funcionarios = Array.isArray(dadosNuvem.funcionarios) ? dadosNuvem.funcionarios : state.funcionarios;
           state.sessao = { ...base.sessao, ...(dadosNuvem.sessao || {}) };
           if (!state.usuarios.some(u => u.id === state.sessao.usuarioLogadoId)) {
             state.sessao.usuarioLogadoId = state.usuarios[0].id;
@@ -395,10 +438,6 @@
           state.pendencias = Array.isArray(dadosNuvem.pendencias) ? dadosNuvem.pendencias : [];
           state.programacoes = Array.isArray(dadosNuvem.programacoes) ? dadosNuvem.programacoes : [];
           state.passagens = Array.isArray(dadosNuvem.passagens) ? dadosNuvem.passagens : [];
-
-          if (!state.ui.funcionarioEditandoId) {
-            state.ui.funcionarioForm.matricula = gerarProximaMatricula(state.usuarios);
-          }
 
           saveState(true);
           state.ui.driveSync.status = 'conectado';
@@ -481,7 +520,6 @@
       }, 3500);
     }
 
-    // Helpers de dados
     function getUsuarioLogado() {
       return state.usuarios.find(u => u.id === state.sessao.usuarioLogadoId) || state.usuarios[0] || {
         id: 'usr-0000',
@@ -523,7 +561,6 @@
         .replace(/'/g, '&#39;');
     }
 
-    // Ícones SVG
     function iconSvg(name, cls = 'w-5 h-5') {
       const icons = {
         dashboard: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/></svg>`,
@@ -534,7 +571,6 @@
         calendar: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>`,
         admin: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>`,
         users: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"/></svg>`,
-        userAdd: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/></svg>`,
         swap: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/></svg>`,
         plus: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>`,
         trash: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>`,
@@ -551,7 +587,7 @@
     }
 
     // =========================================================================
-    // AÇÕES OPERACIONAIS (PÁTIOS, RUA, PEDIDOS, EXPEDIÇÃO, PENDÊNCIAS, PROG.)
+    // AÇÕES OPERACIONAIS
     // =========================================================================
 
     function setRota(rota) {
@@ -559,9 +595,6 @@
       state.ui.mobileMenuOpen = false;
       state.ui.confirmarZerarBaseStep = 0;
       state.ui.confirmarRestaurarUsuarios = false;
-      if (rota === 'cadastrar-funcionarios' && !state.ui.funcionarioEditandoId) {
-        state.ui.funcionarioForm.matricula = gerarProximaMatricula(state.usuarios);
-      }
       saveState();
       render();
     }
@@ -690,11 +723,11 @@
             <div class="flex items-center justify-between gap-3 pb-4 border-b border-slate-800">
               <div class="flex items-center gap-3">
                 <div class="w-11 h-11 rounded-xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400">
-                  ${iconSvg('dashboard', 'w-6 h-6')}
+                  ${iconSvg('truck', 'w-6 h-6')}
                 </div>
                 <div>
-                  <div class="text-[11px] font-mono uppercase tracking-wider text-amber-400 font-bold">Controle Operacional</div>
-                  <h1 class="text-lg font-extrabold text-white tracking-tight">Torre de Controle Logística</h1>
+                  <div class="text-[11px] font-mono uppercase tracking-wider text-amber-400 font-bold">CONTROLE OPERACIONAL</div>
+                  <h1 class="text-lg font-extrabold text-white tracking-tight">Torre Logística</h1>
                 </div>
               </div>
               <span class="px-2.5 py-1 rounded-lg text-xs font-mono font-bold bg-blue-500/15 text-blue-400 border border-blue-500/40 shrink-0">
@@ -897,7 +930,7 @@
                     )} • ${escapeHtml(u.cargo)}</span></span>
                   </label>`
                   )
-                  .join('') || '<p class="text-xs text-slate-400">Nenhum outro operador ativo. Cadastre em Cadastrar Funcionários.</p>'}
+                  .join('') || '<p class="text-xs text-slate-400">Nenhum outro operador ativo. Cadastre em Admin &amp; Usuários.</p>'}
               </div>
             </div>
             <label class="block text-xs font-semibold text-slate-300">Turno que assume
@@ -940,7 +973,7 @@
       showToast('Pendências herdadas atualizadas.', 'success');
     }
 
-    // Aguardando Carregamento (Prioridades P1..P4)
+    // Prioridades P1..P4
     const PRIORIDADES = {
       P1: { nome: 'P1 • Urgente', cor: 'bg-rose-600 text-white border-rose-400' },
       P2: { nome: 'P2 • Alta', cor: 'bg-amber-500 text-slate-950 border-amber-300' },
@@ -1064,7 +1097,6 @@
       showToast(`Veículo ${item.placa} chamado para a doca ${docaLivre.codigo}!`, 'success');
     }
 
-    // Pedidos em Operação
     function criarPedidoDireto(e) {
       e.preventDefault();
       const fd = new FormData(e.target);
@@ -1195,6 +1227,7 @@
 
       const fd = new FormData(e.target);
       const numeroNfe = (fd.get('numeroNfe') || '').trim();
+      const lote = (fd.get('lote') || '').trim();
       const serie = (fd.get('serie') || '').trim() || '1';
       const pesoBruto = (fd.get('pesoBruto') || '').trim();
       const valorNota = (fd.get('valorNota') || '').trim();
@@ -1206,6 +1239,7 @@
 
       ped.nfSaida = {
         numeroNfe,
+        lote,
         serie,
         pesoBruto: pesoBruto || '0 kg',
         valorNota: valorNota || 'R$ 0,00',
@@ -1216,7 +1250,10 @@
 
       saveState();
       render();
-      showToast(`NF-e ${numeroNfe} (Série ${serie}) vinculada ao pedido ${ped.codigo}.`, 'success');
+      showToast(
+        `NF-e ${numeroNfe}${lote ? ` • Lote ${lote}` : ''} (Série ${serie}) vinculada ao pedido ${ped.codigo}.`,
+        'success'
+      );
     }
 
     function expedirELiberarVeiculo(pedidoId) {
@@ -1248,7 +1285,6 @@
       showToast(`Veículo ${ped.placa} (Pedido ${ped.codigo}) expedido e movido para Expedidos!`, 'success');
     }
 
-    // Docas Manutenção rápida
     function alternarManutencaoDoca(docaId) {
       const doca = state.docas.find(d => d.id === docaId);
       if (!doca) return;
@@ -1262,7 +1298,6 @@
       showToast(`Doca ${doca.codigo} agora está: ${doca.status === 'Manutencao' ? 'Manutenção' : 'Livre'}`, 'info');
     }
 
-    // Pendências
     function adicionarPendencia(e) {
       e.preventDefault();
       const fd = new FormData(e.target);
@@ -1311,7 +1346,6 @@
       showToast('Pendência removida.', 'info');
     }
 
-    // Programações & Modo TV LED
     function adicionarProgramacao(e) {
       e.preventDefault();
       const fd = new FormData(e.target);
@@ -1418,129 +1452,399 @@
     }
 
     // =========================================================================
-    // CADASTRO DE FUNCIONÁRIOS (MATRÍCULA AUTOMÁTICA SEQUENCIAL)
+    // FUNCIONÁRIOS (PRESENÇA DIÁRIA + CADASTRO COM CARGOS HIERÁRQUICOS)
     // =========================================================================
+
+    function limparFormFuncionario() {
+      state.ui.funcionarioEditandoId = null;
+      state.ui.funcionarioEmForm = {
+        nome: '',
+        matricula: '',
+        turno: state.sessao.turnoAtivo || 'T1',
+        cargoSelect: CARGOS_HIERARQUIA[0],
+        cargoCustom: '',
+        presenca: 'Presente',
+        observacao: '',
+        ativo: true
+      };
+    }
 
     function salvarFuncionario(e) {
       e.preventDefault();
       const fd = new FormData(e.target);
       const nome = (fd.get('nome') || '').trim();
+      const matricula = (fd.get('matricula') || '').trim();
       const turno = fd.get('turno') || 'T1';
-      const cargo = (fd.get('cargo') || '').trim() || 'Auxiliar de Logística';
+      const cargoSelect = fd.get('cargoSelect') || CARGOS_HIERARQUIA[0];
+      const cargoCustom = (fd.get('cargoCustom') || '').trim();
+      const cargoFinal = cargoCustom || cargoSelect;
+      const presenca = fd.get('presenca') || 'Presente';
+      const observacao = (fd.get('observacao') || '').trim();
       const ativo = fd.get('ativo') === 'on';
 
-      if (!nome) {
-        showToast('Nome completo do funcionário é obrigatório.', 'error');
+      if (!nome || !matricula || !cargoFinal) {
+        showToast('Preencha Nome, Matrícula e Cargo do funcionário.', 'error');
         return;
       }
 
       const editId = state.ui.funcionarioEditandoId;
-      let matriculaFinal = (fd.get('matricula') || '').trim();
-
-      if (!editId) {
-        // Garante sempre a próxima matrícula automática disponível
-        matriculaFinal = gerarProximaMatricula(state.usuarios);
-      } else {
-        const duplicado = state.usuarios.find(u => u.matricula === matriculaFinal && u.id !== editId);
-        if (!matriculaFinal || duplicado) {
-          matriculaFinal = gerarProximaMatricula(state.usuarios, editId);
-        }
-      }
-
       if (editId) {
-        const alvo = state.usuarios.find(u => u.id === editId);
+        const alvo = state.funcionarios.find(f => f.id === editId);
         if (alvo) {
-          if (alvo.matricula === '0000') {
-            showToast('A conta matriz 0000 só pode ser editada em Admin & Usuários.', 'error');
-            return;
-          }
           alvo.nome = nome;
-          alvo.matricula = matriculaFinal;
+          alvo.matricula = matricula;
           alvo.turno = turno;
-          alvo.cargo = cargo;
+          alvo.cargo = cargoFinal;
+          alvo.presenca = presenca;
+          alvo.observacao = observacao;
           alvo.ativo = ativo;
-          showToast(`Funcionário ${nome} (Matrícula ${matriculaFinal}) atualizado!`, 'success');
+          showToast(`Funcionário ${nome} atualizado.`, 'success');
         }
       } else {
-        state.usuarios.push({
-          id: uid('usr'),
+        state.funcionarios.push({
+          id: uid('func'),
           nome,
-          matricula: matriculaFinal,
+          matricula,
           turno,
-          cargo,
-          perfil: 'Operador',
+          cargo: cargoFinal,
+          presenca,
+          observacao,
           ativo
         });
-        showToast(`Funcionário ${nome} cadastrado com Matrícula ${matriculaFinal}!`, 'success');
+        showToast(`Funcionário ${nome} (${cargoFinal}) cadastrado!`, 'success');
       }
 
       limparFormFuncionario();
+      state.ui.funcionariosTab = 'presenca';
       saveState();
       render();
     }
 
-    function editarFuncionario(userId) {
-      const u = state.usuarios.find(item => item.id === userId);
-      if (!u) return;
-      if (u.matricula === '0000') {
-        showToast('A conta matriz 0000 é gerenciada em Admin & Usuários.', 'info');
-        return;
-      }
-      state.ui.funcionarioEditandoId = u.id;
-      state.ui.funcionarioForm = {
-        nome: u.nome,
-        matricula: u.matricula,
-        turno: u.turno,
-        cargo: u.cargo,
-        ativo: u.ativo
+    function editarFuncionario(funcId) {
+      const f = state.funcionarios.find(item => item.id === funcId);
+      if (!f) return;
+      const naLista = CARGOS_HIERARQUIA.includes(f.cargo);
+      state.ui.funcionarioEditandoId = f.id;
+      state.ui.funcionarioEmForm = {
+        nome: f.nome,
+        matricula: f.matricula,
+        turno: f.turno,
+        cargoSelect: naLista ? f.cargo : CARGOS_HIERARQUIA[0],
+        cargoCustom: naLista ? '' : f.cargo,
+        presenca: f.presenca || 'Presente',
+        observacao: f.observacao || '',
+        ativo: f.ativo !== false
       };
+      state.ui.funcionariosTab = 'cadastro';
       render();
     }
 
-    function limparFormFuncionario() {
-      state.ui.funcionarioEditandoId = null;
-      state.ui.funcionarioForm = {
-        nome: '',
-        matricula: gerarProximaMatricula(state.usuarios),
-        turno: state.sessao.turnoAtivo || 'T1',
-        cargo: '',
-        ativo: true
-      };
-    }
-
-    function alternarAtivoFuncionario(userId) {
-      const u = state.usuarios.find(item => item.id === userId);
-      if (!u || u.matricula === '0000') return;
-      u.ativo = !u.ativo;
-      if (!u.ativo && state.sessao.usuarioLogadoId === u.id) {
-        const fallback = state.usuarios.find(item => item.ativo && item.id !== u.id) || state.usuarios[0];
-        if (fallback) state.sessao.usuarioLogadoId = fallback.id;
-      }
-      saveState();
-      render();
-      showToast(`Funcionário ${u.nome} ${u.ativo ? 'ativado' : 'desativado'}.`, 'info');
-    }
-
-    function excluirFuncionario(userId) {
-      const u = state.usuarios.find(item => item.id === userId);
-      if (!u || u.matricula === '0000') return;
-      state.usuarios = state.usuarios.filter(item => item.id !== userId);
-      if (state.sessao.usuarioLogadoId === userId) {
-        const fallback = state.usuarios.find(item => item.ativo) || state.usuarios[0];
-        if (fallback) state.sessao.usuarioLogadoId = fallback.id;
-      }
-      if (state.ui.funcionarioEditandoId === userId) {
+    function excluirFuncionario(funcId) {
+      const f = state.funcionarios.find(item => item.id === funcId);
+      if (!f) return;
+      state.funcionarios = state.funcionarios.filter(item => item.id !== funcId);
+      if (state.ui.funcionarioEditandoId === funcId) {
         limparFormFuncionario();
-      } else if (!state.ui.funcionarioEditandoId) {
-        state.ui.funcionarioForm.matricula = gerarProximaMatricula(state.usuarios);
       }
       saveState();
       render();
-      showToast(`Funcionário ${u.nome} removido.`, 'info');
+      showToast(`Funcionário ${f.nome} removido.`, 'info');
+    }
+
+    function atualizarPresencaFuncionario(funcId, novaPresenca) {
+      const f = state.funcionarios.find(item => item.id === funcId);
+      if (!f) return;
+      f.presenca = novaPresenca;
+      saveState();
+      render();
+      showToast(`${f.nome}: ${novaPresenca}`, 'info');
+    }
+
+    function atualizarObservacaoFuncionario(funcId, obs) {
+      const f = state.funcionarios.find(item => item.id === funcId);
+      if (!f) return;
+      f.observacao = obs;
+      saveState();
+    }
+
+    function renderFuncionarios() {
+      const tab = state.ui.funcionariosTab || 'presenca';
+      const form = state.ui.funcionarioEmForm;
+      const busca = (state.ui.filtros.funcionarioBusca || '').trim().toLowerCase();
+      const turnoFiltro = state.ui.filtros.funcionarioTurno || 'TODOS';
+
+      const ativos = state.funcionarios.filter(f => f.ativo !== false);
+      const presentes = ativos.filter(f => f.presenca === 'Presente').length;
+      const ausentes = ativos.filter(f => f.presenca !== 'Presente').length;
+
+      const filtrados = ativos.filter(f => {
+        const matchTurno = turnoFiltro === 'TODOS' ? true : f.turno === turnoFiltro;
+        const matchBusca = !busca
+          ? true
+          : f.nome.toLowerCase().includes(busca) ||
+            String(f.matricula).toLowerCase().includes(busca) ||
+            String(f.cargo).toLowerCase().includes(busca);
+        return matchTurno && matchBusca;
+      });
+
+      const presencaBadge = {
+        Presente: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40',
+        Ausente: 'bg-rose-500/15 text-rose-300 border-rose-500/40',
+        Afastado: 'bg-amber-500/15 text-amber-300 border-amber-500/40',
+        'Férias': 'bg-sky-500/15 text-sky-300 border-sky-500/40'
+      };
+
+      return `
+        <div class="space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-slate-900 border border-slate-800">
+            <div class="flex flex-wrap items-center gap-3">
+              <div class="flex rounded-xl bg-slate-950 p-1 border border-slate-800">
+                <button
+                  onclick="state.ui.funcionariosTab = 'presenca'; render();"
+                  class="px-4 py-2 rounded-lg text-xs font-bold transition ${
+                    tab === 'presenca' ? 'bg-amber-500 text-slate-950' : 'text-slate-300 hover:text-white'
+                  }"
+                >
+                  Presença Diária (${ativos.length})
+                </button>
+                <button
+                  onclick="state.ui.funcionariosTab = 'cadastro'; render();"
+                  class="px-4 py-2 rounded-lg text-xs font-bold transition ${
+                    tab === 'cadastro' ? 'bg-amber-500 text-slate-950' : 'text-slate-300 hover:text-white'
+                  }"
+                >
+                  ${state.ui.funcionarioEditandoId ? 'Editar Funcionário' : 'Cadastrar Funcionário'}
+                </button>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
+              <span class="px-3 py-1.5 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-bold">
+                Presentes: ${presentes}
+              </span>
+              <span class="px-3 py-1.5 rounded-xl bg-rose-500/15 text-rose-300 border border-rose-500/30 font-bold">
+                Ausentes / Outros: ${ausentes}
+              </span>
+            </div>
+          </div>
+
+          ${
+            tab === 'cadastro'
+              ? `
+            <div class="p-4 sm:p-6 rounded-2xl bg-slate-900 border border-slate-800 max-w-3xl space-y-4">
+              <div class="flex items-center justify-between">
+                <div>
+                  <h2 class="text-base font-bold text-white">
+                    ${state.ui.funcionarioEditandoId ? 'Editar Funcionário' : 'Cadastrar Novo Funcionário'}
+                  </h2>
+                  <p class="text-xs text-slate-400">
+                    Selecione um cargo na hierarquia operacional ou informe o cargo exato no campo personalizado.
+                  </p>
+                </div>
+                ${
+                  state.ui.funcionarioEditandoId
+                    ? `<button onclick="limparFormFuncionario(); state.ui.funcionariosTab = 'presenca'; render();" class="text-xs text-amber-400 hover:underline">Cancelar</button>`
+                    : ''
+                }
+              </div>
+
+              <form onsubmit="salvarFuncionario(event)" class="space-y-4">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div class="sm:col-span-2">
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Nome Completo *</label>
+                    <input type="text" name="nome" required value="${escapeHtml(
+                      form.nome
+                    )}" placeholder="Nome do funcionário" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Matrícula *</label>
+                    <input type="text" name="matricula" required value="${escapeHtml(
+                      form.matricula
+                    )}" placeholder="Ex.: 1050" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-amber-500" />
+                  </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Turno</label>
+                    <select name="turno" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white">
+                      ${['T1', 'T2', 'T3']
+                        .map(t => `<option value="${t}" ${form.turno === t ? 'selected' : ''}>Turno ${t}</option>`)
+                        .join('')}
+                    </select>
+                  </div>
+
+                  <div class="sm:col-span-2">
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Cargo Hierárquico</label>
+                    <select name="cargoSelect" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white">
+                      ${CARGOS_HIERARQUIA.map(
+                        c => `<option value="${escapeHtml(c)}" ${form.cargoSelect === c ? 'selected' : ''}>${escapeHtml(c)}</option>`
+                      ).join('')}
+                    </select>
+                  </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Cargo Personalizado (opcional — sobrescreve a lista)</label>
+                    <input type="text" name="cargoCustom" value="${escapeHtml(
+                      form.cargoCustom
+                    )}" placeholder="Digite exatamente o cargo se não estiver na lista" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500" />
+                  </div>
+
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Presença Inicial</label>
+                    <select name="presenca" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white">
+                      ${['Presente', 'Ausente', 'Afastado', 'Férias']
+                        .map(pr => `<option value="${pr}" ${form.presenca === pr ? 'selected' : ''}>${pr}</option>`)
+                        .join('')}
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label class="block text-xs font-semibold text-slate-300 mb-1">Observação</label>
+                  <input type="text" name="observacao" value="${escapeHtml(
+                    form.observacao
+                  )}" placeholder="Opcional (ex.: habilitado empilhadeira retrátil, folga compensatória...)" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
+                </div>
+
+                <label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                  <input type="checkbox" name="ativo" ${
+                    form.ativo ? 'checked' : ''
+                  } class="rounded bg-slate-950 border-slate-700 text-amber-500" />
+                  <span>Funcionário ativo no quadro</span>
+                </label>
+
+                <div class="flex justify-end gap-2 pt-2">
+                  <button type="button" onclick="limparFormFuncionario(); state.ui.funcionariosTab = 'presenca'; render();" class="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300">
+                    Voltar para Presença
+                  </button>
+                  <button type="submit" class="px-5 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 transition">
+                    ${state.ui.funcionarioEditandoId ? 'Salvar Alterações' : 'Salvar Funcionário'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          `
+              : `
+            <div class="space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="flex flex-wrap items-center gap-2">
+                  ${['TODOS', 'T1', 'T2', 'T3']
+                    .map(
+                      t => `
+                    <button onclick="state.ui.filtros.funcionarioTurno = '${t}'; render();" class="px-3 py-1.5 rounded-xl text-xs font-semibold ${
+                        turnoFiltro === t
+                          ? 'bg-amber-500 text-slate-950 font-bold'
+                          : 'bg-slate-900 text-slate-300 border border-slate-800'
+                      }">${t === 'TODOS' ? 'Todos os Turnos' : `Turno ${t}`}</button>
+                  `
+                    )
+                    .join('')}
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    value="${escapeHtml(state.ui.filtros.funcionarioBusca)}"
+                    oninput="state.ui.filtros.funcionarioBusca = this.value; render();"
+                    placeholder="Buscar nome, matrícula ou cargo..."
+                    class="bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500"
+                  />
+                  <button onclick="limparFormFuncionario(); state.ui.funcionariosTab = 'cadastro'; render();" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition">
+                    ${iconSvg('plus', 'w-4 h-4')}
+                    <span>Novo Funcionário</span>
+                  </button>
+                </div>
+              </div>
+
+              ${
+                filtrados.length === 0
+                  ? `
+                <div class="p-10 rounded-2xl bg-slate-900/60 border border-dashed border-slate-800 text-center space-y-2">
+                  <div class="text-sm font-semibold text-slate-300">Nenhum funcionário encontrado</div>
+                  <p class="text-xs text-slate-500">Clique em "Novo Funcionário" para cadastrar ou ajuste os filtros.</p>
+                </div>
+              `
+                  : `
+                <div class="overflow-x-auto rounded-2xl bg-slate-900 border border-slate-800">
+                  <table class="w-full text-left text-xs">
+                    <thead class="bg-slate-950 text-slate-400 uppercase font-mono border-b border-slate-800">
+                      <tr>
+                        <th class="px-4 py-3">Matrícula</th>
+                        <th class="px-4 py-3">Funcionário</th>
+                        <th class="px-4 py-3">Cargo</th>
+                        <th class="px-4 py-3">Turno</th>
+                        <th class="px-4 py-3">Presença</th>
+                        <th class="px-4 py-3">Observação</th>
+                        <th class="px-4 py-3 text-right">Ações</th>
+                      </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-800/80">
+                      ${filtrados
+                        .map(
+                          f => `
+                        <tr class="hover:bg-slate-800/40">
+                          <td class="px-4 py-3 font-mono font-bold text-slate-300">${escapeHtml(f.matricula)}</td>
+                          <td class="px-4 py-3 font-bold text-white">${escapeHtml(f.nome)}</td>
+                          <td class="px-4 py-3 text-amber-300 font-semibold">${escapeHtml(f.cargo)}</td>
+                          <td class="px-4 py-3 font-mono text-slate-300">${escapeHtml(f.turno)}</td>
+                          <td class="px-4 py-3">
+                            <select
+                              onchange="atualizarPresencaFuncionario('${f.id}', this.value)"
+                              class="px-2.5 py-1 rounded-lg border text-xs font-bold bg-slate-950 ${
+                                presencaBadge[f.presenca] || presencaBadge.Presente
+                              }"
+                            >
+                              ${['Presente', 'Ausente', 'Afastado', 'Férias']
+                                .map(
+                                  pr => `<option value="${pr}" class="bg-slate-950 text-white" ${
+                                    f.presenca === pr ? 'selected' : ''
+                                  }>${pr}</option>`
+                                )
+                                .join('')}
+                            </select>
+                          </td>
+                          <td class="px-4 py-3">
+                            <input
+                              type="text"
+                              value="${escapeHtml(f.observacao || '')}"
+                              onchange="atualizarObservacaoFuncionario('${f.id}', this.value)"
+                              placeholder="Observação..."
+                              class="w-44 bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1 text-xs text-slate-200 focus:outline-none focus:border-amber-500"
+                            />
+                          </td>
+                          <td class="px-4 py-3 text-right whitespace-nowrap space-x-1">
+                            <button onclick="editarFuncionario('${
+                              f.id
+                            }')" title="Editar" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 align-middle">
+                              ${iconSvg('edit', 'w-3.5 h-3.5')}
+                            </button>
+                            <button onclick="excluirFuncionario('${
+                              f.id
+                            }')" title="Excluir" class="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-950 text-slate-400 hover:text-rose-300 align-middle">
+                              ${iconSvg('trash', 'w-3.5 h-3.5')}
+                            </button>
+                          </td>
+                        </tr>
+                      `
+                        )
+                        .join('')}
+                    </tbody>
+                  </table>
+                </div>
+              `
+              }
+            </div>
+          `
+          }
+        </div>
+      `;
     }
 
     // =========================================================================
-    // ADMIN & USUÁRIOS (CRUD, MATRÍCULA 0000, ZERAR BASE EM 2 ETAPAS, JSON)
+    // ADMIN & USUÁRIOS
     // =========================================================================
 
     function salvarUsuario(e) {
@@ -1554,7 +1858,7 @@
       const nome = (fd.get('nome') || '').trim();
       const matricula = (fd.get('matricula') || '').trim();
       const turno = fd.get('turno') || 'T1';
-      const cargo = (fd.get('cargo') || '').trim() || 'Auxiliar de Logística';
+      const cargo = (fd.get('cargo') || '').trim() || 'Operador Logístico';
       const perfil = fd.get('perfil') || 'Operador';
       const ativo = fd.get('ativo') === 'on';
 
@@ -1599,9 +1903,6 @@
       }
 
       limparFormUsuario();
-      if (!state.ui.funcionarioEditandoId) {
-        state.ui.funcionarioForm.matricula = gerarProximaMatricula(state.usuarios);
-      }
       saveState();
       render();
     }
@@ -1673,9 +1974,6 @@
       if (state.ui.usuarioEditandoId === userId) {
         limparFormUsuario();
       }
-      if (!state.ui.funcionarioEditandoId) {
-        state.ui.funcionarioForm.matricula = gerarProximaMatricula(state.usuarios);
-      }
       saveState();
       render();
       showToast(`Usuário ${u.nome} excluído.`, 'info');
@@ -1690,7 +1988,6 @@
       state.sessao.usuarioLogadoId = 'usr-0000';
       state.ui.confirmarRestaurarUsuarios = false;
       limparFormUsuario();
-      limparFormFuncionario();
       saveState();
       render();
       showToast('Lista de usuários padrão restaurada com sucesso.', 'success');
@@ -1716,7 +2013,7 @@
       state.ui.confirmarZerarBaseStep = 0;
       saveState();
       render();
-      showToast('Base operacional 100% zerada! Usuários preservados.', 'success');
+      showToast('Base operacional 100% zerada! Usuários e funcionários preservados.', 'success');
     }
 
     function exportarJson() {
@@ -1724,6 +2021,7 @@
         exportadoPor: getUsuarioLogado().nome,
         versao: 'TCL_V1',
         usuarios: state.usuarios,
+        funcionarios: state.funcionarios,
         sessao: state.sessao,
         docas: state.docas,
         pedidos: state.pedidos,
@@ -1753,6 +2051,7 @@
           const data = JSON.parse(ev.target.result);
           if (!data || typeof data !== 'object') throw new Error('JSON inválido');
           if (Array.isArray(data.usuarios) && data.usuarios.length > 0) state.usuarios = data.usuarios;
+          if (Array.isArray(data.funcionarios)) state.funcionarios = data.funcionarios;
           if (Array.isArray(data.docas) && data.docas.length === 4) state.docas = data.docas;
           if (Array.isArray(data.pedidos)) state.pedidos = data.pedidos;
           if (Array.isArray(data.aguardandoRua)) state.aguardandoRua = data.aguardandoRua;
@@ -1763,9 +2062,6 @@
 
           if (!state.usuarios.some(u => u.id === state.sessao.usuarioLogadoId)) {
             state.sessao.usuarioLogadoId = state.usuarios[0].id;
-          }
-          if (!state.ui.funcionarioEditandoId) {
-            state.ui.funcionarioForm.matricula = gerarProximaMatricula(state.usuarios);
           }
           saveState();
           render();
@@ -1779,18 +2075,18 @@
     }
 
     // =========================================================================
-    // COMPONENTES DE INTERFACE (SIDEBAR, TOPBAR, TELAS E MODAIS)
+    // COMPONENTES DE INTERFACE
     // =========================================================================
 
     function renderSidebarContent() {
       const usuarioLogado = getUsuarioLogado();
       const usuariosAtivos = getUsuariosAtivos();
+      const funcsAtivos = state.funcionarios.filter(f => f.ativo !== false).length;
       const pedidosEmOp = state.pedidos.filter(p => p.status === 'Em Operacao');
       const recEmOp = pedidosEmOp.filter(p => p.tipo === 'Recebimento');
       const expEmOp = pedidosEmOp.filter(p => p.tipo === 'Expedicao');
       const expedidos = state.pedidos.filter(p => p.status === 'Expedido');
       const pendAbertas = state.pendencias.filter(p => p.status === 'Aberta');
-      const colaboradoresCount = state.usuarios.filter(u => u.matricula !== '0000').length;
 
       const navItems = [
         { id: 'visao-geral', label: 'Visão Geral', icon: 'dashboard', badge: null },
@@ -1801,21 +2097,20 @@
         { id: 'expedidos', label: 'Expedidos', icon: 'expedited', badge: expedidos.length },
         { id: 'pendencias', label: 'Pendências', icon: 'alert', badge: pendAbertas.length },
         { id: 'programacoes', label: 'Programações', icon: 'calendar', badge: state.programacoes.length },
-        { id: 'cadastrar-funcionarios', label: 'Cadastrar Funcionários', icon: 'userAdd', badge: colaboradoresCount },
+        { id: 'funcionarios', label: 'Funcionários', icon: 'users', badge: funcsAtivos },
         { id: 'admin-usuarios', label: 'Admin & Usuários', icon: 'admin', badge: state.usuarios.length, highlight: true }
       ];
 
       return `
         <div class="flex flex-col h-full bg-slate-925 border-r border-slate-800/90 text-slate-100 select-none">
-          <!-- Brand Header -->
           <div class="p-4 border-b border-slate-800/80 flex items-center justify-between">
-            <div class="flex items-center gap-3">
-              <div class="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400 shadow-inner">
-                ${iconSvg('dashboard', 'w-5 h-5')}
+            <div onclick="setRota('visao-geral')" title="Ir para o início" class="flex items-center gap-3 cursor-pointer group">
+              <div class="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/40 group-hover:bg-amber-500/25 flex items-center justify-center text-amber-400 shadow-inner transition">
+                ${iconSvg('truck', 'w-5 h-5')}
               </div>
               <div>
-                <div class="text-xs font-mono uppercase tracking-wider text-amber-400 font-bold">Controle Operacional</div>
-                <div class="text-sm font-extrabold text-white tracking-tight">Torre Logística</div>
+                <div class="text-[11px] font-mono uppercase tracking-wider text-amber-400 font-bold">CONTROLE OPERACIONAL</div>
+                <div class="text-sm font-extrabold text-white tracking-tight group-hover:text-amber-300 transition">Torre Logística</div>
               </div>
             </div>
             <button onclick="state.ui.mobileMenuOpen = false; render();" class="lg:hidden p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
@@ -1823,7 +2118,6 @@
             </button>
           </div>
 
-          <!-- Cartão de Sessão / Operador Ativo e Turno -->
           <div class="p-3.5 mx-3 mt-3 rounded-xl bg-slate-900/90 border border-slate-800 space-y-2.5">
             <div class="flex items-center justify-between">
               <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Operador Ativo</span>
@@ -1875,7 +2169,6 @@
             </div>
           </div>
 
-          <!-- Navegação -->
           <nav class="flex-1 overflow-y-auto px-3 py-4 space-y-1">
             ${navItems
               .map(item => {
@@ -1914,7 +2207,6 @@
               .join('')}
           </nav>
 
-          <!-- Rodapé Admin Rápido -->
           <div class="p-3 border-t border-slate-800/80 space-y-1.5">
             <button
               onclick="acessoRapidoAdmin()"
@@ -1950,7 +2242,7 @@
         'expedidos': 'Veículos & Pedidos Expedidos',
         'pendencias': 'Pendências Operacionais',
         'programacoes': 'Programações & Janelas',
-        'cadastrar-funcionarios': 'Cadastro de Funcionários da Operação',
+        'funcionarios': 'Funcionários • Presença & Cadastro',
         'admin-usuarios': 'Administração, Usuários & Base'
       };
 
@@ -2036,46 +2328,18 @@
       `;
     }
 
-    // =========================================================================
-    // TELA 1: VISÃO GERAL (PÁTIOS E DOCAS ZERADOS / EM TEMPO REAL)
-    // =========================================================================
     function renderVisaoGeral() {
       const pedidosEmOp = state.pedidos.filter(p => p.status === 'Em Operacao');
       const expedidos = state.pedidos.filter(p => p.status === 'Expedido');
       const pendAbertas = state.pendencias.filter(p => p.status === 'Aberta');
-
       const docaPatio1 = state.docas.filter(d => d.patio === 'Patio 1 - Recebimento');
       const docasPatio2 = state.docas.filter(d => d.patio === 'Patio 2 - Expedicao');
 
       const kpis = [
-        {
-          label: 'Aguardando na Rua',
-          valor: state.aguardandoRua.length,
-          sub: 'Fila externa de veículos',
-          cor: 'border-slate-800',
-          acao: "setRota('aguardando-rua')"
-        },
-        {
-          label: 'Pedidos em Operação',
-          valor: pedidosEmOp.length,
-          sub: 'Recebimento & Expedição ativos',
-          cor: 'border-amber-500/30',
-          acao: "setRota('pedidos-operacao')"
-        },
-        {
-          label: 'Expedidos no Dia',
-          valor: expedidos.length,
-          sub: 'Veículos liberados com NF-e',
-          cor: 'border-emerald-500/30',
-          acao: "setRota('expedidos')"
-        },
-        {
-          label: 'Pendências Abertas',
-          valor: pendAbertas.length,
-          sub: 'Ocorrências para tratar',
-          cor: 'border-rose-500/30',
-          acao: "setRota('pendencias')"
-        }
+        { label: 'Aguardando na Rua', valor: state.aguardandoRua.length, sub: 'Fila externa de veículos', cor: 'border-slate-800', acao: "setRota('aguardando-rua')" },
+        { label: 'Pedidos em Operação', valor: pedidosEmOp.length, sub: 'Recebimento & Expedição ativos', cor: 'border-amber-500/30', acao: "setRota('pedidos-operacao')" },
+        { label: 'Expedidos no Dia', valor: expedidos.length, sub: 'Veículos liberados com NF-e', cor: 'border-emerald-500/30', acao: "setRota('expedidos')" },
+        { label: 'Pendências Abertas', valor: pendAbertas.length, sub: 'Ocorrências para tratar', cor: 'border-rose-500/30', acao: "setRota('pendencias')" }
       ];
 
       function renderCardDoca(doca) {
@@ -2143,7 +2407,6 @@
 
       return `
         <div class="space-y-6">
-          <!-- KPIs -->
           <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
             ${kpis
               .map(
@@ -2158,11 +2421,10 @@
               .join('')}
           </div>
 
-          <!-- Ações Rápidas -->
           <div class="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-slate-900/70 border border-slate-800">
             <div>
               <h2 class="text-sm font-bold text-white">Ações Rápidas da Operação</h2>
-              <p class="text-xs text-slate-400">Inicie testes ou registre chegadas de veículos na rua e novos pedidos.</p>
+              <p class="text-xs text-slate-400">Registre chegadas de veículos na rua e novos pedidos.</p>
             </div>
             <div class="flex flex-wrap gap-2">
               <button onclick="state.ui.modalNovaRuaOpen = true; render();" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition">
@@ -2176,9 +2438,7 @@
             </div>
           </div>
 
-          <!-- Pátios -->
           <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <!-- Pátio 1: Recebimento (1 Doca: R-01) -->
             <div class="space-y-3">
               <div class="flex items-center justify-between">
                 <h3 class="text-sm font-bold uppercase tracking-wider text-sky-400 font-mono">Pátio 1 • Recebimento</h3>
@@ -2189,7 +2449,6 @@
               </div>
             </div>
 
-            <!-- Pátio 2: Expedição (3 Docas: E-01, E-02, E-03) -->
             <div class="lg:col-span-2 space-y-3">
               <div class="flex items-center justify-between">
                 <h3 class="text-sm font-bold uppercase tracking-wider text-amber-400 font-mono">Pátio 2 • Expedição</h3>
@@ -2204,9 +2463,6 @@
       `;
     }
 
-    // =========================================================================
-    // TELA 2: AGUARDANDO CARREGAMENTO
-    // =========================================================================
     function renderAguardandoRua() {
       const fila = filaPorPrioridade();
 
@@ -2215,7 +2471,7 @@
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 class="text-base font-bold text-white">Aguardando Carregamento (${fila.length})</h2>
-              <p class="text-xs text-slate-400">Ordenados por prioridade (P1 Urgente primeiro). Use "Chamar para Doca" para alocar na doca livre.</p>
+              <p class="text-xs text-slate-400">Ordenados por prioridade (P1 Urgente primeiro).</p>
             </div>
             <button onclick="state.ui.modalNovaRuaOpen = true; render();" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition">
               ${iconSvg('plus', 'w-4 h-4')}
@@ -2291,9 +2547,6 @@
       `;
     }
 
-    // =========================================================================
-    // TELA 3 & 4: PEDIDOS EM OPERAÇÃO, RECEBIMENTO (P1) E EXPEDIÇÃO (P2)
-    // =========================================================================
     function renderCardPedidoOperacao(ped) {
       const usuariosAtivos = getUsuariosAtivos();
       const doca = ped.docaId ? state.docas.find(d => d.id === ped.docaId) : null;
@@ -2353,7 +2606,9 @@
               ped.nfSaida
                 ? `
               <span class="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-mono text-xs font-bold">
-                NF-e ${escapeHtml(ped.nfSaida.numeroNfe)} (Série ${escapeHtml(ped.nfSaida.serie)})
+                NF-e ${escapeHtml(ped.nfSaida.numeroNfe)}${
+                  ped.nfSaida.lote ? ` • Lote ${escapeHtml(ped.nfSaida.lote)}` : ''
+                } (Série ${escapeHtml(ped.nfSaida.serie)})
               </span>
             `
                 : ''
@@ -2436,8 +2691,10 @@
               <span class="text-xs text-slate-400">
                 ${
                   ped.nfSaida
-                    ? `Peso: ${escapeHtml(ped.nfSaida.pesoBruto)} • Valor: ${escapeHtml(ped.nfSaida.valorNota)}`
-                    : 'Emita a NF-e para habilitar a liberação do veículo.'
+                    ? `${ped.nfSaida.lote ? `Lote: <strong class="text-slate-200">${escapeHtml(ped.nfSaida.lote)}</strong> • ` : ''}Peso: ${escapeHtml(
+                        ped.nfSaida.pesoBruto
+                      )} • Valor: ${escapeHtml(ped.nfSaida.valorNota)}`
+                    : 'Emita a NF-e (e o Lote) para habilitar a liberação do veículo.'
                 }
               </span>
               <button
@@ -2508,9 +2765,6 @@
       `;
     }
 
-    // =========================================================================
-    // TELA 5: EXPEDIDOS
-    // =========================================================================
     function renderExpedidos() {
       const expedidos = state.pedidos.filter(p => p.status === 'Expedido');
 
@@ -2537,7 +2791,7 @@
                     <th class="px-4 py-3">Pedido</th>
                     <th class="px-4 py-3">Placa</th>
                     <th class="px-4 py-3">Motorista</th>
-                    <th class="px-4 py-3">NF-e / Série</th>
+                    <th class="px-4 py-3">NF-e / Lote / Série</th>
                     <th class="px-4 py-3">Peso / Valor</th>
                     <th class="px-4 py-3">Liberado Por</th>
                   </tr>
@@ -2551,7 +2805,13 @@
                       <td class="px-4 py-3 font-mono font-bold text-white">${escapeHtml(ped.placa)}</td>
                       <td class="px-4 py-3 text-slate-200">${escapeHtml(ped.motorista)}</td>
                       <td class="px-4 py-3 font-mono text-emerald-300 font-bold">
-                        ${ped.nfSaida ? `NF ${escapeHtml(ped.nfSaida.numeroNfe)} (Série ${escapeHtml(ped.nfSaida.serie)})` : '—'}
+                        ${
+                          ped.nfSaida
+                            ? `NF ${escapeHtml(ped.nfSaida.numeroNfe)}${
+                                ped.nfSaida.lote ? ` • Lote ${escapeHtml(ped.nfSaida.lote)}` : ''
+                              } (Série ${escapeHtml(ped.nfSaida.serie)})`
+                            : '—'
+                        }
                       </td>
                       <td class="px-4 py-3 text-slate-300">
                         ${ped.nfSaida ? `${escapeHtml(ped.nfSaida.pesoBruto)} • ${escapeHtml(ped.nfSaida.valorNota)}` : '—'}
@@ -2572,9 +2832,6 @@
       `;
     }
 
-    // =========================================================================
-    // TELA 6: PENDÊNCIAS
-    // =========================================================================
     function renderPendencias() {
       const filtro = state.ui.filtros.pendenciaStatus;
       const lista = state.pendencias.filter(p => (filtro === 'TODAS' ? true : p.status === filtro));
@@ -2664,9 +2921,6 @@
       `;
     }
 
-    // =========================================================================
-    // TELA 7: PROGRAMAÇÕES + MODO TV LED
-    // =========================================================================
     function renderProgramacoes() {
       const tv = state.ui.tvMode;
       const scaleClasses = {
@@ -2807,296 +3061,6 @@
       `;
     }
 
-    // =========================================================================
-    // TELA 8: CADASTRAR FUNCIONÁRIOS (MATRÍCULA AUTOMÁTICA SEQUENCIAL)
-    // =========================================================================
-    function renderCadastrarFuncionarios() {
-      const editId = state.ui.funcionarioEditandoId;
-      const matriculaAutomatica = editId
-        ? state.ui.funcionarioForm.matricula
-        : gerarProximaMatricula(state.usuarios);
-
-      const form = {
-        ...state.ui.funcionarioForm,
-        matricula: matriculaAutomatica
-      };
-      const busca = (state.ui.filtros.funcionarioBusca || '').trim().toLowerCase();
-
-      const funcionarios = state.usuarios.filter(u => u.matricula !== '0000');
-      const filtrados = funcionarios.filter(u => {
-        if (!busca) return true;
-        return (
-          u.nome.toLowerCase().includes(busca) ||
-          u.matricula.toLowerCase().includes(busca) ||
-          u.cargo.toLowerCase().includes(busca) ||
-          u.turno.toLowerCase().includes(busca)
-        );
-      });
-
-      const porTurno = {
-        T1: funcionarios.filter(u => u.turno === 'T1' && u.ativo).length,
-        T2: funcionarios.filter(u => u.turno === 'T2' && u.ativo).length,
-        T3: funcionarios.filter(u => u.turno === 'T3' && u.ativo).length
-      };
-
-      const cargosSugeridos = [
-        'Gerente',
-        'Coordenador',
-        'Supervisor',
-        'Líder de Logística',
-        'Analista de Logística',
-        'Assistente de Logística',
-        'Assistente de Expedição',
-        'Auxiliar de Logística',
-        'Conferente',
-        'Operador de Empilhadeira',
-        'Prensista'
-      ];
-
-      return `
-        <div class="space-y-6">
-          <!-- Resumo de Equipe por Turno -->
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div class="p-4 rounded-2xl bg-slate-900 border border-slate-800">
-              <div class="text-xs font-semibold uppercase tracking-wider text-slate-400">Total Cadastrados</div>
-              <div class="text-2xl font-extrabold font-mono text-white mt-1">${funcionarios.length}</div>
-              <div class="text-xs text-slate-500 mt-0.5">${funcionarios.filter(u => u.ativo).length} ativo(s) na escala</div>
-            </div>
-            <div class="p-4 rounded-2xl bg-slate-900 border border-blue-500/30">
-              <div class="text-xs font-semibold uppercase tracking-wider text-blue-400 font-mono">Turno T1</div>
-              <div class="text-2xl font-extrabold font-mono text-white mt-1">${porTurno.T1}</div>
-              <div class="text-xs text-slate-500 mt-0.5">Colaboradores ativos</div>
-            </div>
-            <div class="p-4 rounded-2xl bg-slate-900 border border-amber-500/30">
-              <div class="text-xs font-semibold uppercase tracking-wider text-amber-400 font-mono">Turno T2</div>
-              <div class="text-2xl font-extrabold font-mono text-white mt-1">${porTurno.T2}</div>
-              <div class="text-xs text-slate-500 mt-0.5">Colaboradores ativos</div>
-            </div>
-            <div class="p-4 rounded-2xl bg-slate-900 border border-emerald-500/30">
-              <div class="text-xs font-semibold uppercase tracking-wider text-emerald-400 font-mono">Turno T3</div>
-              <div class="text-2xl font-extrabold font-mono text-white mt-1">${porTurno.T3}</div>
-              <div class="text-xs text-slate-500 mt-0.5">Colaboradores ativos</div>
-            </div>
-          </div>
-
-          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <!-- Formulário de Cadastro de Funcionário -->
-            <div class="lg:col-span-5 p-5 rounded-2xl bg-slate-900 border border-amber-500/30 space-y-4 h-fit">
-              <div class="flex items-center justify-between border-b border-slate-800 pb-3">
-                <div class="flex items-center gap-2.5">
-                  <div class="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400">
-                    ${iconSvg('userAdd', 'w-5 h-5')}
-                  </div>
-                  <div>
-                    <h2 class="text-sm font-bold text-white">
-                      ${editId ? 'Editar Funcionário' : 'Novo Funcionário'}
-                    </h2>
-                    <p class="text-[11px] text-slate-400">Disponível imediatamente para login, conferência e passagem de turno.</p>
-                  </div>
-                </div>
-                ${
-                  editId
-                    ? `<button type="button" onclick="limparFormFuncionario(); render();" class="text-xs text-amber-400 hover:underline font-semibold">Cancelar</button>`
-                    : ''
-                }
-              </div>
-
-              <form onsubmit="salvarFuncionario(event)" class="space-y-3.5">
-                <div>
-                  <label class="block text-xs font-semibold text-slate-300 mb-1">Nome Completo do Funcionário *</label>
-                  <input
-                    type="text"
-                    name="nome"
-                    required
-                    value="${escapeHtml(form.nome)}"
-                    placeholder="Ex.: Lucas Henrique Almeida"
-                    class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm text-white focus:outline-none focus:border-amber-500"
-                  />
-                </div>
-
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <div class="flex items-center justify-between mb-1">
-                      <label class="block text-xs font-semibold text-slate-300">Matrícula (Automática)</label>
-                      <span class="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">AUTO</span>
-                    </div>
-                    <input
-                      type="text"
-                      name="matricula"
-                      readonly
-                      value="${escapeHtml(form.matricula)}"
-                      class="w-full bg-slate-950/90 border border-emerald-500/35 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-mono font-bold text-emerald-400 cursor-not-allowed focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label class="block text-xs font-semibold text-slate-300 mb-1">Turno de Trabalho *</label>
-                    <select
-                      name="turno"
-                      class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm text-white focus:outline-none focus:border-amber-500"
-                    >
-                      ${['T1', 'T2', 'T3']
-                        .map(
-                          t =>
-                            `<option value="${t}" ${form.turno === t ? 'selected' : ''}>Turno ${t}</option>`
-                        )
-                        .join('')}
-                    </select>
-                  </div>
-                </div>
-
-                <div>
-                  <label class="block text-xs font-semibold text-slate-300 mb-1">Cargo / Função *</label>
-                  <select
-                    name="cargo"
-                    required
-                    class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm text-white focus:outline-none focus:border-amber-500"
-                  >
-                    <option value="" disabled ${!form.cargo ? 'selected' : ''}>Selecione a função...</option>
-                    ${cargosSugeridos
-                      .map(
-                        c =>
-                          `<option value="${escapeHtml(c)}" ${form.cargo === c ? 'selected' : ''}>${escapeHtml(c)}</option>`
-                      )
-                      .join('')}
-                  </select>
-                  <div class="flex flex-wrap gap-1.5 mt-2">
-                    ${cargosSugeridos
-                      .map(
-                        c => `
-                      <button
-                        type="button"
-                        onclick="state.ui.funcionarioForm.cargo = '${escapeHtml(c)}'; render();"
-                        class="px-2 py-1 rounded-lg text-[11px] border transition ${
-                          form.cargo === c
-                            ? 'bg-amber-500/20 border-amber-400 text-amber-300 font-semibold'
-                            : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700'
-                        }"
-                      >
-                        ${escapeHtml(c)}
-                      </button>
-                    `
-                      )
-                      .join('')}
-                  </div>
-                </div>
-
-                <label class="flex items-center gap-2.5 p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-300 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    name="ativo"
-                    ${form.ativo ? 'checked' : ''}
-                    class="rounded bg-slate-900 border-slate-700 text-amber-500 focus:ring-amber-500"
-                  />
-                  <span>Funcionário ativo na operação (habilitado para login e escalas)</span>
-                </label>
-
-                <button
-                  type="submit"
-                  class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs sm:text-sm transition shadow-lg shadow-amber-500/10"
-                >
-                  ${editId ? 'Salvar Alterações do Funcionário' : `Cadastrar Funcionário (Matrícula ${escapeHtml(form.matricula)})`}
-                </button>
-              </form>
-            </div>
-
-            <!-- Lista de Funcionários Cadastrados -->
-            <div class="lg:col-span-7 p-5 rounded-2xl bg-slate-900 border border-slate-800 space-y-4">
-              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <h3 class="text-sm font-bold text-white">Quadro de Funcionários (${filtrados.length})</h3>
-                  <p class="text-xs text-slate-400">Próxima matrícula automática: <strong class="font-mono text-emerald-400">${escapeHtml(
-                    gerarProximaMatricula(state.usuarios)
-                  )}</strong></p>
-                </div>
-                <input
-                  type="text"
-                  value="${escapeHtml(state.ui.filtros.funcionarioBusca || '')}"
-                  oninput="state.ui.filtros.funcionarioBusca = this.value; render();"
-                  placeholder="Filtrar por nome, matrícula ou turno..."
-                  class="bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-amber-500"
-                />
-              </div>
-
-              ${
-                filtrados.length === 0
-                  ? `
-                <div class="p-10 rounded-xl bg-slate-950/60 border border-dashed border-slate-800 text-center space-y-1">
-                  <div class="text-sm font-semibold text-slate-300">Nenhum funcionário encontrado</div>
-                  <p class="text-xs text-slate-500">Utilize o formulário ao lado para cadastrar um novo colaborador.</p>
-                </div>
-              `
-                  : `
-                <div class="overflow-x-auto rounded-xl border border-slate-800">
-                  <table class="w-full text-left text-xs">
-                    <thead class="bg-slate-950 text-slate-400 uppercase font-mono border-b border-slate-800">
-                      <tr>
-                        <th class="px-3.5 py-3">Matrícula</th>
-                        <th class="px-3.5 py-3">Funcionário / Cargo</th>
-                        <th class="px-3.5 py-3">Turno</th>
-                        <th class="px-3.5 py-3">Status</th>
-                        <th class="px-3.5 py-3 text-right">Ações</th>
-                      </tr>
-                    </thead>
-                    <tbody class="divide-y divide-slate-800/80">
-                      ${filtrados
-                        .map(
-                          u => `
-                        <tr class="hover:bg-slate-800/40 ${!u.ativo ? 'opacity-60' : ''}">
-                          <td class="px-3.5 py-3 font-mono font-bold text-amber-400">${escapeHtml(u.matricula)}</td>
-                          <td class="px-3.5 py-3">
-                            <div class="font-bold text-white">${escapeHtml(u.nome)}</div>
-                            <div class="text-[11px] text-slate-400">${escapeHtml(u.cargo)}</div>
-                          </td>
-                          <td class="px-3.5 py-3">
-                            <span class="px-2 py-0.5 rounded font-mono font-bold bg-blue-500/15 text-blue-300 border border-blue-500/30">
-                              ${escapeHtml(u.turno)}
-                            </span>
-                          </td>
-                          <td class="px-3.5 py-3">
-                            <span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${
-                              u.ativo ? 'bg-emerald-500/15 text-emerald-300' : 'bg-rose-500/15 text-rose-300'
-                            }">${u.ativo ? 'Ativo' : 'Inativo'}</span>
-                          </td>
-                          <td class="px-3.5 py-3 text-right whitespace-nowrap space-x-1">
-                            <button
-                              onclick="editarFuncionario('${u.id}')"
-                              title="Editar funcionário"
-                              class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 align-middle"
-                            >
-                              ${iconSvg('edit', 'w-3.5 h-3.5')}
-                            </button>
-                            <button
-                              onclick="alternarAtivoFuncionario('${u.id}')"
-                              class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-300"
-                            >
-                              ${u.ativo ? 'Desativar' : 'Ativar'}
-                            </button>
-                            <button
-                              onclick="excluirFuncionario('${u.id}')"
-                              title="Excluir funcionário"
-                              class="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-950 text-slate-400 hover:text-rose-300 align-middle"
-                            >
-                              ${iconSvg('trash', 'w-3.5 h-3.5')}
-                            </button>
-                          </td>
-                        </tr>
-                      `
-                        )
-                        .join('')}
-                    </tbody>
-                  </table>
-                </div>
-              `
-              }
-            </div>
-          </div>
-        </div>
-      `;
-    }
-
-    // =========================================================================
-    // TELA 9: ADMIN & USUÁRIOS (MATRÍCULA 0000, GOOGLE DRIVE, ZERAR BASE, JSON)
-    // =========================================================================
     function renderAdminUsuarios() {
       const adminOk = isAdmin();
       const usuarioLogado = getUsuarioLogado();
@@ -3116,7 +3080,6 @@
 
       return `
         <div class="space-y-6">
-          <!-- Banner de Status de Permissão Admin -->
           <div class="p-4 sm:p-5 rounded-2xl bg-slate-900 border ${
             adminOk ? 'border-emerald-500/40' : 'border-amber-500/40'
           } flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -3160,7 +3123,6 @@
             </div>
           </div>
 
-          <!-- Integração com Google Drive (Base de Dados Compartilhada) -->
           <div class="p-4 sm:p-5 rounded-2xl bg-slate-900 border ${
             drive.url ? 'border-emerald-500/40' : 'border-sky-500/30'
           } space-y-4">
@@ -3174,7 +3136,7 @@
                   }">${drive.url ? 'CONECTADO AO DRIVE' : 'NÃO CONFIGURADO (APENAS LOCAL)'}</span>
                 </div>
                 <p class="text-xs text-slate-400 mt-1">
-                  Cole abaixo a URL do App da Web gerada no Google Apps Script da sua planilha. Todas as alterações serão salvas automaticamente no seu Google Drive.
+                  Cole abaixo a URL do App da Web gerada no Google Apps Script da sua planilha.
                 </p>
               </div>
               ${
@@ -3225,13 +3187,12 @@
             </form>
           </div>
 
-          <!-- Manutenção da Base Operacional (Zerar Base em 2 etapas) -->
           <div class="p-4 sm:p-5 rounded-2xl bg-slate-900 border border-rose-500/30 space-y-3">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h3 class="text-sm font-bold text-rose-300">Manutenção da Base Operacional</h3>
                 <p class="text-xs text-slate-400 mt-0.5">
-                  Limpa todos os pedidos, veículos aguardando na rua, pendências e programações e libera as 4 docas (R-01, E-01, E-02, E-03). <strong class="text-slate-200">Os usuários cadastrados são mantidos.</strong>
+                  Limpa pedidos, fila na rua, pendências e programações e libera as 4 docas. <strong class="text-slate-200">Usuários e funcionários são mantidos.</strong>
                 </p>
               </div>
 
@@ -3260,9 +3221,7 @@
             </div>
           </div>
 
-          <!-- Grid: Formulário de Usuário + Tabela de Usuários -->
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <!-- Formulário Criar / Editar Usuário -->
             <div class="lg:col-span-4 p-4 sm:p-5 rounded-2xl bg-slate-900 border border-slate-800 space-y-4 h-fit">
               <div class="flex items-center justify-between">
                 <h3 class="text-sm font-bold text-white">
@@ -3328,12 +3287,11 @@
               </form>
             </div>
 
-            <!-- Lista de Usuários -->
             <div class="lg:col-span-8 p-4 sm:p-5 rounded-2xl bg-slate-900 border border-slate-800 space-y-4">
               <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <h3 class="text-sm font-bold text-white">Usuários Cadastrados (${usuariosFiltrados.length})</h3>
-                  <p class="text-xs text-slate-400">Gerencie operadores, conferentes e administradores da Torre.</p>
+                  <p class="text-xs text-slate-400">Gerencie usuários de acesso e operadores da Torre.</p>
                 </div>
 
                 <div class="flex flex-wrap items-center gap-2">
@@ -3439,15 +3397,11 @@
       `;
     }
 
-    // =========================================================================
-    // MODAIS OPERACIONAIS
-    // =========================================================================
     function renderModals() {
       const usuariosAtivos = getUsuariosAtivos();
       const docasLivres = state.docas.filter(d => d.status === 'Livre');
       let html = '';
 
-      // 1. Modal Pendências Herdadas / Briefing
       if (state.ui.modalBriefingOpen) {
         html += `
           <div class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
@@ -3483,7 +3437,6 @@
         `;
       }
 
-      // 2. Modal Aguardando Carregamento
       if (state.ui.modalNovaRuaOpen) {
         html += `
           <div class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
@@ -3544,7 +3497,6 @@
         `;
       }
 
-      // 3. Modal Novo Pedido Direto em Operação
       if (state.ui.modalNovoPedidoOpen) {
         html += `
           <div class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
@@ -3627,13 +3579,12 @@
         `;
       }
 
-      // 4. Modal Emitir NF de Saída (SEM Chave de Acesso)
       if (state.ui.modalNfSaidaPedidoId) {
         const ped = state.pedidos.find(p => p.id === state.ui.modalNfSaidaPedidoId);
         if (ped) {
           html += `
             <div class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-              <div class="w-full max-w-md bg-slate-900 border border-amber-500/40 rounded-2xl p-5 space-y-4 shadow-2xl">
+              <div class="w-full max-w-lg bg-slate-900 border border-amber-500/40 rounded-2xl p-5 space-y-4 shadow-2xl">
                 <div class="flex items-center justify-between">
                   <div>
                     <h3 class="text-base font-bold text-white">Emitir NF de Saída</h3>
@@ -3646,12 +3597,18 @@
                   </button>
                 </div>
                 <form onsubmit="salvarNfSaida(event)" class="space-y-3">
-                  <div class="grid grid-cols-2 gap-3">
+                  <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div>
                       <label class="block text-xs font-semibold text-slate-300 mb-1">Número da NF-e *</label>
                       <input type="text" name="numeroNfe" required value="${
                         ped.nfSaida ? escapeHtml(ped.nfSaida.numeroNfe) : ''
                       }" placeholder="Ex.: 00045821" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white" />
+                    </div>
+                    <div>
+                      <label class="block text-xs font-semibold text-slate-300 mb-1">Lote</label>
+                      <input type="text" name="lote" value="${
+                        ped.nfSaida && ped.nfSaida.lote ? escapeHtml(ped.nfSaida.lote) : ''
+                      }" placeholder="Ex.: LT-2026-09" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-amber-300" />
                     </div>
                     <div>
                       <label class="block text-xs font-semibold text-slate-300 mb-1">Série</label>
@@ -3685,7 +3642,6 @@
         }
       }
 
-      // 5. Modal Nova Pendência
       if (state.ui.modalNovaPendenciaOpen) {
         html += `
           <div class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
@@ -3747,7 +3703,6 @@
         `;
       }
 
-      // 6. Modal Nova Programação
       if (state.ui.modalNovaProgramacaoOpen) {
         html += `
           <div class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
@@ -3805,7 +3760,6 @@
         `;
       }
 
-      // 7. Modal Passar Turno
       html += renderModalPassagem();
 
       return html;
@@ -3831,9 +3785,6 @@
       `;
     }
 
-    // =========================================================================
-    // RENDER PRINCIPAL
-    // =========================================================================
     function render() {
       const app = document.getElementById('app');
       if (!app) return;
@@ -3869,8 +3820,8 @@
         case 'programacoes':
           conteudoPagina = renderProgramacoes();
           break;
-        case 'cadastrar-funcionarios':
-          conteudoPagina = renderCadastrarFuncionarios();
+        case 'funcionarios':
+          conteudoPagina = renderFuncionarios();
           break;
         case 'admin-usuarios':
           conteudoPagina = renderAdminUsuarios();
@@ -3881,12 +3832,10 @@
 
       app.innerHTML = `
         <div class="min-h-screen flex bg-slate-950 text-slate-100">
-          <!-- Sidebar Desktop -->
           <aside class="hidden lg:block w-72 shrink-0 sticky top-0 h-screen">
             ${renderSidebarContent()}
           </aside>
 
-          <!-- Drawer Mobile -->
           ${
             state.ui.mobileMenuOpen
               ? `
@@ -3900,7 +3849,6 @@
               : ''
           }
 
-          <!-- Conteúdo Principal -->
           <div class="flex-1 flex flex-col min-w-0">
             ${renderTopbar()}
             <main class="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto">
@@ -3916,11 +3864,7 @@
       gerenciarAutoScrollTv();
     }
 
-    // Inicialização segura no carregamento da janela
     window.addEventListener('DOMContentLoaded', () => {
-      if (!state.ui.funcionarioEditandoId) {
-        state.ui.funcionarioForm.matricula = gerarProximaMatricula(state.usuarios);
-      }
       saveState(true);
       render();
       if (getDriveApiUrl()) {
