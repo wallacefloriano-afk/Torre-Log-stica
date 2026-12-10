@@ -58,6 +58,12 @@
     const DRIVE_URL_KEY = 'TCL_DRIVE_API_URL';
     const SESSION_AUTH_KEY = 'TCL_AUTH_SESSION_V1';
 
+    function getHojeIso() {
+      const now = new Date();
+      const offsetMs = now.getTimezoneOffset() * 60000;
+      return new Date(now.getTime() - offsetMs).toISOString().slice(0, 10);
+    }
+
     function getDriveApiUrl() {
       try {
         return (localStorage.getItem(DRIVE_URL_KEY) || '').trim();
@@ -140,6 +146,7 @@
         pendencias: [],
         programacoes: [],
         passagens: [],
+        presencas: {},
         ui: {
           rotaAtiva: 'visao-geral',
           mobileMenuOpen: false,
@@ -181,7 +188,10 @@
           filtros: {
             pedidoTipo: 'TODOS',
             pendenciaStatus: 'TODAS',
-            usuarioBusca: ''
+            usuarioBusca: '',
+            presencaData: getHojeIso(),
+            presencaTurno: 'TODOS',
+            presencaBusca: ''
           }
         }
       };
@@ -212,6 +222,7 @@
           pendencias: Array.isArray(parsed.pendencias) ? parsed.pendencias : [],
           programacoes: Array.isArray(parsed.programacoes) ? parsed.programacoes : [],
           passagens: Array.isArray(parsed.passagens) ? parsed.passagens : [],
+          presencas: parsed.presencas && typeof parsed.presencas === 'object' ? parsed.presencas : {},
           ui: {
             ...base.ui,
             ...(parsed.ui || {}),
@@ -227,7 +238,12 @@
               ultimaSincronizacao: null
             },
             usuarioEmForm: { ...base.ui.usuarioEmForm, ...((parsed.ui && parsed.ui.usuarioEmForm) || {}) },
-            filtros: { ...base.ui.filtros, ...((parsed.ui && parsed.ui.filtros) || {}) },
+            filtros: {
+              ...base.ui.filtros,
+              ...((parsed.ui && parsed.ui.filtros) || {}),
+              presencaData:
+                (parsed.ui && parsed.ui.filtros && parsed.ui.filtros.presencaData) || getHojeIso()
+            },
             toast: null,
             passagem: null,
             confirmarZerarBaseStep: 0,
@@ -268,6 +284,7 @@
         pendencias: state.pendencias,
         programacoes: state.programacoes,
         passagens: state.passagens || [],
+        presencas: state.presencas || {},
         ui: {
           rotaAtiva: state.ui.rotaAtiva,
           tvMode: state.ui.tvMode,
@@ -301,7 +318,8 @@
           aguardandoRua: state.aguardandoRua,
           pendencias: state.pendencias,
           programacoes: state.programacoes,
-          passagens: state.passagens || []
+          passagens: state.passagens || [],
+          presencas: state.presencas || {}
         };
 
         await fetch(driveUrl, {
@@ -350,7 +368,8 @@
 
         if (dadosNuvem && typeof dadosNuvem === 'object' && Array.isArray(dadosNuvem.docas)) {
           const base = getInitialState();
-          state.usuarios = Array.isArray(dadosNuvem.usuarios) && dadosNuvem.usuarios.length > 0 ? dadosNuvem.usuarios : state.usuarios;
+          state.usuarios =
+            Array.isArray(dadosNuvem.usuarios) && dadosNuvem.usuarios.length > 0 ? dadosNuvem.usuarios : state.usuarios;
           state.sessao = { ...base.sessao, ...(dadosNuvem.sessao || {}) };
           if (!state.usuarios.some(u => u.id === state.sessao.usuarioLogadoId)) {
             state.sessao.usuarioLogadoId = state.usuarios[0].id;
@@ -361,6 +380,8 @@
           state.pendencias = Array.isArray(dadosNuvem.pendencias) ? dadosNuvem.pendencias : [];
           state.programacoes = Array.isArray(dadosNuvem.programacoes) ? dadosNuvem.programacoes : [];
           state.passagens = Array.isArray(dadosNuvem.passagens) ? dadosNuvem.passagens : [];
+          state.presencas =
+            dadosNuvem.presencas && typeof dadosNuvem.presencas === 'object' ? dadosNuvem.presencas : {};
 
           saveState(true);
           state.ui.driveSync.status = 'conectado';
@@ -444,16 +465,19 @@
     }
 
     function getUsuarioLogado() {
-      return state.usuarios.find(u => u.id === state.sessao.usuarioLogadoId) || state.usuarios[0] || {
-        id: 'usr-0000',
-        nome: 'Administrador de Sistema',
-        matricula: '0000',
-        senha: '5651',
-        turno: 'ADM',
-        cargo: 'Manutenção & Controle',
-        perfil: 'Administrador',
-        ativo: true
-      };
+      return (
+        state.usuarios.find(u => u.id === state.sessao.usuarioLogadoId) ||
+        state.usuarios[0] || {
+          id: 'usr-0000',
+          nome: 'Administrador de Sistema',
+          matricula: '0000',
+          senha: '5651',
+          turno: 'ADM',
+          cargo: 'Manutenção & Controle',
+          perfil: 'Administrador',
+          ativo: true
+        }
+      );
     }
 
     function isAdmin() {
@@ -473,6 +497,106 @@
       if (!idOrName) return '—';
       const u = state.usuarios.find(item => item.id === idOrName || item.nome === idOrName);
       return u ? u.nome : idOrName;
+    }
+
+    // --- Controle de Presença ---
+    function getRegistroPresenca(dataIso, userId) {
+      const dia = state.presencas && state.presencas[dataIso];
+      if (!dia || !dia[userId]) {
+        return {
+          status: 'Pendente',
+          observacao: '',
+          atualizadoPor: '',
+          atualizadoEm: ''
+        };
+      }
+      return dia[userId];
+    }
+
+    function definirPresenca(userId, novoStatus, dataIso = null) {
+      const data = dataIso || state.ui.filtros.presencaData || getHojeIso();
+      if (!state.presencas || typeof state.presencas !== 'object') {
+        state.presencas = {};
+      }
+      if (!state.presencas[data]) {
+        state.presencas[data] = {};
+      }
+      const anterior = state.presencas[data][userId] || { observacao: '' };
+      const usuario = state.usuarios.find(u => u.id === userId);
+      const autor = getUsuarioLogado();
+
+      state.presencas[data][userId] = {
+        status: novoStatus,
+        observacao: anterior.observacao || '',
+        atualizadoPor: autor.nome,
+        atualizadoEm: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+      };
+
+      saveState();
+      render();
+      if (usuario) {
+        showToast(`${usuario.nome}: ${novoStatus} (${data})`, 'success');
+      }
+    }
+
+    function atualizarObservacaoPresenca(userId, obs, dataIso = null) {
+      const data = dataIso || state.ui.filtros.presencaData || getHojeIso();
+      if (!state.presencas || typeof state.presencas !== 'object') {
+        state.presencas = {};
+      }
+      if (!state.presencas[data]) {
+        state.presencas[data] = {};
+      }
+      const atual = state.presencas[data][userId] || {
+        status: 'Pendente',
+        observacao: '',
+        atualizadoPor: '',
+        atualizadoEm: ''
+      };
+      atual.observacao = obs;
+      atual.atualizadoPor = getUsuarioLogado().nome;
+      atual.atualizadoEm = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+      state.presencas[data][userId] = atual;
+      saveState();
+    }
+
+    function marcarTodosPresentes(dataIso, turnoFiltro) {
+      const data = dataIso || state.ui.filtros.presencaData || getHojeIso();
+      if (!state.presencas || typeof state.presencas !== 'object') {
+        state.presencas = {};
+      }
+      if (!state.presencas[data]) {
+        state.presencas[data] = {};
+      }
+
+      const autor = getUsuarioLogado();
+      const hora = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+      let count = 0;
+
+      getUsuariosAtivos().forEach(u => {
+        if (turnoFiltro && turnoFiltro !== 'TODOS' && u.turno !== turnoFiltro) return;
+        const anterior = state.presencas[data][u.id] || { observacao: '' };
+        state.presencas[data][u.id] = {
+          status: 'Presente',
+          observacao: anterior.observacao || '',
+          atualizadoPor: autor.nome,
+          atualizadoEm: hora
+        };
+        count++;
+      });
+
+      saveState();
+      render();
+      showToast(`${count} funcionário(s) marcado(s) como Presente em ${data}.`, 'success');
+    }
+
+    function contarAusentesDoDia(dataIso = null) {
+      const data = dataIso || getHojeIso();
+      const ausentesStatus = ['Falta', 'Atestado', 'Folga'];
+      return getUsuariosAtivos().filter(u => {
+        const reg = getRegistroPresenca(data, u.id);
+        return ausentesStatus.includes(reg.status);
+      }).length;
     }
 
     function uid(prefix = 'id') {
@@ -497,6 +621,7 @@
         expedited: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>`,
         alert: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>`,
         calendar: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>`,
+        users: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/></svg>`,
         admin: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>`,
         swap: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/></svg>`,
         plus: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>`,
@@ -1093,6 +1218,8 @@
         placa: item.placa,
         motorista: item.motorista,
         transportadora: item.transportadora,
+        produto: item.produto || '',
+        lote: item.lote || '',
         docaId: docaLivre.id,
         etapa: 'Adentrar Cavalo na Doca',
         status: 'Em Operacao',
@@ -1123,6 +1250,8 @@
       const placa = (fd.get('placa') || '').trim().toUpperCase();
       const motorista = (fd.get('motorista') || '').trim();
       const transportadora = (fd.get('transportadora') || '').trim();
+      const produto = (fd.get('produto') || '').trim();
+      const lote = (fd.get('lote') || '').trim();
       const docaId = fd.get('docaId');
       const respRecId = fd.get('responsavelRecebimentoId') || '';
       const respConfId = fd.get('responsavelConferenciaId') || '';
@@ -1161,6 +1290,8 @@
         placa,
         motorista,
         transportadora: transportadora || 'Não informada',
+        produto,
+        lote,
         docaId: docaSelecionada ? docaSelecionada.id : null,
         etapa: 'Adentrar Cavalo na Doca',
         status: 'Em Operacao',
@@ -1625,6 +1756,7 @@
       state.pendencias = [];
       state.programacoes = [];
       state.passagens = [];
+      state.presencas = {};
       state.docas = [
         { id: 'R-01', patio: 'Patio 1 - Recebimento', codigo: 'R-01', status: 'Livre', pedidoId: null, observacao: '' },
         { id: 'E-01', patio: 'Patio 2 - Expedicao', codigo: 'E-01', status: 'Livre', pedidoId: null, observacao: '' },
@@ -1649,7 +1781,8 @@
         aguardandoRua: state.aguardandoRua,
         pendencias: state.pendencias,
         programacoes: state.programacoes,
-        passagens: state.passagens || []
+        passagens: state.passagens || [],
+        presencas: state.presencas || {}
       };
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
@@ -1678,6 +1811,7 @@
           if (Array.isArray(data.pendencias)) state.pendencias = data.pendencias;
           if (Array.isArray(data.programacoes)) state.programacoes = data.programacoes;
           if (Array.isArray(data.passagens)) state.passagens = data.passagens;
+          if (data.presencas && typeof data.presencas === 'object') state.presencas = data.presencas;
           if (data.sessao) state.sessao = { ...state.sessao, ...data.sessao };
 
           if (!state.usuarios.some(u => u.id === state.sessao.usuarioLogadoId)) {
@@ -1702,17 +1836,19 @@
       const expEmOp = pedidosEmOp.filter(p => p.tipo === 'Expedicao');
       const expedidos = state.pedidos.filter(p => p.status === 'Expedido');
       const pendAbertas = state.pendencias.filter(p => p.status === 'Aberta');
+      const ausentesHoje = contarAusentesDoDia(getHojeIso());
 
       const navItems = [
-        { id: 'visao-geral', label: 'Visão Geral', icon: 'dashboard', badge: null },
-        { id: 'aguardando-rua', label: 'Aguardando na Rua', icon: 'truck', badge: state.aguardandoRua.length },
-        { id: 'pedidos-operacao', label: 'Pedidos em Operação', icon: 'orders', badge: pedidosEmOp.length },
-        { id: 'recebimento', label: 'Recebimento (P1)', icon: 'orders', badge: recEmOp.length },
-        { id: 'expedicao', label: 'Expedição (P2)', icon: 'truck', badge: expEmOp.length },
-        { id: 'expedidos', label: 'Expedidos', icon: 'expedited', badge: expedidos.length },
-        { id: 'pendencias', label: 'Pendências', icon: 'alert', badge: pendAbertas.length },
-        { id: 'programacoes', label: 'Programações', icon: 'calendar', badge: state.programacoes.length },
-        { id: 'admin-usuarios', label: 'Admin & Usuários', icon: 'admin', badge: state.usuarios.length, highlight: true }
+        { id: 'visao-geral', label: 'Visão Geral', icon: 'dashboard', badge: null, iconColor: 'text-amber-400' },
+        { id: 'aguardando-rua', label: 'Aguardando na Rua', icon: 'truck', badge: state.aguardandoRua.length, iconColor: 'text-sky-400' },
+        { id: 'pedidos-operacao', label: 'Pedidos em Operação', icon: 'orders', badge: pedidosEmOp.length, iconColor: 'text-purple-400' },
+        { id: 'recebimento', label: 'Recebimento (P1)', icon: 'orders', badge: recEmOp.length, iconColor: 'text-blue-400' },
+        { id: 'expedicao', label: 'Expedição (P2)', icon: 'truck', badge: expEmOp.length, iconColor: 'text-orange-400' },
+        { id: 'expedidos', label: 'Expedidos', icon: 'expedited', badge: expedidos.length, iconColor: 'text-emerald-400' },
+        { id: 'pendencias', label: 'Pendências', icon: 'alert', badge: pendAbertas.length, iconColor: 'text-rose-400' },
+        { id: 'programacoes', label: 'Programações', icon: 'calendar', badge: state.programacoes.length, iconColor: 'text-teal-400' },
+        { id: 'presenca-funcionarios', label: 'Presença Funcionários', icon: 'users', badge: ausentesHoje, iconColor: 'text-indigo-400' },
+        { id: 'admin-usuarios', label: 'Admin & Usuários', icon: 'admin', badge: state.usuarios.length, highlight: true, iconColor: 'text-yellow-400' }
       ];
 
       return `
@@ -1799,7 +1935,7 @@
                   class="w-full flex items-center justify-between px-3 py-2.5 rounded-xl border text-xs sm:text-sm transition ${activeClasses}"
                 >
                   <span class="flex items-center gap-2.5 truncate">
-                    <span class="${active ? 'text-amber-400' : item.highlight ? 'text-amber-400/80' : 'text-slate-500'}">
+                    <span class="${item.iconColor || (active ? 'text-amber-400' : 'text-slate-400')}">
                       ${iconSvg(item.icon, 'w-4 h-4')}
                     </span>
                     <span class="truncate">${escapeHtml(item.label)}</span>
@@ -1856,6 +1992,7 @@
         'expedidos': 'Veículos & Pedidos Expedidos',
         'pendencias': 'Pendências Operacionais',
         'programacoes': 'Programações & Janelas',
+        'presenca-funcionarios': 'Controle de Presença dos Funcionários',
         'admin-usuarios': 'Administração, Usuários & Base'
       };
 
@@ -1899,9 +2036,13 @@
                 ${iconSvg('menu', 'w-5 h-5')}
               </button>
               <div>
-                <h1 class="text-base sm:text-xl font-bold text-white tracking-tight">${escapeHtml(rotaTitulos[state.ui.rotaAtiva] || 'Torre de Controle Logística')}</h1>
+                <h1 class="text-base sm:text-xl font-bold text-white tracking-tight">${escapeHtml(
+                  rotaTitulos[state.ui.rotaAtiva] || 'Torre de Controle Logística'
+                )}</h1>
                 <p class="text-xs text-slate-400 flex flex-wrap items-center gap-1.5 mt-0.5">
-                  <span class="px-2 py-0.5 rounded-md font-mono font-bold bg-blue-500/15 border border-blue-500/40 text-blue-400">Turno ${escapeHtml(state.sessao.turnoAtivo)}</span>
+                  <span class="px-2 py-0.5 rounded-md font-mono font-bold bg-blue-500/15 border border-blue-500/40 text-blue-400">Turno ${escapeHtml(
+                    state.sessao.turnoAtivo
+                  )}</span>
                   <span>• Operador:</span>
                   <span class="text-emerald-400 font-semibold">${escapeHtml(usuario.nome)}</span>
                 </p>
@@ -1911,7 +2052,7 @@
             <div class="flex flex-wrap items-center gap-2">
               ${badgeNuvem}
               <button onclick="passarTurno()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-amber-300 border border-amber-500/30 transition">
-                ${iconSvg('swap', 'w-4 h-4')}
+                ${iconSvg('swap', 'w-4 h-4 text-amber-400')}
                 <span>Passar Turno</span>
               </button>
               <button onclick="state.ui.modalBriefingOpen = true; render();" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 transition">
@@ -1928,7 +2069,7 @@
                   onclick="sairParaLogin()"
                   class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-rose-950 text-xs font-bold text-slate-200 hover:text-rose-300 border border-slate-700 hover:border-rose-500/40 transition"
                 >
-                  ${iconSvg('logout', 'w-3.5 h-3.5')}
+                  ${iconSvg('logout', 'w-3.5 h-3.5 text-rose-400')}
                   <span>Sair</span>
                 </button>
               </div>
@@ -1940,7 +2081,9 @@
               ? `
             <div class="mt-2.5 px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between gap-3 text-xs">
               <div class="text-amber-200">
-                <strong class="font-mono uppercase text-amber-400 mr-1.5">[Briefing ${escapeHtml(state.sessao.turnoAtivo)}]</strong>
+                <strong class="font-mono uppercase text-amber-400 mr-1.5">[Briefing ${escapeHtml(
+                  state.sessao.turnoAtivo
+                )}]</strong>
                 ${escapeHtml(state.sessao.briefingTurno)}
               </div>
               <button onclick="state.ui.modalBriefingOpen = true; render();" class="text-amber-400 hover:underline font-semibold shrink-0">Editar</button>
@@ -1949,6 +2092,232 @@
               : ''
           }
         </header>
+      `;
+    }
+
+    function renderPresencaFuncionarios() {
+      const dataSelecionada = state.ui.filtros.presencaData || getHojeIso();
+      const turnoFiltro = state.ui.filtros.presencaTurno || 'TODOS';
+      const busca = (state.ui.filtros.presencaBusca || '').trim().toLowerCase();
+
+      const ativos = getUsuariosAtivos();
+      const filtrados = ativos.filter(u => {
+        const matchTurno = turnoFiltro === 'TODOS' ? true : u.turno === turnoFiltro;
+        const matchBusca =
+          !busca ||
+          u.nome.toLowerCase().includes(busca) ||
+          u.matricula.toLowerCase().includes(busca) ||
+          u.cargo.toLowerCase().includes(busca);
+        return matchTurno && matchBusca;
+      });
+
+      const baseResumo = turnoFiltro === 'TODOS' ? ativos : ativos.filter(u => u.turno === turnoFiltro);
+      let presentes = 0;
+      let faltas = 0;
+      let atestados = 0;
+      let folgas = 0;
+      let pendentes = 0;
+
+      baseResumo.forEach(u => {
+        const st = getRegistroPresenca(dataSelecionada, u.id).status;
+        if (st === 'Presente') presentes++;
+        else if (st === 'Falta') faltas++;
+        else if (st === 'Atestado') atestados++;
+        else if (st === 'Folga') folgas++;
+        else pendentes++;
+      });
+
+      const statusBadge = {
+        Presente: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40',
+        Falta: 'bg-rose-500/15 text-rose-300 border-rose-500/40',
+        Atestado: 'bg-amber-500/15 text-amber-300 border-amber-500/40',
+        Folga: 'bg-sky-500/15 text-sky-300 border-sky-500/40',
+        Pendente: 'bg-slate-800 text-slate-400 border-slate-700'
+      };
+
+      const opcoesStatus = ['Presente', 'Falta', 'Atestado', 'Folga'];
+
+      return `
+        <div class="space-y-6">
+          <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+            <div class="p-3.5 rounded-2xl bg-slate-900 border border-emerald-500/30">
+              <div class="text-[11px] font-semibold uppercase text-emerald-400">Presentes</div>
+              <div class="text-2xl font-extrabold font-mono text-white mt-1">${presentes}</div>
+            </div>
+            <div class="p-3.5 rounded-2xl bg-slate-900 border border-rose-500/30">
+              <div class="text-[11px] font-semibold uppercase text-rose-400">Faltas</div>
+              <div class="text-2xl font-extrabold font-mono text-white mt-1">${faltas}</div>
+            </div>
+            <div class="p-3.5 rounded-2xl bg-slate-900 border border-amber-500/30">
+              <div class="text-[11px] font-semibold uppercase text-amber-400">Atestados</div>
+              <div class="text-2xl font-extrabold font-mono text-white mt-1">${atestados}</div>
+            </div>
+            <div class="p-3.5 rounded-2xl bg-slate-900 border border-sky-500/30">
+              <div class="text-[11px] font-semibold uppercase text-sky-400">Folgas</div>
+              <div class="text-2xl font-extrabold font-mono text-white mt-1">${folgas}</div>
+            </div>
+            <div class="p-3.5 rounded-2xl bg-slate-900 border border-slate-800">
+              <div class="text-[11px] font-semibold uppercase text-slate-400">Não Lançados</div>
+              <div class="text-2xl font-extrabold font-mono text-white mt-1">${pendentes}</div>
+            </div>
+          </div>
+
+          <div class="p-4 rounded-2xl bg-slate-900/90 border border-slate-800 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2.5">
+              <div>
+                <label class="block text-[10px] font-semibold uppercase text-slate-400 mb-1">Data</label>
+                <input
+                  type="date"
+                  value="${escapeHtml(dataSelecionada)}"
+                  onchange="state.ui.filtros.presencaData = this.value || getHojeIso(); render();"
+                  class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs font-mono text-white focus:outline-none focus:border-indigo-400"
+                />
+              </div>
+
+              <div>
+                <label class="block text-[10px] font-semibold uppercase text-slate-400 mb-1">Turno</label>
+                <div class="flex rounded-xl bg-slate-950 border border-slate-800 p-0.5">
+                  ${['TODOS', 'T1', 'T2', 'T3', 'ADM']
+                    .map(
+                      t => `
+                    <button
+                      type="button"
+                      onclick="state.ui.filtros.presencaTurno = '${t}'; render();"
+                      class="px-2.5 py-1 rounded-lg text-xs font-mono font-bold transition ${
+                        turnoFiltro === t ? 'bg-indigo-500 text-white' : 'text-slate-400 hover:text-white'
+                      }"
+                    >${t}</button>
+                  `
+                    )
+                    .join('')}
+                </div>
+              </div>
+
+              <div>
+                <label class="block text-[10px] font-semibold uppercase text-slate-400 mb-1">Buscar Funcionário</label>
+                <input
+                  type="text"
+                  value="${escapeHtml(state.ui.filtros.presencaBusca)}"
+                  oninput="state.ui.filtros.presencaBusca = this.value; render();"
+                  placeholder="Nome, matrícula ou cargo..."
+                  class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-indigo-400"
+                />
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onclick="marcarTodosPresentes('${escapeHtml(dataSelecionada)}', '${escapeHtml(turnoFiltro)}')"
+                class="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold transition"
+              >
+                Marcar Todos Presentes
+              </button>
+              <button
+                type="button"
+                onclick="setRota('admin-usuarios')"
+                class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold transition"
+              >
+                Gerenciar Funcionários
+              </button>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto rounded-2xl bg-slate-900 border border-slate-800">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-slate-950 text-slate-400 uppercase font-mono border-b border-slate-800">
+                <tr>
+                  <th class="px-4 py-3">Funcionário</th>
+                  <th class="px-4 py-3">Turno</th>
+                  <th class="px-4 py-3">Status</th>
+                  <th class="px-4 py-3">Lançar Presença</th>
+                  <th class="px-4 py-3">Observação / Justificativa</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-800/80">
+                ${
+                  filtrados.length === 0
+                    ? `
+                  <tr>
+                    <td colspan="5" class="px-4 py-8 text-center text-slate-500">
+                      Nenhum funcionário encontrado com os filtros selecionados.
+                    </td>
+                  </tr>
+                `
+                    : filtrados
+                        .map(u => {
+                          const reg = getRegistroPresenca(dataSelecionada, u.id);
+                          const badgeCls = statusBadge[reg.status] || statusBadge.Pendente;
+                          return `
+                      <tr class="hover:bg-slate-800/40 align-top">
+                        <td class="px-4 py-3.5">
+                          <div class="font-bold text-white">${escapeHtml(u.nome)}</div>
+                          <div class="text-[11px] text-slate-400">
+                            Matrícula <span class="font-mono text-slate-300">${escapeHtml(u.matricula)}</span> • ${escapeHtml(u.cargo)}
+                          </div>
+                        </td>
+                        <td class="px-4 py-3.5 font-mono">
+                          <span class="px-2 py-0.5 rounded bg-blue-500/15 text-blue-400 border border-blue-500/30 font-bold">
+                            ${escapeHtml(u.turno)}
+                          </span>
+                        </td>
+                        <td class="px-4 py-3.5">
+                          <span class="inline-block px-2.5 py-1 rounded-full text-[11px] font-bold border ${badgeCls}">
+                            ${escapeHtml(reg.status)}
+                          </span>
+                          ${
+                            reg.atualizadoPor
+                              ? `<div class="text-[10px] text-slate-500 mt-1">Por ${escapeHtml(
+                                  reg.atualizadoPor
+                                )}${reg.atualizadoEm ? ` às ${escapeHtml(reg.atualizadoEm)}` : ''}</div>`
+                              : ''
+                          }
+                        </td>
+                        <td class="px-4 py-3.5">
+                          <div class="flex flex-wrap gap-1.5">
+                            ${opcoesStatus
+                              .map(st => {
+                                const ativo = reg.status === st;
+                                const coresAtivo = {
+                                  Presente: 'bg-emerald-500 text-slate-950 border-emerald-400 font-extrabold',
+                                  Falta: 'bg-rose-600 text-white border-rose-500 font-extrabold',
+                                  Atestado: 'bg-amber-500 text-slate-950 border-amber-400 font-extrabold',
+                                  Folga: 'bg-sky-500 text-slate-950 border-sky-400 font-extrabold'
+                                };
+                                return `
+                                <button
+                                  type="button"
+                                  onclick="definirPresenca('${u.id}', '${st}', '${escapeHtml(dataSelecionada)}')"
+                                  class="px-2.5 py-1 rounded-lg text-[11px] border transition ${
+                                    ativo
+                                      ? coresAtivo[st]
+                                      : 'bg-slate-950 hover:bg-slate-800 text-slate-300 border-slate-700 font-semibold'
+                                  }"
+                                >${st}</button>
+                              `;
+                              })
+                              .join('')}
+                          </div>
+                        </td>
+                        <td class="px-4 py-3.5 min-w-[200px]">
+                          <input
+                            type="text"
+                            value="${escapeHtml(reg.observacao || '')}"
+                            onblur="atualizarObservacaoPresenca('${u.id}', this.value, '${escapeHtml(dataSelecionada)}')"
+                            onkeydown="if(event.key === 'Enter'){ this.blur(); }"
+                            placeholder="Ex.: Atestado médico, atraso 20min..."
+                            class="w-full bg-slate-950 border border-slate-800 focus:border-indigo-400 rounded-xl px-3 py-1.5 text-xs text-white placeholder-slate-600 focus:outline-none"
+                          />
+                        </td>
+                      </tr>
+                    `;
+                        })
+                        .join('')
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
       `;
     }
 
@@ -2022,6 +2391,13 @@
                   <span class="font-mono font-bold text-white bg-slate-800 px-2 py-0.5 rounded">${escapeHtml(pedido.placa)}</span>
                 </div>
                 <div class="text-slate-300 truncate">Motorista: <strong>${escapeHtml(pedido.motorista)}</strong></div>
+                ${
+                  pedido.produto || pedido.lote
+                    ? `<div class="text-slate-400 truncate">Produto: <strong class="text-slate-200">${escapeHtml(
+                        pedido.produto || '—'
+                      )}</strong> • Lote: <strong class="font-mono text-amber-300">${escapeHtml(pedido.lote || '—')}</strong></div>`
+                    : ''
+                }
                 <div class="text-slate-400">Etapa: <span class="text-sky-300 font-semibold">${escapeHtml(pedido.etapa)}</span></div>
               </div>
             `
@@ -2081,7 +2457,7 @@
                 <span>Registrar Veículo na Rua</span>
               </button>
               <button onclick="state.ui.modalNovoPedidoOpen = true; render();" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-semibold border border-slate-700 transition">
-                ${iconSvg('plus', 'w-4 h-4')}
+                ${iconSvg('plus', 'w-4 h-4 text-amber-400')}
                 <span>Novo Pedido Direto</span>
               </button>
             </div>
@@ -2237,6 +2613,15 @@
         ped.transportadora
       )}
               </p>
+              ${
+                ped.produto || ped.lote
+                  ? `<p class="text-xs text-slate-400 mt-1">
+                Produto: <strong class="text-slate-200">${escapeHtml(ped.produto || '—')}</strong> • Lote: <strong class="font-mono text-amber-300">${escapeHtml(
+                    ped.lote || '—'
+                  )}</strong>
+              </p>`
+                  : ''
+              }
             </div>
             <div class="text-right">
               <span class="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 font-mono text-xs text-amber-400 font-bold">
@@ -2436,6 +2821,7 @@
                     <th class="px-4 py-3">Pedido</th>
                     <th class="px-4 py-3">Placa</th>
                     <th class="px-4 py-3">Motorista</th>
+                    <th class="px-4 py-3">Produto / Lote</th>
                     <th class="px-4 py-3">NF-e / Série</th>
                     <th class="px-4 py-3">Peso / Valor</th>
                     <th class="px-4 py-3">Liberado Por</th>
@@ -2449,6 +2835,10 @@
                       <td class="px-4 py-3 font-mono font-bold text-amber-400">${escapeHtml(ped.codigo)}</td>
                       <td class="px-4 py-3 font-mono font-bold text-white">${escapeHtml(ped.placa)}</td>
                       <td class="px-4 py-3 text-slate-200">${escapeHtml(ped.motorista)}</td>
+                      <td class="px-4 py-3 text-slate-300">
+                        <div>${escapeHtml(ped.produto || '—')}</div>
+                        <div class="font-mono text-[11px] text-amber-300">${escapeHtml(ped.lote || '—')}</div>
+                      </td>
                       <td class="px-4 py-3 font-mono text-emerald-300 font-bold">
                         ${ped.nfSaida ? `NF ${escapeHtml(ped.nfSaida.numeroNfe)} (Série ${escapeHtml(ped.nfSaida.serie)})` : '—'}
                       </td>
@@ -2521,7 +2911,9 @@
                             ? 'bg-amber-500/20 text-amber-300'
                             : 'bg-slate-800 text-slate-300'
                         }">${escapeHtml(p.prioridade)}</span>
-                        <span class="text-xs text-slate-400 font-mono">${escapeHtml(p.categoria)} • Turno ${escapeHtml(p.turno)}</span>
+                        <span class="text-xs text-slate-400 font-mono">${escapeHtml(p.categoria)} • Turno ${escapeHtml(
+                    p.turno
+                  )}</span>
                       </div>
                       <h3 class="text-sm font-bold text-white mt-1.5">${escapeHtml(p.titulo)}</h3>
                     </div>
@@ -2686,7 +3078,7 @@
             </div>
             <div class="flex flex-wrap items-center gap-2">
               <button onclick="toggleTvMode()" class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-amber-300 border border-amber-500/40 text-xs font-bold transition">
-                ${iconSvg('tv', 'w-4 h-4')}
+                ${iconSvg('tv', 'w-4 h-4 text-teal-400')}
                 <span>Modo TV LED</span>
               </button>
               <button onclick="state.ui.modalNovaProgramacaoOpen = true; render();" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition">
@@ -2831,7 +3223,7 @@
               <div>
                 <h3 class="text-sm font-bold text-rose-300">Manutenção da Base Operacional</h3>
                 <p class="text-xs text-slate-400 mt-0.5">
-                  Limpa todos os pedidos, veículos aguardando na rua, pendências e programações e libera as 4 docas (R-01, E-01, E-02, E-03). <strong class="text-slate-200">Os usuários cadastrados são mantidos.</strong>
+                  Limpa todos os pedidos, veículos aguardando na rua, pendências, presenças e programações e libera as 4 docas (R-01, E-01, E-02, E-03). <strong class="text-slate-200">Os usuários cadastrados são mantidos.</strong>
                 </p>
               </div>
 
@@ -3014,7 +3406,7 @@
                           <button onclick="editarUsuario('${
                             u.id
                           }')" title="Editar" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 align-middle">
-                            ${iconSvg('edit', 'w-3.5 h-3.5')}
+                            ${iconSvg('edit', 'w-3.5 h-3.5 text-sky-400')}
                           </button>
                           ${
                             u.matricula !== '0000'
@@ -3025,7 +3417,7 @@
                             <button onclick="excluirUsuario('${
                               u.id
                             }')" title="Excluir" class="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-950 text-slate-400 hover:text-rose-300 align-middle">
-                              ${iconSvg('trash', 'w-3.5 h-3.5')}
+                              ${iconSvg('trash', 'w-3.5 h-3.5 text-rose-400')}
                             </button>
                           `
                               : ''
@@ -3058,7 +3450,9 @@
                 <div>
                   <div class="text-[11px] font-mono uppercase tracking-wider text-amber-400 font-bold">Autenticação de Admin</div>
                   <h3 class="text-base font-bold text-white">${escapeHtml(m.nome)}</h3>
-                  <p class="text-xs text-slate-400">Matrícula <span class="font-mono text-slate-200">${escapeHtml(m.matricula)}</span></p>
+                  <p class="text-xs text-slate-400">Matrícula <span class="font-mono text-slate-200">${escapeHtml(
+                    m.matricula
+                  )}</span></p>
                 </div>
                 <button type="button" onclick="fecharModalSenhaAdmin()" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
                   ${iconSvg('close', 'w-5 h-5')}
@@ -3080,7 +3474,9 @@
 
                 ${
                   m.erro
-                    ? `<div class="p-2.5 rounded-xl bg-rose-950/70 border border-rose-500/40 text-xs text-rose-200">${escapeHtml(m.erro)}</div>`
+                    ? `<div class="p-2.5 rounded-xl bg-rose-950/70 border border-rose-500/40 text-xs text-rose-200">${escapeHtml(
+                        m.erro
+                      )}</div>`
                     : ''
                 }
 
@@ -3239,6 +3635,16 @@
                   <div>
                     <label class="block text-xs font-semibold text-slate-300 mb-1">Transportadora</label>
                     <input type="text" name="transportadora" placeholder="Transportadora" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
+                  </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Produto</label>
+                    <input type="text" name="produto" placeholder="Ex.: Bobina de Aço / Insumo" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Lote</label>
+                    <input type="text" name="lote" placeholder="Ex.: LT-2026-04" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white" />
                   </div>
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -3505,6 +3911,9 @@
           break;
         case 'programacoes':
           conteudoPagina = renderProgramacoes();
+          break;
+        case 'presenca-funcionarios':
+          conteudoPagina = renderPresencaFuncionarios();
           break;
         case 'admin-usuarios':
           conteudoPagina = renderAdminUsuarios();
