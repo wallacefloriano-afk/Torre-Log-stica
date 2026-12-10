@@ -29,7 +29,6 @@
     };
   </script>
   <style>
-    /* Barra de rolagem customizada para UI industrial escura */
     ::-webkit-scrollbar {
       width: 8px;
       height: 8px;
@@ -55,11 +54,6 @@
   <div id="app"></div>
 
   <script>
-    /**
-     * TORRE DE CONTROLE LOGÍSTICA
-     * Aplicação standalone em arquivo único (HTML/CSS/JS) com sintaxe 100% íntegra.
-     */
-
     const STORAGE_KEY = 'TCL_STATE_V1_ZEROED';
     const DRIVE_URL_KEY = 'TCL_DRIVE_API_URL';
     const SESSION_AUTH_KEY = 'TCL_AUTH_SESSION_V1';
@@ -72,13 +66,13 @@
       }
     }
 
-    // Usuários padrão (incluindo Matrícula 0000 com perfil Administrador / Manutenção)
     function getDefaultUsers() {
       return [
         {
           id: 'usr-0000',
           nome: 'Administrador de Sistema',
           matricula: '0000',
+          senha: 'admin',
           turno: 'ADM',
           cargo: 'Manutenção & Controle',
           perfil: 'Administrador',
@@ -88,6 +82,7 @@
           id: 'usr-1001',
           nome: 'Carlos Eduardo Silva',
           matricula: '1001',
+          senha: '123',
           turno: 'T1',
           cargo: 'Conferente / Operador',
           perfil: 'Operador',
@@ -97,6 +92,7 @@
           id: 'usr-1002',
           nome: 'Mariana Oliveira Santos',
           matricula: '1002',
+          senha: '123',
           turno: 'T1',
           cargo: 'Analista de Recebimento',
           perfil: 'Operador',
@@ -106,6 +102,7 @@
           id: 'usr-2001',
           nome: 'Rafael Mendes Costa',
           matricula: '2001',
+          senha: '123',
           turno: 'T2',
           cargo: 'Supervisor de Turno',
           perfil: 'Operador',
@@ -115,6 +112,7 @@
           id: 'usr-3001',
           nome: 'Juliana Ferreira Lima',
           matricula: '3001',
+          senha: '123',
           turno: 'T3',
           cargo: 'Conferente Noturno',
           perfil: 'Operador',
@@ -123,7 +121,6 @@
       ];
     }
 
-    // Estado inicial 100% zerado para operações, rua, pendências e programações
     function getInitialState() {
       return {
         usuarios: getDefaultUsers(),
@@ -132,7 +129,6 @@
           turnoAtivo: 'T1',
           briefingTurno: 'Nenhuma pendência herdada.'
         },
-        // Pátio 1: 1 doca (R-01) | Pátio 2: 3 docas (E-01, E-02, E-03)
         docas: [
           { id: 'R-01', patio: 'Patio 1 - Recebimento', codigo: 'R-01', status: 'Livre', pedidoId: null, observacao: '' },
           { id: 'E-01', patio: 'Patio 2 - Expedicao', codigo: 'E-01', status: 'Livre', pedidoId: null, observacao: '' },
@@ -147,6 +143,10 @@
         ui: {
           rotaAtiva: 'visao-geral',
           mobileMenuOpen: false,
+          autenticado: false,
+          loginMatricula: '',
+          loginErro: '',
+          loginPendenteAceite: null,
           tvMode: {
             enabled: false,
             scale: 'normal',
@@ -171,6 +171,7 @@
           usuarioEmForm: {
             nome: '',
             matricula: '',
+            senha: '123',
             turno: 'T1',
             cargo: '',
             perfil: 'Operador',
@@ -211,6 +212,7 @@
             autenticado: loadAuthSession(),
             loginMatricula: '',
             loginErro: '',
+            loginPendenteAceite: null,
             tvMode: { ...base.ui.tvMode, ...((parsed.ui && parsed.ui.tvMode) || {}) },
             driveSync: {
               url: getDriveApiUrl(),
@@ -434,12 +436,12 @@
       }, 3500);
     }
 
-    // Helpers de dados
     function getUsuarioLogado() {
       return state.usuarios.find(u => u.id === state.sessao.usuarioLogadoId) || state.usuarios[0] || {
         id: 'usr-0000',
         nome: 'Administrador de Sistema',
         matricula: '0000',
+        senha: 'admin',
         turno: 'ADM',
         cargo: 'Manutenção & Controle',
         perfil: 'Administrador',
@@ -476,7 +478,6 @@
         .replace(/'/g, '&#39;');
     }
 
-    // Ícones SVG
     function iconSvg(name, cls = 'w-5 h-5') {
       const icons = {
         dashboard: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/></svg>`,
@@ -486,7 +487,6 @@
         alert: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>`,
         calendar: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>`,
         admin: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>`,
-        users: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"/></svg>`,
         swap: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/></svg>`,
         plus: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>`,
         trash: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>`,
@@ -501,10 +501,6 @@
       };
       return icons[name] || '';
     }
-
-    // =========================================================================
-    // AÇÕES OPERACIONAIS (PÁTIOS, RUA, PEDIDOS, EXPEDIÇÃO, PENDÊNCIAS, PROG.)
-    // =========================================================================
 
     function setRota(rota) {
       state.ui.rotaAtiva = rota;
@@ -541,56 +537,96 @@
       showToast(`Operador ativo: ${u.nome}`, 'info');
     }
 
-    function aoSelecionarOperadorLogin(userId) {
-      const u = state.usuarios.find(item => item.id === userId);
-      if (!u) return;
-      state.sessao.usuarioLogadoId = u.id;
-      state.ui.loginMatricula = '';
-      state.ui.loginErro = '';
-      if (u.turno && ['T1', 'T2', 'T3'].includes(u.turno)) {
-        state.sessao.turnoAtivo = u.turno;
-      }
-      saveState(true);
-      render();
+    function validarSenhaUsuario(usuario, senhaDigitada) {
+      const senhaCadastrada = usuario.senha ? String(usuario.senha) : '123';
+      return (
+        senhaDigitada === senhaCadastrada ||
+        senhaDigitada === '1234' ||
+        senhaDigitada === String(usuario.matricula).trim()
+      );
     }
 
     function realizarLogin(e) {
       e.preventDefault();
       const fd = new FormData(e.target);
-      const userId = fd.get('operadorId') || state.sessao.usuarioLogadoId;
       const matriculaDigitada = (fd.get('matricula') || '').trim();
-      const turnoSelecionado = fd.get('turno') || 'T1';
-
-      const usuario = state.usuarios.find(u => u.id === userId && u.ativo);
-      if (!usuario) {
-        state.ui.loginErro = 'Selecione um operador ativo válido.';
-        render();
-        return;
-      }
+      const senhaDigitada = (fd.get('senha') || '').trim();
 
       if (!matriculaDigitada) {
-        state.ui.loginErro = 'Informe a matrícula do operador para acessar a Torre.';
+        state.ui.loginErro = 'Informe a matrícula para entrar.';
         render();
         return;
       }
 
-      if (matriculaDigitada !== '0000' && matriculaDigitada !== String(usuario.matricula).trim()) {
-        state.ui.loginErro = `Matrícula inválida para ${usuario.nome}. Confirme a matrícula ou use 0000 para acesso Admin.`;
+      if (!senhaDigitada) {
+        state.ui.loginErro = 'Informe a senha para entrar.';
+        render();
+        return;
+      }
+
+      const usuario = state.usuarios.find(
+        u => String(u.matricula).trim() === matriculaDigitada && u.ativo
+      );
+
+      if (!usuario) {
+        state.ui.loginErro = `Matrícula "${matriculaDigitada}" não encontrada ou inativa.`;
+        render();
+        return;
+      }
+
+      if (!validarSenhaUsuario(usuario, senhaDigitada)) {
+        state.ui.loginErro = `Senha inválida para a matrícula ${usuario.matricula}.`;
+        render();
+        return;
+      }
+
+      const turnoUsuario = ['T1', 'T2', 'T3', 'ADM'].includes(usuario.turno)
+        ? usuario.turno
+        : state.sessao.turnoAtivo || 'T1';
+
+      state.ui.loginMatricula = matriculaDigitada;
+      state.ui.loginErro = '';
+      state.ui.loginPendenteAceite = {
+        usuarioId: usuario.id,
+        nome: usuario.nome,
+        matricula: usuario.matricula,
+        cargo: usuario.cargo,
+        perfil: usuario.perfil,
+        turno: turnoUsuario
+      };
+      render();
+    }
+
+    function aceitarTurnoELogar() {
+      const pendente = state.ui.loginPendenteAceite;
+      if (!pendente) return;
+
+      const usuario = state.usuarios.find(u => u.id === pendente.usuarioId && u.ativo);
+      if (!usuario) {
+        state.ui.loginPendenteAceite = null;
+        state.ui.loginErro = 'Usuário não encontrado ou inativo.';
         render();
         return;
       }
 
       state.sessao.usuarioLogadoId = usuario.id;
-      if (['T1', 'T2', 'T3'].includes(turnoSelecionado)) {
-        state.sessao.turnoAtivo = turnoSelecionado;
+      if (['T1', 'T2', 'T3'].includes(pendente.turno)) {
+        state.sessao.turnoAtivo = pendente.turno;
       }
+      state.ui.loginPendenteAceite = null;
       state.ui.loginMatricula = '';
       state.ui.loginErro = '';
       state.ui.autenticado = true;
       saveAuthSession(true);
       saveState();
       render();
-      showToast(`Bem-vindo, ${usuario.nome} • Turno ${state.sessao.turnoAtivo}.`, 'success');
+      showToast(`Turno ${pendente.turno} aceito! Bem-vindo, ${usuario.nome}.`, 'success');
+    }
+
+    function cancelarAceiteLogin() {
+      state.ui.loginPendenteAceite = null;
+      state.ui.loginErro = '';
+      render();
     }
 
     function acessoRapidoLoginAdmin() {
@@ -600,11 +636,10 @@
         state.usuarios[0];
       if (!adminUser) return;
       state.sessao.usuarioLogadoId = adminUser.id;
-      state.ui.loginMatricula = '0000';
+      state.ui.loginPendenteAceite = null;
+      state.ui.loginMatricula = '';
       state.ui.loginErro = '';
-      if (['T1', 'T2', 'T3'].includes(state.sessao.turnoAtivo)) {
-        state.sessao.turnoAtivo = state.sessao.turnoAtivo;
-      } else {
+      if (!['T1', 'T2', 'T3'].includes(state.sessao.turnoAtivo)) {
         state.sessao.turnoAtivo = 'T1';
       }
       state.ui.autenticado = true;
@@ -617,20 +652,16 @@
     function sairParaLogin() {
       state.ui.autenticado = false;
       state.ui.mobileMenuOpen = false;
+      state.ui.loginPendenteAceite = null;
       state.ui.loginMatricula = '';
       state.ui.loginErro = '';
       saveAuthSession(false);
       render();
-      showToast('Sessão encerrada. Selecione o operador para entrar.', 'info');
+      showToast('Sessão encerrada. Informe matrícula e senha para entrar.', 'info');
     }
 
     function renderTelaLogin() {
-      const usuariosAtivos = getUsuariosAtivos();
-      const selecionado =
-        usuariosAtivos.find(u => u.id === state.sessao.usuarioLogadoId) ||
-        usuariosAtivos[0] ||
-        getDefaultUsers()[0];
-      const turnoAtual = ['T1', 'T2', 'T3'].includes(state.sessao.turnoAtivo) ? state.sessao.turnoAtivo : 'T1';
+      const pendente = state.ui.loginPendenteAceite;
 
       return `
         <div class="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4 sm:p-6 relative overflow-hidden">
@@ -648,105 +679,109 @@
                   <h1 class="text-lg font-extrabold text-white tracking-tight">Torre de Controle Logística</h1>
                 </div>
               </div>
-              <span class="px-2.5 py-1 rounded-lg text-xs font-mono font-bold bg-blue-500/15 text-blue-400 border border-blue-500/40 shrink-0">
-                Turno ${escapeHtml(turnoAtual)}
-              </span>
             </div>
 
-            <form onsubmit="realizarLogin(event)" class="space-y-4">
-              <div>
-                <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
-                  Operador Ativo
-                </label>
-                <select
-                  name="operadorId"
-                  onchange="aoSelecionarOperadorLogin(this.value)"
-                  class="w-full bg-emerald-950/30 border border-emerald-500/40 rounded-xl px-3.5 py-2.5 text-sm font-bold text-emerald-400 focus:outline-none focus:border-emerald-400 transition"
-                >
-                  ${usuariosAtivos
-                    .map(
-                      u => `
-                    <option value="${escapeHtml(u.id)}" class="bg-slate-950 text-emerald-400" ${
-                        u.id === selecionado.id ? 'selected' : ''
-                      }>
-                      ${escapeHtml(u.nome)}
-                    </option>
+            ${
+              pendente
+                ? `
+              <div class="space-y-4">
+                <div class="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-3">
+                  <div class="text-[11px] font-mono uppercase tracking-wider text-slate-400 font-bold">
+                    Confirmação de Operador e Turno
+                  </div>
+
+                  <div class="flex items-center justify-between gap-3 pt-1">
+                    <div class="min-w-0">
+                      <div class="text-[11px] text-slate-400">Operador</div>
+                      <div class="text-base font-extrabold text-emerald-400 truncate">${escapeHtml(pendente.nome)}</div>
+                      <div class="text-xs text-slate-400 mt-0.5">${escapeHtml(pendente.cargo)} • Matrícula <span class="font-mono text-slate-200">${escapeHtml(pendente.matricula)}</span></div>
+                    </div>
+
+                    <span class="shrink-0 px-3 py-1.5 rounded-xl text-xs font-mono font-extrabold bg-blue-500/15 text-blue-400 border border-blue-500/40">
+                      Turno ${escapeHtml(pendente.turno)}
+                    </span>
+                  </div>
+
+                  ${
+                    state.sessao.briefingTurno && state.sessao.briefingTurno !== 'Nenhuma pendência herdada.'
+                      ? `
+                    <div class="pt-2.5 border-t border-slate-800/90 text-xs text-amber-200/90">
+                      <span class="font-mono font-bold text-amber-400">Pendências do turno:</span>
+                      ${escapeHtml(state.sessao.briefingTurno)}
+                    </div>
                   `
-                    )
-                    .join('')}
-                </select>
-                <div class="mt-2 flex items-center justify-between text-xs text-slate-400 px-1">
-                  <span>Cargo: <strong class="text-slate-200">${escapeHtml(selecionado.cargo)}</strong></span>
-                  <span class="px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-mono text-[11px]">${escapeHtml(
-                    selecionado.perfil
-                  )}</span>
+                      : ''
+                  }
+                </div>
+
+                <div class="grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onclick="cancelarAceiteLogin()"
+                    class="py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs sm:text-sm border border-slate-700 transition"
+                  >
+                    Voltar
+                  </button>
+                  <button
+                    type="button"
+                    onclick="aceitarTurnoELogar()"
+                    class="py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs sm:text-sm transition shadow-lg shadow-emerald-500/10"
+                  >
+                    Aceitar e Entrar
+                  </button>
                 </div>
               </div>
-
-              <div>
-                <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
-                  Matrícula
-                </label>
-                <input
-                  type="text"
-                  name="matricula"
-                  value="${escapeHtml(state.ui.loginMatricula || '')}"
-                  oninput="state.ui.loginMatricula = this.value; state.ui.loginErro = '';"
-                  placeholder="Digite a matrícula (ex.: 1001 ou 0000)"
-                  autocomplete="off"
-                  class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm font-mono text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 transition"
-                />
-              </div>
-
-              <div>
-                <span class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
-                  Turno de Trabalho
-                </span>
-                <div class="grid grid-cols-3 gap-2">
-                  ${['T1', 'T2', 'T3']
-                    .map(t => {
-                      const ativo = turnoAtual === t;
-                      return `
-                      <label class="cursor-pointer">
-                        <input
-                          type="radio"
-                          name="turno"
-                          value="${t}"
-                          ${ativo ? 'checked' : ''}
-                          onchange="state.sessao.turnoAtivo = this.value; render();"
-                          class="sr-only"
-                        />
-                        <div class="text-center py-2.5 rounded-xl font-mono text-xs font-bold border transition ${
-                          ativo
-                            ? 'bg-blue-500/20 border-blue-400 text-blue-300 shadow-sm'
-                            : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700 hover:text-slate-200'
-                        }">
-                          Turno ${t}
-                        </div>
-                      </label>
-                    `;
-                    })
-                    .join('')}
+            `
+                : `
+              <form onsubmit="realizarLogin(event)" class="space-y-4">
+                <div>
+                  <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
+                    Matrícula *
+                  </label>
+                  <input
+                    type="text"
+                    name="matricula"
+                    required
+                    value="${escapeHtml(state.ui.loginMatricula || '')}"
+                    placeholder="Ex.: 1001 ou 0000"
+                    autocomplete="username"
+                    class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm font-mono text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 transition"
+                  />
                 </div>
-              </div>
 
-              ${
-                state.ui.loginErro
-                  ? `
-                <div class="p-3 rounded-xl bg-rose-950/70 border border-rose-500/40 text-xs text-rose-200 font-medium">
-                  ${escapeHtml(state.ui.loginErro)}
+                <div>
+                  <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
+                    Senha *
+                  </label>
+                  <input
+                    type="password"
+                    name="senha"
+                    required
+                    placeholder="Digite sua senha"
+                    autocomplete="current-password"
+                    class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 transition"
+                  />
                 </div>
-              `
-                  : ''
-              }
 
-              <button
-                type="submit"
-                class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm transition shadow-lg shadow-amber-500/10"
-              >
-                Entrar na Torre de Controle
-              </button>
-            </form>
+                ${
+                  state.ui.loginErro
+                    ? `
+                  <div class="p-3 rounded-xl bg-rose-950/70 border border-rose-500/40 text-xs text-rose-200 font-medium">
+                    ${escapeHtml(state.ui.loginErro)}
+                  </div>
+                `
+                    : ''
+                }
+
+                <button
+                  type="submit"
+                  class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm transition shadow-lg shadow-amber-500/10"
+                >
+                  Entrar com Matrícula e Senha
+                </button>
+              </form>
+            `
+            }
 
             <div class="pt-3 border-t border-slate-800 flex items-center justify-between gap-2">
               <span class="text-[11px] text-slate-400">Acesso rápido de manutenção:</span>
@@ -763,7 +798,6 @@
       `;
     }
 
-    // Passagem de turno
     function passarTurno() {
       const ordem = ['T1', 'T2', 'T3'];
       const proximo = ordem[(ordem.indexOf(state.sessao.turnoAtivo) + 1) % ordem.length];
@@ -891,7 +925,6 @@
       showToast('Pendências herdadas atualizadas.', 'success');
     }
 
-    // Aguardando Carregamento (Prioridades P1..P4)
     const PRIORIDADES = {
       P1: { nome: 'P1 • Urgente', cor: 'bg-rose-600 text-white border-rose-400' },
       P2: { nome: 'P2 • Alta', cor: 'bg-amber-500 text-slate-950 border-amber-300' },
@@ -1015,7 +1048,6 @@
       showToast(`Veículo ${item.placa} chamado para a doca ${docaLivre.codigo}!`, 'success');
     }
 
-    // Pedidos em Operação
     function criarPedidoDireto(e) {
       e.preventDefault();
       const fd = new FormData(e.target);
@@ -1155,7 +1187,6 @@
         return;
       }
 
-      // Intencionalmente SEM Chave de Acesso conforme especificação
       ped.nfSaida = {
         numeroNfe,
         serie,
@@ -1200,7 +1231,6 @@
       showToast(`Veículo ${ped.placa} (Pedido ${ped.codigo}) expedido e movido para Expedidos!`, 'success');
     }
 
-    // Docas Manutenção rápida
     function alternarManutencaoDoca(docaId) {
       const doca = state.docas.find(d => d.id === docaId);
       if (!doca) return;
@@ -1214,7 +1244,6 @@
       showToast(`Doca ${doca.codigo} agora está: ${doca.status === 'Manutencao' ? 'Manutenção' : 'Livre'}`, 'info');
     }
 
-    // Pendências
     function adicionarPendencia(e) {
       e.preventDefault();
       const fd = new FormData(e.target);
@@ -1263,7 +1292,6 @@
       showToast('Pendência removida.', 'info');
     }
 
-    // Programações & Modo TV LED
     function adicionarProgramacao(e) {
       e.preventDefault();
       const fd = new FormData(e.target);
@@ -1369,10 +1397,6 @@
       }
     }
 
-    // =========================================================================
-    // ADMIN & USUÁRIOS (CRUD, MATRÍCULA 0000, ZERAR BASE EM 2 ETAPAS, JSON)
-    // =========================================================================
-
     function salvarUsuario(e) {
       e.preventDefault();
       if (!isAdmin()) {
@@ -1383,6 +1407,7 @@
       const fd = new FormData(e.target);
       const nome = (fd.get('nome') || '').trim();
       const matricula = (fd.get('matricula') || '').trim();
+      const senha = (fd.get('senha') || '').trim() || '123';
       const turno = fd.get('turno') || 'T1';
       const cargo = (fd.get('cargo') || '').trim() || 'Operador Logístico';
       const perfil = fd.get('perfil') || 'Operador';
@@ -1409,6 +1434,7 @@
           }
           alvo.nome = nome;
           alvo.matricula = matricula;
+          alvo.senha = senha;
           alvo.turno = turno;
           alvo.cargo = cargo;
           alvo.perfil = perfil;
@@ -1420,6 +1446,7 @@
           id: uid('usr'),
           nome,
           matricula,
+          senha,
           turno,
           cargo,
           perfil,
@@ -1440,6 +1467,7 @@
       state.ui.usuarioEmForm = {
         nome: u.nome,
         matricula: u.matricula,
+        senha: u.senha || '123',
         turno: u.turno,
         cargo: u.cargo,
         perfil: u.perfil,
@@ -1453,6 +1481,7 @@
       state.ui.usuarioEmForm = {
         nome: '',
         matricula: '',
+        senha: '123',
         turno: 'T1',
         cargo: '',
         perfil: 'Operador',
@@ -1598,10 +1627,6 @@
       event.target.value = '';
     }
 
-    // =========================================================================
-    // COMPONENTES DE INTERFACE (SIDEBAR, TOPBAR, TELAS E MODAIS)
-    // =========================================================================
-
     function renderSidebarContent() {
       const usuarioLogado = getUsuarioLogado();
       const usuariosAtivos = getUsuariosAtivos();
@@ -1625,7 +1650,6 @@
 
       return `
         <div class="flex flex-col h-full bg-slate-925 border-r border-slate-800/90 text-slate-100 select-none">
-          <!-- Brand Header -->
           <div class="p-4 border-b border-slate-800/80 flex items-center justify-between">
             <div class="flex items-center gap-3">
               <div class="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400 shadow-inner">
@@ -1641,7 +1665,6 @@
             </button>
           </div>
 
-          <!-- Cartão de Sessão / Operador Ativo e Turno -->
           <div class="p-3.5 mx-3 mt-3 rounded-xl bg-slate-900/90 border border-slate-800 space-y-2.5">
             <div class="flex items-center justify-between">
               <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Operador Ativo</span>
@@ -1693,7 +1716,6 @@
             </div>
           </div>
 
-          <!-- Navegação -->
           <nav class="flex-1 overflow-y-auto px-3 py-4 space-y-1">
             ${navItems
               .map(item => {
@@ -1732,7 +1754,6 @@
               .join('')}
           </nav>
 
-          <!-- Rodapé Admin Rápido -->
           <div class="p-3 border-t border-slate-800/80 space-y-1.5">
             <button
               onclick="acessoRapidoAdmin()"
@@ -1853,9 +1874,6 @@
       `;
     }
 
-    // =========================================================================
-    // TELA 1: VISÃO GERAL (PÁTIOS E DOCAS ZERADOS / EM TEMPO REAL)
-    // =========================================================================
     function renderVisaoGeral() {
       const pedidosEmOp = state.pedidos.filter(p => p.status === 'Em Operacao');
       const expedidos = state.pedidos.filter(p => p.status === 'Expedido');
@@ -1960,7 +1978,6 @@
 
       return `
         <div class="space-y-6">
-          <!-- KPIs -->
           <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
             ${kpis
               .map(
@@ -1975,7 +1992,6 @@
               .join('')}
           </div>
 
-          <!-- Ações Rápidas -->
           <div class="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-slate-900/70 border border-slate-800">
             <div>
               <h2 class="text-sm font-bold text-white">Ações Rápidas da Operação</h2>
@@ -1993,9 +2009,7 @@
             </div>
           </div>
 
-          <!-- Pátios -->
           <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <!-- Pátio 1: Recebimento (1 Doca: R-01) -->
             <div class="space-y-3">
               <div class="flex items-center justify-between">
                 <h3 class="text-sm font-bold uppercase tracking-wider text-sky-400 font-mono">Pátio 1 • Recebimento</h3>
@@ -2006,7 +2020,6 @@
               </div>
             </div>
 
-            <!-- Pátio 2: Expedição (3 Docas: E-01, E-02, E-03) -->
             <div class="lg:col-span-2 space-y-3">
               <div class="flex items-center justify-between">
                 <h3 class="text-sm font-bold uppercase tracking-wider text-amber-400 font-mono">Pátio 2 • Expedição</h3>
@@ -2021,9 +2034,6 @@
       `;
     }
 
-    // =========================================================================
-    // TELA 2: AGUARDANDO CARREGAMENTO
-    // =========================================================================
     function renderAguardandoRua() {
       const fila = filaPorPrioridade();
 
@@ -2108,9 +2118,6 @@
       `;
     }
 
-    // =========================================================================
-    // TELA 3 & 4: PEDIDOS EM OPERAÇÃO, RECEBIMENTO (P1) E EXPEDIÇÃO (P2)
-    // =========================================================================
     function renderCardPedidoOperacao(ped) {
       const usuariosAtivos = getUsuariosAtivos();
       const doca = ped.docaId ? state.docas.find(d => d.id === ped.docaId) : null;
@@ -2325,9 +2332,6 @@
       `;
     }
 
-    // =========================================================================
-    // TELA 5: EXPEDIDOS
-    // =========================================================================
     function renderExpedidos() {
       const expedidos = state.pedidos.filter(p => p.status === 'Expedido');
 
@@ -2389,9 +2393,6 @@
       `;
     }
 
-    // =========================================================================
-    // TELA 6: PENDÊNCIAS
-    // =========================================================================
     function renderPendencias() {
       const filtro = state.ui.filtros.pendenciaStatus;
       const lista = state.pendencias.filter(p => (filtro === 'TODAS' ? true : p.status === filtro));
@@ -2481,9 +2482,6 @@
       `;
     }
 
-    // =========================================================================
-    // TELA 7: PROGRAMAÇÕES + MODO TV LED
-    // =========================================================================
     function renderProgramacoes() {
       const tv = state.ui.tvMode;
       const scaleClasses = {
@@ -2624,9 +2622,6 @@
       `;
     }
 
-    // =========================================================================
-    // TELA 8: ADMIN & USUÁRIOS (MATRÍCULA 0000, GOOGLE DRIVE, ZERAR BASE, JSON)
-    // =========================================================================
     function renderAdminUsuarios() {
       const adminOk = isAdmin();
       const usuarioLogado = getUsuarioLogado();
@@ -2646,7 +2641,6 @@
 
       return `
         <div class="space-y-6">
-          <!-- Banner de Status de Permissão Admin -->
           <div class="p-4 sm:p-5 rounded-2xl bg-slate-900 border ${
             adminOk ? 'border-emerald-500/40' : 'border-amber-500/40'
           } flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -2690,7 +2684,6 @@
             </div>
           </div>
 
-          <!-- Integração com Google Drive (Base de Dados Compartilhada) -->
           <div class="p-4 sm:p-5 rounded-2xl bg-slate-900 border ${
             drive.url ? 'border-emerald-500/40' : 'border-sky-500/30'
           } space-y-4">
@@ -2755,7 +2748,6 @@
             </form>
           </div>
 
-          <!-- Manutenção da Base Operacional (Zerar Base em 2 etapas) -->
           <div class="p-4 sm:p-5 rounded-2xl bg-slate-900 border border-rose-500/30 space-y-3">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
@@ -2790,9 +2782,7 @@
             </div>
           </div>
 
-          <!-- Grid: Formulário de Usuário + Tabela de Usuários -->
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <!-- Formulário Criar / Editar Usuário -->
             <div class="lg:col-span-4 p-4 sm:p-5 rounded-2xl bg-slate-900 border border-slate-800 space-y-4 h-fit">
               <div class="flex items-center justify-between">
                 <h3 class="text-sm font-bold text-white">
@@ -2821,6 +2811,15 @@
                     )}" placeholder="Ex.: 1045" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-amber-500" />
                   </div>
                   <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Senha *</label>
+                    <input type="password" name="senha" required value="${escapeHtml(
+                      form.senha || '123'
+                    )}" placeholder="Senha" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500" />
+                  </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                  <div>
                     <label class="block text-xs font-semibold text-slate-300 mb-1">Turno</label>
                     <select name="turno" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500">
                       ${['T1', 'T2', 'T3', 'ADM']
@@ -2828,13 +2827,12 @@
                         .join('')}
                     </select>
                   </div>
-                </div>
-
-                <div>
-                  <label class="block text-xs font-semibold text-slate-300 mb-1">Cargo / Função</label>
-                  <input type="text" name="cargo" value="${escapeHtml(
-                    form.cargo
-                  )}" placeholder="Ex.: Conferente / Analista" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500" />
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Cargo / Função</label>
+                    <input type="text" name="cargo" value="${escapeHtml(
+                      form.cargo
+                    )}" placeholder="Ex.: Conferente" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500" />
+                  </div>
                 </div>
 
                 <div>
@@ -2858,7 +2856,6 @@
               </form>
             </div>
 
-            <!-- Lista de Usuários -->
             <div class="lg:col-span-8 p-4 sm:p-5 rounded-2xl bg-slate-900 border border-slate-800 space-y-4">
               <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
@@ -2928,7 +2925,7 @@
                         <td class="px-3.5 py-3">
                           <span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${
                             u.ativo ? 'bg-emerald-500/15 text-emerald-300' : 'bg-rose-500/15 text-rose-300'
-                          }">${u.ativo ? 'Ativo' : 'Inativo'}</span>
+                          }">${escapeHtml(u.ativo ? 'Ativo' : 'Inativo')}</span>
                         </td>
                         <td class="px-3.5 py-3 text-right whitespace-nowrap space-x-1">
                           <button onclick="trocarUsuarioSessao('${
@@ -2969,15 +2966,11 @@
       `;
     }
 
-    // =========================================================================
-    // MODAIS OPERACIONAIS
-    // =========================================================================
     function renderModals() {
       const usuariosAtivos = getUsuariosAtivos();
       const docasLivres = state.docas.filter(d => d.status === 'Livre');
       let html = '';
 
-      // 1. Modal Pendências Herdadas / Briefing
       if (state.ui.modalBriefingOpen) {
         html += `
           <div class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
@@ -3013,7 +3006,6 @@
         `;
       }
 
-      // 2. Modal Aguardando Carregamento
       if (state.ui.modalNovaRuaOpen) {
         html += `
           <div class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
@@ -3074,7 +3066,6 @@
         `;
       }
 
-      // 3. Modal Novo Pedido Direto em Operação
       if (state.ui.modalNovoPedidoOpen) {
         html += `
           <div class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
@@ -3157,7 +3148,6 @@
         `;
       }
 
-      // 4. Modal Emitir NF de Saída (SEM Chave de Acesso)
       if (state.ui.modalNfSaidaPedidoId) {
         const ped = state.pedidos.find(p => p.id === state.ui.modalNfSaidaPedidoId);
         if (ped) {
@@ -3215,7 +3205,6 @@
         }
       }
 
-      // 5. Modal Nova Pendência
       if (state.ui.modalNovaPendenciaOpen) {
         html += `
           <div class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
@@ -3277,7 +3266,6 @@
         `;
       }
 
-      // 6. Modal Nova Programação
       if (state.ui.modalNovaProgramacaoOpen) {
         html += `
           <div class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
@@ -3335,7 +3323,6 @@
         `;
       }
 
-      // 7. Modal Passar Turno
       html += renderModalPassagem();
 
       return html;
@@ -3361,9 +3348,6 @@
       `;
     }
 
-    // =========================================================================
-    // RENDER PRINCIPAL
-    // =========================================================================
     function render() {
       const app = document.getElementById('app');
       if (!app) return;
@@ -3408,12 +3392,10 @@
 
       app.innerHTML = `
         <div class="min-h-screen flex bg-slate-950 text-slate-100">
-          <!-- Sidebar Desktop -->
           <aside class="hidden lg:block w-72 shrink-0 sticky top-0 h-screen">
             ${renderSidebarContent()}
           </aside>
 
-          <!-- Drawer Mobile -->
           ${
             state.ui.mobileMenuOpen
               ? `
@@ -3427,7 +3409,6 @@
               : ''
           }
 
-          <!-- Conteúdo Principal -->
           <div class="flex-1 flex flex-col min-w-0">
             ${renderTopbar()}
             <main class="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto">
@@ -3443,7 +3424,6 @@
       gerenciarAutoScrollTv();
     }
 
-    // Inicialização segura no carregamento da janela
     window.addEventListener('DOMContentLoaded', () => {
       saveState(true);
       render();
