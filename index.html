@@ -102,6 +102,7 @@
           id: 'usr-0000',
           nome: 'Administrador de Sistema',
           matricula: '0000',
+          senha: '0000',
           turno: 'ADM',
           cargo: 'Manutenção & Controle',
           perfil: 'Administrador',
@@ -111,6 +112,7 @@
           id: 'usr-1001',
           nome: 'Carlos Eduardo Silva',
           matricula: '1001',
+          senha: '1001',
           turno: 'T1',
           cargo: 'Conferente',
           perfil: 'Operador',
@@ -120,6 +122,7 @@
           id: 'usr-1002',
           nome: 'Mariana Oliveira Santos',
           matricula: '1002',
+          senha: '1002',
           turno: 'T1',
           cargo: 'Analista de Logística',
           perfil: 'Operador',
@@ -129,6 +132,7 @@
           id: 'usr-2001',
           nome: 'Rafael Mendes Costa',
           matricula: '2001',
+          senha: '2001',
           turno: 'T2',
           cargo: 'Supervisor de Logística',
           perfil: 'Operador',
@@ -138,12 +142,20 @@
           id: 'usr-3001',
           nome: 'Juliana Ferreira Lima',
           matricula: '3001',
+          senha: '3001',
           turno: 'T3',
           cargo: 'Conferente',
           perfil: 'Operador',
           ativo: true
         }
       ];
+    }
+
+    function normalizarUsuario(u) {
+      return {
+        ...u,
+        senha: u && u.senha ? String(u.senha) : String((u && u.matricula) || '')
+      };
     }
 
     function getDefaultFuncionarios() {
@@ -223,6 +235,12 @@
         programacoes: [],
         passagens: [],
         ui: {
+          autenticado: loadAuthSession(),
+          loginMatricula: '',
+          loginSenha: '',
+          loginErro: '',
+          loginPendenteUsuarioId: null,
+          loginTurnoConfirmacao: 'T1',
           rotaAtiva: 'visao-geral',
           funcionariosTab: 'presenca',
           mobileMenuOpen: false,
@@ -252,6 +270,7 @@
           usuarioEmForm: {
             nome: '',
             matricula: '',
+            senha: '',
             turno: 'T1',
             cargo: '',
             perfil: 'Operador',
@@ -292,7 +311,10 @@
         return {
           ...base,
           ...parsed,
-          usuarios: Array.isArray(parsed.usuarios) && parsed.usuarios.length > 0 ? parsed.usuarios : getDefaultUsers(),
+          usuarios:
+            Array.isArray(parsed.usuarios) && parsed.usuarios.length > 0
+              ? parsed.usuarios.map(normalizarUsuario)
+              : getDefaultUsers(),
           funcionarios: Array.isArray(parsed.funcionarios) ? parsed.funcionarios : getDefaultFuncionarios(),
           sessao: { ...base.sessao, ...(parsed.sessao || {}) },
           docas: Array.isArray(parsed.docas) && parsed.docas.length === 4 ? parsed.docas : base.docas,
@@ -307,7 +329,10 @@
             ...(parsed.ui || {}),
             autenticado: loadAuthSession(),
             loginMatricula: '',
+            loginSenha: '',
             loginErro: '',
+            loginPendenteUsuarioId: null,
+            loginTurnoConfirmacao: 'T1',
             novoPedidoTipoForm: (parsed.ui && parsed.ui.novoPedidoTipoForm) || 'Expedicao',
             funcionariosTab: (parsed.ui && parsed.ui.funcionariosTab) || 'presenca',
             tvMode: { ...base.ui.tvMode, ...((parsed.ui && parsed.ui.tvMode) || {}) },
@@ -446,7 +471,10 @@
 
         if (dadosNuvem && typeof dadosNuvem === 'object' && Array.isArray(dadosNuvem.docas)) {
           const base = getInitialState();
-          state.usuarios = Array.isArray(dadosNuvem.usuarios) && dadosNuvem.usuarios.length > 0 ? dadosNuvem.usuarios : state.usuarios;
+          state.usuarios =
+            Array.isArray(dadosNuvem.usuarios) && dadosNuvem.usuarios.length > 0
+              ? dadosNuvem.usuarios.map(normalizarUsuario)
+              : state.usuarios;
           state.funcionarios = Array.isArray(dadosNuvem.funcionarios) ? dadosNuvem.funcionarios : state.funcionarios;
           state.sessao = { ...base.sessao, ...(dadosNuvem.sessao || {}) };
           if (!state.usuarios.some(u => u.id === state.sessao.usuarioLogadoId)) {
@@ -546,6 +574,7 @@
         id: 'usr-0000',
         nome: 'Administrador de Sistema',
         matricula: '0000',
+        senha: '0000',
         turno: 'ADM',
         cargo: 'Manutenção & Controle',
         perfil: 'Administrador',
@@ -664,222 +693,234 @@
       showToast(`Operador ativo: ${u.nome}`, 'info');
     }
 
-    function aoSelecionarOperadorLogin(userId) {
-      const u = state.usuarios.find(item => item.id === userId);
-      if (!u) return;
-      state.sessao.usuarioLogadoId = u.id;
-      state.ui.loginMatricula = '';
-      state.ui.loginErro = '';
-      if (u.turno && ['T1', 'T2', 'T3'].includes(u.turno)) {
-        state.sessao.turnoAtivo = u.turno;
-      }
-      saveState(true);
-      render();
-    }
-
     function realizarLogin(e) {
       e.preventDefault();
       const fd = new FormData(e.target);
-      const userId = fd.get('operadorId') || state.sessao.usuarioLogadoId;
       const matriculaDigitada = (fd.get('matricula') || '').trim();
-      const turnoSelecionado = fd.get('turno') || 'T1';
+      const senhaDigitada = (fd.get('senha') || '').trim();
 
-      const usuario = state.usuarios.find(u => u.id === userId && u.ativo);
+      if (!matriculaDigitada || !senhaDigitada) {
+        state.ui.loginErro = 'Informe a matrícula e a senha para continuar.';
+        render();
+        return;
+      }
+
+      const usuario = state.usuarios.find(
+        u => u.ativo && String(u.matricula).trim() === matriculaDigitada
+      );
+
       if (!usuario) {
-        state.ui.loginErro = 'Selecione um operador ativo válido.';
+        state.ui.loginErro = 'Matrícula não encontrada ou usuário inativo.';
         render();
         return;
       }
 
-      if (!matriculaDigitada) {
-        state.ui.loginErro = 'Informe a matrícula do operador para acessar a Torre.';
+      const senhaEsperada = String(usuario.senha || usuario.matricula).trim();
+      if (senhaDigitada !== senhaEsperada) {
+        state.ui.loginErro = 'Senha incorreta para a matrícula informada.';
         render();
         return;
       }
 
-      if (matriculaDigitada !== '0000' && matriculaDigitada !== String(usuario.matricula).trim()) {
-        state.ui.loginErro = `Matrícula inválida para ${usuario.nome}. Confirme a matrícula ou use 0000 para acesso Admin.`;
-        render();
-        return;
-      }
-
-      state.sessao.usuarioLogadoId = usuario.id;
-      if (['T1', 'T2', 'T3'].includes(turnoSelecionado)) {
-        state.sessao.turnoAtivo = turnoSelecionado;
-      }
-      state.ui.loginMatricula = '';
+      state.ui.loginMatricula = matriculaDigitada;
+      state.ui.loginSenha = '';
       state.ui.loginErro = '';
-      state.ui.autenticado = true;
-      saveAuthSession(true);
-      saveState();
+      state.ui.loginPendenteUsuarioId = usuario.id;
+      state.ui.loginTurnoConfirmacao = ['T1', 'T2', 'T3'].includes(usuario.turno)
+        ? usuario.turno
+        : ['T1', 'T2', 'T3'].includes(state.sessao.turnoAtivo)
+        ? state.sessao.turnoAtivo
+        : 'T1';
       render();
-      showToast(`Bem-vindo, ${usuario.nome} • Turno ${state.sessao.turnoAtivo}.`, 'success');
     }
 
-    function acessoRapidoLoginAdmin() {
-      const adminUser =
-        state.usuarios.find(u => u.matricula === '0000' && u.ativo) ||
-        state.usuarios.find(u => u.perfil === 'Administrador' && u.ativo) ||
-        state.usuarios[0];
-      if (!adminUser) return;
-      state.sessao.usuarioLogadoId = adminUser.id;
-      state.ui.loginMatricula = '0000';
-      state.ui.loginErro = '';
-      if (!['T1', 'T2', 'T3'].includes(state.sessao.turnoAtivo)) {
-        state.sessao.turnoAtivo = 'T1';
+    function confirmarAcessoLogin() {
+      const usuario = state.usuarios.find(
+        u => u.id === state.ui.loginPendenteUsuarioId && u.ativo
+      );
+      if (!usuario) {
+        cancelarConfirmacaoLogin();
+        return;
       }
+
+      const turnoConfirmado = ['T1', 'T2', 'T3'].includes(state.ui.loginTurnoConfirmacao)
+        ? state.ui.loginTurnoConfirmacao
+        : 'T1';
+
+      state.sessao.usuarioLogadoId = usuario.id;
+      state.sessao.turnoAtivo = turnoConfirmado;
+      state.ui.loginPendenteUsuarioId = null;
+      state.ui.loginMatricula = '';
+      state.ui.loginSenha = '';
+      state.ui.loginErro = '';
       state.ui.autenticado = true;
       saveAuthSession(true);
       saveState();
       render();
-      showToast(`Acesso administrativo (${adminUser.nome}) liberado!`, 'success');
+      showToast(`Bem-vindo, ${usuario.nome} • Turno ${turnoConfirmado}.`, 'success');
+    }
+
+    function cancelarConfirmacaoLogin() {
+      state.ui.loginPendenteUsuarioId = null;
+      state.ui.loginSenha = '';
+      state.ui.loginErro = '';
+      render();
     }
 
     function sairParaLogin() {
       state.ui.autenticado = false;
       state.ui.mobileMenuOpen = false;
+      state.ui.loginPendenteUsuarioId = null;
       state.ui.loginMatricula = '';
+      state.ui.loginSenha = '';
       state.ui.loginErro = '';
       saveAuthSession(false);
       render();
-      showToast('Sessão encerrada. Selecione o operador para entrar.', 'info');
+      showToast('Sessão encerrada. Informe matrícula e senha para entrar.', 'info');
     }
 
     function renderTelaLogin() {
-      const usuariosAtivos = getUsuariosAtivos();
-      const selecionado =
-        usuariosAtivos.find(u => u.id === state.sessao.usuarioLogadoId) ||
-        usuariosAtivos[0] ||
-        getDefaultUsers()[0];
-      const turnoAtual = ['T1', 'T2', 'T3'].includes(state.sessao.turnoAtivo) ? state.sessao.turnoAtivo : 'T1';
+      const usuarioConfirmar = state.ui.loginPendenteUsuarioId
+        ? state.usuarios.find(u => u.id === state.ui.loginPendenteUsuarioId && u.ativo)
+        : null;
+      const turnoConfirmacao = ['T1', 'T2', 'T3'].includes(state.ui.loginTurnoConfirmacao)
+        ? state.ui.loginTurnoConfirmacao
+        : 'T1';
 
       return `
         <div class="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-3 sm:p-6 relative overflow-hidden">
           <div class="pointer-events-none absolute -top-32 -left-32 w-80 sm:w-96 h-80 sm:h-96 rounded-full bg-amber-500/10 blur-3xl"></div>
           <div class="pointer-events-none absolute -bottom-32 -right-32 w-80 sm:w-96 h-80 sm:h-96 rounded-full bg-blue-500/10 blur-3xl"></div>
 
-          <div class="w-full max-w-md rounded-2xl bg-slate-900/95 border border-slate-800 shadow-2xl p-5 sm:p-7 space-y-4 sm:space-y-5 relative z-10">
-            <div class="flex items-center justify-between gap-2 pb-4 border-b border-slate-800">
-              <div class="flex items-center gap-3 min-w-0">
-                <div class="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400 shrink-0">
-                  ${iconSvg('truck', 'w-5 h-5 sm:w-6 sm:h-6')}
-                </div>
-                <div class="min-w-0">
-                  <div class="text-[10px] sm:text-[11px] font-mono uppercase tracking-wider text-amber-400 font-bold truncate">CONTROLE OPERACIONAL</div>
-                  <h1 class="text-base sm:text-lg font-extrabold text-white tracking-tight truncate">Torre Logística</h1>
-                </div>
+          <div class="w-full max-w-md rounded-2xl bg-slate-900/95 border border-slate-800 shadow-2xl p-5 sm:p-7 space-y-5 relative z-10">
+            <div class="flex items-center gap-3 pb-4 border-b border-slate-800">
+              <div class="w-11 h-11 rounded-xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400 shrink-0">
+                ${iconSvg('truck', 'w-6 h-6')}
               </div>
-              <span class="px-2.5 py-1 rounded-lg text-xs font-mono font-bold bg-blue-500/15 text-blue-400 border border-blue-500/40 shrink-0">
-                Turno ${escapeHtml(turnoAtual)}
-              </span>
+              <div class="min-w-0">
+                <div class="text-[10px] sm:text-[11px] font-mono uppercase tracking-wider text-amber-400 font-bold truncate">CONTROLE OPERACIONAL</div>
+                <h1 class="text-base sm:text-lg font-extrabold text-white tracking-tight truncate">Torre Logística</h1>
+              </div>
             </div>
 
-            <form onsubmit="realizarLogin(event)" class="space-y-4">
-              <div>
-                <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
-                  Operador Ativo
-                </label>
-                <select
-                  name="operadorId"
-                  onchange="aoSelecionarOperadorLogin(this.value)"
-                  class="w-full min-h-[44px] bg-emerald-950/30 border border-emerald-500/40 rounded-xl px-3.5 py-2.5 text-base sm:text-sm font-bold text-emerald-400 focus:outline-none focus:border-emerald-400 transition"
+            ${
+              usuarioConfirmar
+                ? `
+              <div class="space-y-4">
+                <div class="p-4 rounded-2xl bg-slate-950/90 border border-emerald-500/40 space-y-3">
+                  <div class="text-[11px] font-mono uppercase tracking-wider text-emerald-400 font-bold">
+                    Confirmação de Identidade e Turno
+                  </div>
+                  <div>
+                    <div class="text-xs text-slate-400">Operador</div>
+                    <div class="text-lg font-extrabold text-white mt-0.5 break-words">${escapeHtml(usuarioConfirmar.nome)}</div>
+                    <div class="text-xs text-slate-400 mt-0.5">
+                      Matrícula <span class="font-mono text-amber-400 font-bold">${escapeHtml(usuarioConfirmar.matricula)}</span> • ${escapeHtml(usuarioConfirmar.cargo)}
+                    </div>
+                  </div>
+
+                  <div class="pt-2 border-t border-slate-800">
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                      <span class="text-xs font-semibold text-slate-300">Turno de Operação</span>
+                      <span class="px-2.5 py-0.5 rounded-lg text-xs font-mono font-bold bg-blue-500/15 text-blue-400 border border-blue-500/40">
+                        Turno ${escapeHtml(turnoConfirmacao)}
+                      </span>
+                    </div>
+                    <div class="grid grid-cols-3 gap-2">
+                      ${['T1', 'T2', 'T3']
+                        .map(t => {
+                          const ativo = turnoConfirmacao === t;
+                          return `
+                          <button
+                            type="button"
+                            onclick="state.ui.loginTurnoConfirmacao = '${t}'; render();"
+                            class="min-h-[40px] rounded-xl font-mono text-xs font-bold border transition ${
+                              ativo
+                                ? 'bg-blue-500/20 border-blue-400 text-blue-300'
+                                : 'bg-slate-900 border-slate-800 text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                            }"
+                          >
+                            Turno ${t}
+                          </button>
+                        `;
+                        })
+                        .join('')}
+                    </div>
+                  </div>
+                </div>
+
+                <div class="flex flex-col-reverse sm:flex-row gap-2">
+                  <button
+                    type="button"
+                    onclick="cancelarConfirmacaoLogin()"
+                    class="w-full sm:w-auto min-h-[46px] px-4 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs transition"
+                  >
+                    Voltar
+                  </button>
+                  <button
+                    type="button"
+                    onclick="confirmarAcessoLogin()"
+                    class="flex-1 min-h-[46px] py-3 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.99] text-slate-950 font-extrabold text-sm transition shadow-lg shadow-emerald-500/10"
+                  >
+                    Aceitar e Entrar
+                  </button>
+                </div>
+              </div>
+            `
+                : `
+              <form onsubmit="realizarLogin(event)" class="space-y-4">
+                <div>
+                  <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
+                    Matrícula
+                  </label>
+                  <input
+                    type="text"
+                    inputmode="numeric"
+                    name="matricula"
+                    required
+                    value="${escapeHtml(state.ui.loginMatricula || '')}"
+                    oninput="state.ui.loginMatricula = this.value; state.ui.loginErro = '';"
+                    placeholder="Digite sua matrícula"
+                    autocomplete="username"
+                    class="w-full min-h-[46px] bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-base sm:text-sm font-mono text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 transition"
+                  />
+                </div>
+
+                <div>
+                  <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
+                    Senha
+                  </label>
+                  <input
+                    type="password"
+                    name="senha"
+                    required
+                    value="${escapeHtml(state.ui.loginSenha || '')}"
+                    oninput="state.ui.loginSenha = this.value; state.ui.loginErro = '';"
+                    placeholder="Digite sua senha"
+                    autocomplete="current-password"
+                    class="w-full min-h-[46px] bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-base sm:text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 transition"
+                  />
+                </div>
+
+                ${
+                  state.ui.loginErro
+                    ? `
+                  <div class="p-3 rounded-xl bg-rose-950/70 border border-rose-500/40 text-xs text-rose-200 font-medium">
+                    ${escapeHtml(state.ui.loginErro)}
+                  </div>
+                `
+                    : ''
+                }
+
+                <button
+                  type="submit"
+                  class="w-full min-h-[46px] py-3 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-[0.99] text-slate-950 font-extrabold text-sm transition shadow-lg shadow-amber-500/10"
                 >
-                  ${usuariosAtivos
-                    .map(
-                      u => `
-                    <option value="${escapeHtml(u.id)}" class="bg-slate-950 text-emerald-400" ${
-                        u.id === selecionado.id ? 'selected' : ''
-                      }>
-                      ${escapeHtml(u.nome)}
-                    </option>
-                  `
-                    )
-                    .join('')}
-                </select>
-                <div class="mt-2 flex flex-wrap items-center justify-between gap-1 text-xs text-slate-400 px-1">
-                  <span class="truncate">Cargo: <strong class="text-slate-200">${escapeHtml(selecionado.cargo)}</strong></span>
-                  <span class="px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-mono text-[11px]">${escapeHtml(
-                    selecionado.perfil
-                  )}</span>
-                </div>
-              </div>
-
-              <div>
-                <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
-                  Matrícula
-                </label>
-                <input
-                  type="text"
-                  inputmode="numeric"
-                  name="matricula"
-                  value="${escapeHtml(state.ui.loginMatricula || '')}"
-                  oninput="state.ui.loginMatricula = this.value; state.ui.loginErro = '';"
-                  placeholder="Digite a matrícula (ex.: 1001 ou 0000)"
-                  autocomplete="off"
-                  class="w-full min-h-[44px] bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-base sm:text-sm font-mono text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 transition"
-                />
-              </div>
-
-              <div>
-                <span class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
-                  Turno de Trabalho
-                </span>
-                <div class="grid grid-cols-3 gap-2">
-                  ${['T1', 'T2', 'T3']
-                    .map(t => {
-                      const ativo = turnoAtual === t;
-                      return `
-                      <label class="cursor-pointer">
-                        <input
-                          type="radio"
-                          name="turno"
-                          value="${t}"
-                          ${ativo ? 'checked' : ''}
-                          onchange="state.sessao.turnoAtivo = this.value; render();"
-                          class="sr-only"
-                        />
-                        <div class="min-h-[42px] flex items-center justify-center rounded-xl font-mono text-xs font-bold border transition ${
-                          ativo
-                            ? 'bg-blue-500/20 border-blue-400 text-blue-300 shadow-sm'
-                            : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700 hover:text-slate-200'
-                        }">
-                          Turno ${t}
-                        </div>
-                      </label>
-                    `;
-                    })
-                    .join('')}
-                </div>
-              </div>
-
-              ${
-                state.ui.loginErro
-                  ? `
-                <div class="p-3 rounded-xl bg-rose-950/70 border border-rose-500/40 text-xs text-rose-200 font-medium">
-                  ${escapeHtml(state.ui.loginErro)}
-                </div>
-              `
-                  : ''
-              }
-
-              <button
-                type="submit"
-                class="w-full min-h-[46px] py-3 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-[0.99] text-slate-950 font-extrabold text-sm transition shadow-lg shadow-amber-500/10"
-              >
-                Entrar na Torre de Controle
-              </button>
-            </form>
-
-            <div class="pt-3 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2">
-              <span class="text-[11px] text-slate-400">Acesso rápido de manutenção:</span>
-              <button
-                type="button"
-                onclick="acessoRapidoLoginAdmin()"
-                class="min-h-[38px] px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-amber-500/30 text-xs font-mono font-bold text-amber-400 transition"
-              >
-                Admin • Matrícula 0000
-              </button>
-            </div>
+                  Continuar
+                </button>
+              </form>
+            `
+            }
           </div>
         </div>
       `;
@@ -2283,6 +2324,7 @@
       const fd = new FormData(e.target);
       const nome = (fd.get('nome') || '').trim();
       const matricula = (fd.get('matricula') || '').trim();
+      const senhaDigitada = (fd.get('senha') || '').trim();
       const turno = fd.get('turno') || 'T1';
       const cargo = (fd.get('cargo') || '').trim() || 'Operador Logístico';
       const perfil = fd.get('perfil') || 'Operador';
@@ -2309,6 +2351,11 @@
           }
           alvo.nome = nome;
           alvo.matricula = matricula;
+          if (senhaDigitada) {
+            alvo.senha = senhaDigitada;
+          } else if (!alvo.senha) {
+            alvo.senha = matricula;
+          }
           alvo.turno = turno;
           alvo.cargo = cargo;
           alvo.perfil = perfil;
@@ -2316,10 +2363,15 @@
           showToast(`Usuário ${nome} atualizado.`, 'success');
         }
       } else {
+        if (!senhaDigitada) {
+          showToast('Defina uma senha para o novo usuário.', 'error');
+          return;
+        }
         state.usuarios.push({
           id: uid('usr'),
           nome,
           matricula,
+          senha: senhaDigitada,
           turno,
           cargo,
           perfil,
@@ -2340,6 +2392,7 @@
       state.ui.usuarioEmForm = {
         nome: u.nome,
         matricula: u.matricula,
+        senha: u.senha || u.matricula,
         turno: u.turno,
         cargo: u.cargo,
         perfil: u.perfil,
@@ -2353,6 +2406,7 @@
       state.ui.usuarioEmForm = {
         nome: '',
         matricula: '',
+        senha: '',
         turno: 'T1',
         cargo: '',
         perfil: 'Operador',
@@ -2478,7 +2532,9 @@
         try {
           const data = JSON.parse(ev.target.result);
           if (!data || typeof data !== 'object') throw new Error('JSON inválido');
-          if (Array.isArray(data.usuarios) && data.usuarios.length > 0) state.usuarios = data.usuarios;
+          if (Array.isArray(data.usuarios) && data.usuarios.length > 0) {
+            state.usuarios = data.usuarios.map(normalizarUsuario);
+          }
           if (Array.isArray(data.funcionarios)) state.funcionarios = data.funcionarios;
           if (Array.isArray(data.docas) && data.docas.length === 4) state.docas = data.docas;
           if (Array.isArray(data.pedidos)) state.pedidos = data.pedidos;
@@ -3858,7 +3914,7 @@
       )}</strong>)</span>
               </div>
               <p class="text-xs text-slate-400">
-                A conta matriz <strong class="font-mono text-slate-200">Matrícula 0000</strong> possui privilégios totais de manutenção, cadastro/edição de usuários, reset da base operacional e exportação/importação de dados.
+                A conta matriz <strong class="font-mono text-slate-200">Matrícula 0000</strong> possui privilégios totais de manutenção, cadastro/edição de usuários e senhas, reset da base operacional e exportação/importação de dados.
               </p>
             </div>
 
@@ -4011,11 +4067,27 @@
                     )}" placeholder="Ex.: 1045" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs font-mono text-white focus:outline-none focus:border-amber-500" />
                   </div>
                   <div>
-                    <label class="block text-xs font-semibold text-slate-300 mb-1">Turno</label>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Senha ${state.ui.usuarioEditandoId ? '(opcional)' : '*'}</label>
+                    <input type="password" name="senha" ${state.ui.usuarioEditandoId ? '' : 'required'} value="${escapeHtml(
+                      form.senha || ''
+                    )}" placeholder="Senha de acesso" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white focus:outline-none focus:border-amber-500" />
+                  </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Turno Padrão</label>
                     <select name="turno" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white focus:outline-none focus:border-amber-500">
                       ${['T1', 'T2', 'T3', 'ADM']
                         .map(t => `<option value="${t}" ${form.turno === t ? 'selected' : ''}>${t}</option>`)
                         .join('')}
+                    </select>
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Perfil de Acesso</label>
+                    <select name="perfil" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white focus:outline-none focus:border-amber-500">
+                      <option value="Operador" ${form.perfil === 'Operador' ? 'selected' : ''}>Operador</option>
+                      <option value="Administrador" ${form.perfil === 'Administrador' ? 'selected' : ''}>Administrador</option>
                     </select>
                   </div>
                 </div>
@@ -4025,14 +4097,6 @@
                   <input type="text" name="cargo" value="${escapeHtml(
                     form.cargo
                   )}" placeholder="Ex.: Conferente / Analista" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white focus:outline-none focus:border-amber-500" />
-                </div>
-
-                <div>
-                  <label class="block text-xs font-semibold text-slate-300 mb-1">Perfil de Acesso</label>
-                  <select name="perfil" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white focus:outline-none focus:border-amber-500">
-                    <option value="Operador" ${form.perfil === 'Operador' ? 'selected' : ''}>Operador</option>
-                    <option value="Administrador" ${form.perfil === 'Administrador' ? 'selected' : ''}>Administrador</option>
-                  </select>
                 </div>
 
                 <label class="flex items-center gap-2 text-xs text-slate-300 pt-1 cursor-pointer">
@@ -4052,7 +4116,7 @@
               <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <h3 class="text-sm font-bold text-white">Usuários Cadastrados (${usuariosFiltrados.length})</h3>
-                  <p class="text-xs text-slate-400">Gerencie usuários de acesso e operadores da Torre.</p>
+                  <p class="text-xs text-slate-400">Gerencie usuários de acesso, senhas e operadores da Torre.</p>
                 </div>
 
                 <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
@@ -4464,22 +4528,22 @@
       if (state.ui.modalNfSaidaPedidoId) {
         const ped = state.pedidos.find(p => p.id === state.ui.modalNfSaidaPedidoId);
         if (ped) {
+          const pesoAtual = ped.nfSaida && ped.nfSaida.pesoBruto ? String(ped.nfSaida.pesoBruto).replace(/\s*kg$/i, '').trim() : '';
+          const valorAtual = ped.nfSaida && ped.nfSaida.valorNota ? String(ped.nfSaida.valorNota).replace(/^R\$\s*/i, '').trim() : '';
           html += `
             <div onclick="if(event.target===this) fecharModais();" class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
-              <div class="w-full sm:max-w-lg max-h-[92vh] overflow-y-auto bg-slate-900 border-t sm:border border-amber-500/40 rounded-t-2xl sm:rounded-2xl p-4 sm:p-5 space-y-4 shadow-2xl">
-                <div class="flex items-center justify-between">
-                  <div>
+              <div class="w-full sm:max-w-md max-h-[92vh] overflow-y-auto bg-slate-900 border-t sm:border border-slate-700 rounded-t-2xl sm:rounded-2xl p-4 sm:p-5 space-y-4 shadow-2xl">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="min-w-0">
                     <h3 class="text-base font-bold text-white">Emitir NF de Saída</h3>
-                    <p class="text-xs text-slate-400">Pedido <strong class="font-mono text-amber-400">${escapeHtml(
-                      ped.codigo
-                    )}</strong> • Placa <strong class="font-mono text-white">${escapeHtml(ped.placa)}</strong></p>
+                    <p class="text-xs text-slate-400 truncate">Pedido <strong class="text-amber-400 font-mono">${escapeHtml(ped.codigo)}</strong> • Placa ${escapeHtml(ped.placa)}</p>
                   </div>
-                  <button onclick="state.ui.modalNfSaidaPedidoId = null; render();" class="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
+                  <button onclick="state.ui.modalNfSaidaPedidoId = null; render();" class="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 shrink-0">
                     ${iconSvg('close', 'w-5 h-5')}
                   </button>
                 </div>
                 <form onsubmit="salvarNfSaida(event)" class="space-y-3">
-                  <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label class="block text-xs font-semibold text-slate-300 mb-1">Número da NF-e *</label>
                       <input type="text" name="numeroNfe" required value="${
@@ -4488,40 +4552,36 @@
                     </div>
                     <div>
                       <label class="block text-xs font-semibold text-amber-300 mb-1">Lote</label>
-                      <input type="text" inputmode="numeric" pattern="[0-9]*" name="lote" value="${
-                        ped.nfSaida && ped.nfSaida.lote ? escapeHtml(String(ped.nfSaida.lote).replace(/\D+/g, '')) : ''
-                      }" oninput="this.value = this.value.replace(/\D+/g, '');" placeholder="Ex.: 202609" class="w-full min-h-[42px] bg-slate-950 border border-amber-500/40 rounded-xl px-3 py-2 text-base sm:text-xs font-mono text-amber-300" />
+                      <input type="text" inputmode="numeric" pattern="[0-9]*" name="lote" oninput="this.value = this.value.replace(/\D+/g, '');" value="${
+                        ped.nfSaida ? escapeHtml(ped.nfSaida.lote || '') : ''
+                      }" placeholder="Ex.: 202609" class="w-full min-h-[42px] bg-slate-950 border border-amber-500/40 rounded-xl px-3 py-2 text-base sm:text-xs font-mono text-amber-300" />
                     </div>
+                  </div>
+                  <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div>
                       <label class="block text-xs font-semibold text-slate-300 mb-1">Série</label>
                       <input type="text" name="serie" value="${
                         ped.nfSaida ? escapeHtml(ped.nfSaida.serie) : '1'
                       }" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs font-mono text-white" />
                     </div>
-                  </div>
-                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label class="block text-xs font-semibold text-slate-300 mb-1">Peso Bruto</label>
                       <div class="flex items-center min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 focus-within:border-amber-500">
-                        <input type="text" inputmode="decimal" name="pesoBruto" value="${
-                          ped.nfSaida ? escapeHtml(String(ped.nfSaida.pesoBruto || '').replace(/\s*kg$/i, '')) : ''
-                        }" placeholder="0" class="w-full bg-transparent py-2 text-base sm:text-xs font-mono text-white focus:outline-none" />
-                        <span class="ml-2 text-xs font-mono font-bold text-slate-400 select-none shrink-0">kg</span>
+                        <input type="text" inputmode="decimal" name="pesoBruto" value="${escapeHtml(pesoAtual)}" placeholder="14.200" class="w-full min-w-0 bg-transparent py-2 text-base sm:text-xs font-mono text-white focus:outline-none" />
+                        <span class="ml-1.5 text-xs font-mono font-bold text-slate-400 select-none shrink-0">kg</span>
                       </div>
                     </div>
                     <div>
-                      <label class="block text-xs font-semibold text-slate-300 mb-1">Valor Total da Nota</label>
+                      <label class="block text-xs font-semibold text-slate-300 mb-1">Valor Nota</label>
                       <div class="flex items-center min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 focus-within:border-amber-500">
-                        <span class="mr-2 text-xs font-mono font-bold text-slate-400 select-none shrink-0">R$</span>
-                        <input type="text" inputmode="decimal" name="valorNota" value="${
-                          ped.nfSaida ? escapeHtml(String(ped.nfSaida.valorNota || '').replace(/^R\$\s*/i, '')) : ''
-                        }" placeholder="0,00" class="w-full bg-transparent py-2 text-base sm:text-xs font-mono text-white focus:outline-none" />
+                        <span class="mr-1.5 text-xs font-mono font-bold text-slate-400 select-none shrink-0">R$</span>
+                        <input type="text" inputmode="decimal" name="valorNota" value="${escapeHtml(valorAtual)}" placeholder="48.900,00" class="w-full min-w-0 bg-transparent py-2 text-base sm:text-xs font-mono text-white focus:outline-none" />
                       </div>
                     </div>
                   </div>
                   <div class="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
                     <button type="button" onclick="state.ui.modalNfSaidaPedidoId = null; render();" class="w-full sm:w-auto min-h-[42px] px-4 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300">Cancelar</button>
-                    <button type="submit" class="w-full sm:w-auto min-h-[42px] px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950">Confirmar NF-e</button>
+                    <button type="submit" class="w-full sm:w-auto min-h-[42px] px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950">Confirmar NF-e e Lote</button>
                   </div>
                 </form>
               </div>
@@ -4533,7 +4593,7 @@
       if (state.ui.modalNovaPendenciaOpen) {
         html += `
           <div onclick="if(event.target===this) fecharModais();" class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
-            <div class="w-full sm:max-w-md max-h-[92vh] overflow-y-auto bg-slate-900 border-t sm:border border-slate-700 rounded-t-2xl sm:rounded-2xl p-4 sm:p-5 space-y-4 shadow-2xl">
+            <div class="w-full sm:max-w-lg max-h-[92vh] overflow-y-auto bg-slate-900 border-t sm:border border-slate-700 rounded-t-2xl sm:rounded-2xl p-4 sm:p-5 space-y-4 shadow-2xl">
               <div class="flex items-center justify-between">
                 <h3 class="text-base font-bold text-white">Registrar Nova Pendência</h3>
                 <button onclick="state.ui.modalNovaPendenciaOpen = false; render();" class="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
@@ -4543,16 +4603,16 @@
               <form onsubmit="adicionarPendencia(event)" class="space-y-3">
                 <div>
                   <label class="block text-xs font-semibold text-slate-300 mb-1">Título da Pendência *</label>
-                  <input type="text" name="titulo" required placeholder="Ex.: Divergência de volume na Doca R-01" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white" />
+                  <input type="text" name="titulo" required placeholder="Ex.: Divergência de volumes na NF 1234" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white" />
                 </div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
                     <label class="block text-xs font-semibold text-slate-300 mb-1">Categoria</label>
                     <select name="categoria" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white">
-                      <option value="Operacional">Operacional</option>
-                      <option value="Documental / NF">Documental / NF</option>
-                      <option value="Manutenção Doca">Manutenção Doca</option>
-                      <option value="Transporte">Transporte</option>
+                      <option value="Recebimento">Recebimento</option>
+                      <option value="Expedição">Expedição</option>
+                      <option value="Fiscal / NF-e">Fiscal / NF-e</option>
+                      <option value="Pátio / Doca">Pátio / Doca</option>
                     </select>
                   </div>
                   <div>
@@ -4563,23 +4623,23 @@
                       <option value="Baixa">Baixa</option>
                     </select>
                   </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Responsável</label>
+                    <select name="responsavelId" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white">
+                      ${usuariosAtivos
+                        .map(
+                          u =>
+                            `<option value="${escapeHtml(u.id)}" ${
+                              u.id === getUsuarioLogado().id ? 'selected' : ''
+                            }>${escapeHtml(u.nome)}</option>`
+                        )
+                        .join('')}
+                    </select>
+                  </div>
                 </div>
                 <div>
-                  <label class="block text-xs font-semibold text-slate-300 mb-1">Responsável</label>
-                  <select name="responsavelId" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white">
-                    ${usuariosAtivos
-                      .map(
-                        u =>
-                          `<option value="${escapeHtml(u.id)}" ${
-                            u.id === getUsuarioLogado().id ? 'selected' : ''
-                          }>${escapeHtml(u.nome)}</option>`
-                      )
-                      .join('')}
-                  </select>
-                </div>
-                <div>
-                  <label class="block text-xs font-semibold text-slate-300 mb-1">Descrição / Detalhes</label>
-                  <textarea name="descricao" rows="3" placeholder="Detalhes da ocorrência..." class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white"></textarea>
+                  <label class="block text-xs font-semibold text-slate-300 mb-1">Descrição Detalhada</label>
+                  <textarea name="descricao" rows="3" placeholder="Descreva a ocorrência..." class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white"></textarea>
                 </div>
                 <div class="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
                   <button type="button" onclick="state.ui.modalNovaPendenciaOpen = false; render();" class="w-full sm:w-auto min-h-[42px] px-4 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300">Cancelar</button>
@@ -4594,9 +4654,9 @@
       if (state.ui.modalNovaProgramacaoOpen) {
         html += `
           <div onclick="if(event.target===this) fecharModais();" class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
-            <div class="w-full sm:max-w-md max-h-[92vh] overflow-y-auto bg-slate-900 border-t sm:border border-slate-700 rounded-t-2xl sm:rounded-2xl p-4 sm:p-5 space-y-4 shadow-2xl">
+            <div class="w-full sm:max-w-lg max-h-[92vh] overflow-y-auto bg-slate-900 border-t sm:border border-slate-700 rounded-t-2xl sm:rounded-2xl p-4 sm:p-5 space-y-4 shadow-2xl">
               <div class="flex items-center justify-between">
-                <h3 class="text-base font-bold text-white">Nova Programação</h3>
+                <h3 class="text-base font-bold text-white">Nova Programação / Janela</h3>
                 <button onclick="state.ui.modalNovaProgramacaoOpen = false; render();" class="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
                   ${iconSvg('close', 'w-5 h-5')}
                 </button>
@@ -4605,31 +4665,31 @@
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label class="block text-xs font-semibold text-slate-300 mb-1">Janela / Horário</label>
-                    <input type="text" name="janela" placeholder="Ex.: 14:00 - 15:00" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs font-mono text-white" />
+                    <input type="text" name="janela" placeholder="Ex.: 08:30 - 09:30" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs font-mono text-white" />
                   </div>
                   <div>
-                    <label class="block text-xs font-semibold text-slate-300 mb-1">Tipo</label>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Tipo de Operação</label>
                     <select name="tipo" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white">
-                      <option value="Recebimento">Recebimento</option>
-                      <option value="Expedicao">Expedição</option>
+                      <option value="Recebimento">Recebimento (Pátio 1)</option>
+                      <option value="Expedicao">Expedição (Pátio 2)</option>
                     </select>
                   </div>
                 </div>
                 <div>
                   <label class="block text-xs font-semibold text-slate-300 mb-1">Fornecedor / Cliente *</label>
-                  <input type="text" name="fornecedor" required placeholder="Nome do fornecedor ou cliente" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white" />
+                  <input type="text" name="fornecedor" required placeholder="Razão social ou transportadora" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white" />
                 </div>
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
                     <label class="block text-xs font-semibold text-slate-300 mb-1">Pedido</label>
-                    <input type="text" name="numeroPedido" placeholder="PED-01" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs font-mono text-white" />
+                    <input type="text" name="numeroPedido" placeholder="PROG-01" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs font-mono text-white" />
                   </div>
                   <div>
-                    <label class="block text-xs font-semibold text-slate-300 mb-1">Placa</label>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Placa Prevista</label>
                     <input type="text" name="placaPrevista" placeholder="ABC-1234" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs font-mono uppercase text-white" />
                   </div>
                   <div>
-                    <label class="block text-xs font-semibold text-slate-300 mb-1">Doca</label>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Doca Prevista</label>
                     <select name="docaPrevista" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs font-mono text-white">
                       <option value="R-01">R-01</option>
                       <option value="E-01">E-01</option>
@@ -4654,23 +4714,52 @@
     }
 
     function renderToast() {
-      const t = state.ui.toast;
-      if (!t) return '';
+      if (!state.ui.toast) return '';
+      const { message, type } = state.ui.toast;
       const styles = {
         success: 'bg-emerald-950/95 border-emerald-500/60 text-emerald-200',
         error: 'bg-rose-950/95 border-rose-500/60 text-rose-200',
         info: 'bg-slate-900/95 border-amber-500/50 text-slate-100'
       };
       return `
-        <div class="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-4 z-50 sm:max-w-sm px-4 py-3 rounded-2xl border shadow-2xl text-xs font-semibold flex items-center gap-2.5 ${
-          styles[t.type] || styles.info
+        <div class="fixed bottom-4 left-3 right-3 sm:left-auto sm:right-4 sm:max-w-md z-50 px-4 py-3 rounded-2xl border shadow-2xl text-xs font-semibold flex items-center gap-2.5 ${
+          styles[type] || styles.info
         }">
           <span class="w-2 h-2 rounded-full shrink-0 ${
-            t.type === 'success' ? 'bg-emerald-400' : t.type === 'error' ? 'bg-rose-400' : 'bg-amber-400'
+            type === 'success' ? 'bg-emerald-400' : type === 'error' ? 'bg-rose-400' : 'bg-amber-400'
           }"></span>
-          <span class="break-words">${escapeHtml(t.message)}</span>
+          <span class="break-words">${escapeHtml(message)}</span>
         </div>
       `;
+    }
+
+    function renderMainContent() {
+      switch (state.ui.rotaAtiva) {
+        case 'visao-geral':
+          return renderVisaoGeral();
+        case 'aguardando-rua':
+          return renderAguardandoRua();
+        case 'pedidos-operacao':
+          return renderPedidosOperacao();
+        case 'recebimento':
+          return renderPedidosOperacao('Recebimento');
+        case 'estoque':
+          return renderEstoque();
+        case 'expedicao':
+          return renderPedidosOperacao('Expedicao');
+        case 'expedidos':
+          return renderExpedidos();
+        case 'pendencias':
+          return renderPendencias();
+        case 'programacoes':
+          return renderProgramacoes();
+        case 'funcionarios':
+          return renderFuncionarios();
+        case 'admin-usuarios':
+          return renderAdminUsuarios();
+        default:
+          return renderVisaoGeral();
+      }
     }
 
     function render() {
@@ -4678,51 +4767,15 @@
       if (!app) return;
 
       if (!state.ui.autenticado) {
-        app.innerHTML = `${renderTelaLogin()}${renderToast()}`;
+        app.innerHTML = `
+          ${renderTelaLogin()}
+          ${renderToast()}
+        `;
         return;
       }
 
-      let conteudoPagina = '';
-      switch (state.ui.rotaAtiva) {
-        case 'visao-geral':
-          conteudoPagina = renderVisaoGeral();
-          break;
-        case 'aguardando-rua':
-          conteudoPagina = renderAguardandoRua();
-          break;
-        case 'pedidos-operacao':
-          conteudoPagina = renderPedidosOperacao(null);
-          break;
-        case 'recebimento':
-          conteudoPagina = renderPedidosOperacao('Recebimento');
-          break;
-        case 'estoque':
-          conteudoPagina = renderEstoque();
-          break;
-        case 'expedicao':
-          conteudoPagina = renderPedidosOperacao('Expedicao');
-          break;
-        case 'expedidos':
-          conteudoPagina = renderExpedidos();
-          break;
-        case 'pendencias':
-          conteudoPagina = renderPendencias();
-          break;
-        case 'programacoes':
-          conteudoPagina = renderProgramacoes();
-          break;
-        case 'funcionarios':
-          conteudoPagina = renderFuncionarios();
-          break;
-        case 'admin-usuarios':
-          conteudoPagina = renderAdminUsuarios();
-          break;
-        default:
-          conteudoPagina = renderVisaoGeral();
-      }
-
       app.innerHTML = `
-        <div class="min-h-screen flex bg-slate-950 text-slate-100 overflow-x-hidden">
+        <div class="min-h-screen flex bg-slate-950 text-slate-100">
           <aside class="hidden lg:block w-72 shrink-0 sticky top-0 h-screen">
             ${renderSidebarContent()}
           </aside>
@@ -4730,9 +4783,9 @@
           ${
             state.ui.mobileMenuOpen
               ? `
-            <div class="fixed inset-0 z-40 lg:hidden flex">
-              <div onclick="state.ui.mobileMenuOpen = false; render();" class="fixed inset-0 bg-black/70 backdrop-blur-xs"></div>
-              <div class="relative w-72 max-w-[85vw] h-full z-50">
+            <div class="fixed inset-0 z-50 lg:hidden flex">
+              <div onclick="state.ui.mobileMenuOpen = false; render();" class="fixed inset-0 bg-black/75 backdrop-blur-xs"></div>
+              <div class="relative w-72 max-w-[85vw] h-full z-10">
                 ${renderSidebarContent()}
               </div>
             </div>
@@ -4742,8 +4795,8 @@
 
           <div class="flex-1 flex flex-col min-w-0">
             ${renderTopbar()}
-            <main class="flex-1 p-3.5 sm:p-6 max-w-7xl w-full mx-auto min-w-0">
-              ${conteudoPagina}
+            <main class="flex-1 p-3 sm:p-6 max-w-7xl w-full mx-auto">
+              ${renderMainContent()}
             </main>
           </div>
         </div>
@@ -4757,32 +4810,19 @@
 
     document.addEventListener('keydown', e => {
       if (e.key === 'Escape') {
-        if (state.ui.mobileMenuOpen) {
-          state.ui.mobileMenuOpen = false;
-          render();
+        if (state.ui.tvMode.enabled) {
+          toggleTvMode();
           return;
         }
-        if (
-          state.ui.modalBriefingOpen ||
-          state.ui.modalNovaRuaOpen ||
-          state.ui.modalNovoPedidoOpen ||
-          state.ui.modalNfSaidaPedidoId ||
-          state.ui.modalNovaPendenciaOpen ||
-          state.ui.modalNovaProgramacaoOpen ||
-          state.ui.passagem
-        ) {
-          fecharModais();
-        }
+        fecharModais();
       }
     });
 
-    window.addEventListener('DOMContentLoaded', () => {
-      saveState(true);
-      render();
-      if (getDriveApiUrl()) {
-        sincronizarDoDrive(true);
-      }
-    });
+    render();
+
+    if (getDriveApiUrl()) {
+      sincronizarDoDrive(true);
+    }
   </script>
 </body>
 </html>
