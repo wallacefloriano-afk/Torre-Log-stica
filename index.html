@@ -217,6 +217,7 @@
           { id: 'E-03', patio: 'Patio 2 - Expedicao', codigo: 'E-03', status: 'Livre', pedidoId: null, observacao: '' }
         ],
         pedidos: [],
+        estoque: [],
         aguardandoRua: [],
         pendencias: [],
         programacoes: [],
@@ -240,6 +241,7 @@
           modalBriefingOpen: false,
           modalNovoPedidoOpen: false,
           novoPedidoTipoForm: 'Expedicao',
+          modalNovoEstoqueOpen: false,
           modalNovaRuaOpen: false,
           modalNovaPendenciaOpen: false,
           modalNovaProgramacaoOpen: false,
@@ -271,7 +273,8 @@
             pendenciaStatus: 'TODAS',
             usuarioBusca: '',
             funcionarioBusca: '',
-            funcionarioTurno: 'TODOS'
+            funcionarioTurno: 'TODOS',
+            estoqueBusca: ''
           }
         }
       };
@@ -294,6 +297,7 @@
           sessao: { ...base.sessao, ...(parsed.sessao || {}) },
           docas: Array.isArray(parsed.docas) && parsed.docas.length === 4 ? parsed.docas : base.docas,
           pedidos: Array.isArray(parsed.pedidos) ? parsed.pedidos : [],
+          estoque: Array.isArray(parsed.estoque) ? parsed.estoque : [],
           aguardandoRua: Array.isArray(parsed.aguardandoRua) ? parsed.aguardandoRua : [],
           pendencias: Array.isArray(parsed.pendencias) ? parsed.pendencias : [],
           programacoes: Array.isArray(parsed.programacoes) ? parsed.programacoes : [],
@@ -352,6 +356,7 @@
         sessao: state.sessao,
         docas: state.docas,
         pedidos: state.pedidos,
+        estoque: state.estoque,
         aguardandoRua: state.aguardandoRua,
         pendencias: state.pendencias,
         programacoes: state.programacoes,
@@ -388,6 +393,7 @@
           sessao: state.sessao,
           docas: state.docas,
           pedidos: state.pedidos,
+          estoque: state.estoque,
           aguardandoRua: state.aguardandoRua,
           pendencias: state.pendencias,
           programacoes: state.programacoes,
@@ -448,6 +454,7 @@
           }
           state.docas = dadosNuvem.docas.length === 4 ? dadosNuvem.docas : base.docas;
           state.pedidos = Array.isArray(dadosNuvem.pedidos) ? dadosNuvem.pedidos : [];
+          state.estoque = Array.isArray(dadosNuvem.estoque) ? dadosNuvem.estoque : [];
           state.aguardandoRua = Array.isArray(dadosNuvem.aguardandoRua) ? dadosNuvem.aguardandoRua : [];
           state.pendencias = Array.isArray(dadosNuvem.pendencias) ? dadosNuvem.pendencias : [];
           state.programacoes = Array.isArray(dadosNuvem.programacoes) ? dadosNuvem.programacoes : [];
@@ -580,6 +587,7 @@
         dashboard: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/></svg>`,
         truck: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 17a2 2 0 11-4 0 2 2 0 014 0zM19 17a2 2 0 11-4 0 2 2 0 014 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0"/></svg>`,
         orders: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"/></svg>`,
+        estoque: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>`,
         expedited: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>`,
         alert: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>`,
         calendar: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>`,
@@ -1112,6 +1120,8 @@
         etapa: 'Adentrar Cavalo na Doca',
         status: 'Em Operacao',
         turno: state.sessao.turnoAtivo,
+        dataRecebimento: isRecebimento ? agoraFormatado() : '',
+        dataDescarregamento: '',
         responsavelRecebimentoId: isRecebimento ? usuarioLogado.id : '',
         responsavelConferenciaId: '',
         nfSaida: null,
@@ -1182,6 +1192,8 @@
         etapa: temDadosNfExp && nfExp ? 'NF-e Emitida — Pronto p/ Expedir' : 'Adentrar Cavalo na Doca',
         status: 'Em Operacao',
         turno: state.sessao.turnoAtivo,
+        dataRecebimento: tipo === 'Recebimento' ? agoraFormatado() : '',
+        dataDescarregamento: '',
         responsavelRecebimentoId: tipo === 'Recebimento' ? respRecId : '',
         responsavelConferenciaId: tipo === 'Recebimento' ? respConfId : '',
         nfSaida: temDadosNfExp
@@ -1219,11 +1231,51 @@
       showToast('Responsável atualizado.', 'info');
     }
 
+    function agoraFormatado() {
+      return new Date().toLocaleString('pt-BR', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+    }
+
+    function hojeInputDate() {
+      const d = new Date();
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+
+    function formatarDataBr(valor) {
+      if (!valor) return '—';
+      if (/^\d{4}-\d{2}-\d{2}$/.test(valor)) {
+        const [y, m, d] = valor.split('-');
+        return `${d}/${m}/${y}`;
+      }
+      return valor;
+    }
+
     function avancarEtapaRecebimento(pedidoId, proximaEtapa) {
       const ped = state.pedidos.find(p => p.id === pedidoId);
       if (!ped) return;
 
+      if (proximaEtapa === 'Adentrar Cavalo na Doca' && !ped.dataRecebimento) {
+        ped.dataRecebimento = agoraFormatado();
+      }
+      if (proximaEtapa === 'Iniciar Descarregamento') {
+        if (!ped.dataRecebimento) ped.dataRecebimento = agoraFormatado();
+        ped.dataDescarregamento = agoraFormatado();
+      }
+
       if (proximaEtapa === 'Concluir Recebimento / Liberar Doca') {
+        const agora = agoraFormatado();
+        if (!ped.dataRecebimento) ped.dataRecebimento = agora;
+        if (!ped.dataDescarregamento) ped.dataDescarregamento = agora;
+        const respEstocouId = ped.responsavelConferenciaId || ped.responsavelRecebimentoId || getUsuarioLogado().id;
+
         ped.status = 'Concluido';
         ped.etapa = 'Recebimento Concluído';
         if (ped.docaId) {
@@ -1235,9 +1287,26 @@
           }
           ped.docaId = null;
         }
+
+        state.estoque.unshift({
+          id: uid('est'),
+          codigoPedido: ped.codigo,
+          material: ped.observacao ? `${ped.codigo} (${ped.observacao})` : `Carga Recebida • Pedido ${ped.codigo}`,
+          lote: '',
+          quantidade: '1 Carga',
+          endereco: 'Pulmão / Recebimento',
+          fornecedor: ped.transportadora || 'Não informado',
+          placa: ped.placa || '—',
+          dataRecebimento: ped.dataRecebimento,
+          dataDescarregamento: ped.dataDescarregamento,
+          responsavelEstocouId: respEstocouId,
+          turno: state.sessao.turnoAtivo,
+          observacao: ped.observacao || ''
+        });
+
         saveState();
         render();
-        showToast(`Recebimento do pedido ${ped.codigo} concluído e doca liberada!`, 'success');
+        showToast(`Recebimento ${ped.codigo} concluído, doca liberada e item lançado no Estoque!`, 'success');
         return;
       }
 
@@ -2043,6 +2112,7 @@
         return;
       }
       state.pedidos = [];
+      state.estoque = [];
       state.aguardandoRua = [];
       state.pendencias = [];
       state.programacoes = [];
@@ -2069,6 +2139,7 @@
         sessao: state.sessao,
         docas: state.docas,
         pedidos: state.pedidos,
+        estoque: state.estoque,
         aguardandoRua: state.aguardandoRua,
         pendencias: state.pendencias,
         programacoes: state.programacoes,
@@ -2098,6 +2169,7 @@
           if (Array.isArray(data.funcionarios)) state.funcionarios = data.funcionarios;
           if (Array.isArray(data.docas) && data.docas.length === 4) state.docas = data.docas;
           if (Array.isArray(data.pedidos)) state.pedidos = data.pedidos;
+          if (Array.isArray(data.estoque)) state.estoque = data.estoque;
           if (Array.isArray(data.aguardandoRua)) state.aguardandoRua = data.aguardandoRua;
           if (Array.isArray(data.pendencias)) state.pendencias = data.pendencias;
           if (Array.isArray(data.programacoes)) state.programacoes = data.programacoes;
@@ -2137,6 +2209,7 @@
         { id: 'aguardando-rua', label: 'Aguardando na Rua', icon: 'truck', badge: state.aguardandoRua.length },
         { id: 'pedidos-operacao', label: 'Pedidos em Operação', icon: 'orders', badge: pedidosEmOp.length },
         { id: 'recebimento', label: 'Recebimento (P1)', icon: 'orders', badge: recEmOp.length },
+        { id: 'estoque', label: 'Estoque', icon: 'estoque', badge: state.estoque.length },
         { id: 'expedicao', label: 'Expedição (P2)', icon: 'truck', badge: expEmOp.length },
         { id: 'expedidos', label: 'Expedidos', icon: 'expedited', badge: expedidos.length },
         { id: 'pendencias', label: 'Pendências', icon: 'alert', badge: pendAbertas.length },
@@ -2282,6 +2355,7 @@
         'aguardando-rua': 'Aguardando Carregamento / Fila de Rua',
         'pedidos-operacao': 'Pedidos em Separação / Operação',
         'recebimento': 'Recebimento • Pátio 1 (Doca R-01)',
+        'estoque': 'Estoque • Materiais Recebidos & Armazenados',
         'expedicao': 'Expedição • Pátio 2 (Docas E-01 a E-03)',
         'expedidos': 'Veículos & Pedidos Expedidos',
         'pendencias': 'Pendências Operacionais',
@@ -2803,6 +2877,193 @@
               : `
             <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
               ${filtrados.map(renderCardPedidoOperacao).join('')}
+            </div>
+          `
+          }
+        </div>
+      `;
+    }
+
+
+    // =========================================================================
+    // ESTOQUE (RECEBIMENTO, DESCARREGAMENTO E RESPONSÁVEL PELA ESTOCAGEM)
+    // =========================================================================
+
+    function adicionarItemEstoque(e) {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const material = (fd.get('material') || '').trim();
+      const codigoPedido = (fd.get('codigoPedido') || '').trim();
+      const lote = (fd.get('lote') || '').trim();
+      const quantidade = (fd.get('quantidade') || '').trim();
+      const endereco = (fd.get('endereco') || '').trim();
+      const fornecedor = (fd.get('fornecedor') || '').trim();
+      const placa = (fd.get('placa') || '').trim().toUpperCase();
+      const dataRecebimento = (fd.get('dataRecebimento') || '').trim();
+      const dataDescarregamento = (fd.get('dataDescarregamento') || '').trim();
+      const responsavelEstocouId = fd.get('responsavelEstocouId') || getUsuarioLogado().id;
+      const observacao = (fd.get('observacao') || '').trim();
+
+      if (!material || !dataRecebimento || !dataDescarregamento || !responsavelEstocouId) {
+        showToast('Preencha Material, Data de Recebimento, Data de Descarregamento e Responsável.', 'error');
+        return;
+      }
+
+      state.estoque.unshift({
+        id: uid('est'),
+        codigoPedido: codigoPedido || `EST-${Math.floor(1000 + Math.random() * 9000)}`,
+        material,
+        lote,
+        quantidade: quantidade || '—',
+        endereco: endereco || 'Geral',
+        fornecedor: fornecedor || 'Não informado',
+        placa: placa || '—',
+        dataRecebimento: formatarDataBr(dataRecebimento),
+        dataDescarregamento: formatarDataBr(dataDescarregamento),
+        responsavelEstocouId,
+        turno: state.sessao.turnoAtivo,
+        observacao
+      });
+
+      state.ui.modalNovoEstoqueOpen = false;
+      saveState();
+      render();
+      showToast(`Material "${material}" registrado no Estoque!`, 'success');
+    }
+
+    function atualizarResponsavelEstoque(itemId, novoRespId) {
+      const item = state.estoque.find(i => i.id === itemId);
+      if (!item) return;
+      item.responsavelEstocouId = novoRespId;
+      saveState();
+      render();
+      showToast('Responsável pela estocagem atualizado.', 'info');
+    }
+
+    function removerItemEstoque(itemId) {
+      state.estoque = state.estoque.filter(i => i.id !== itemId);
+      saveState();
+      render();
+      showToast('Registro removido do estoque.', 'info');
+    }
+
+    function renderEstoque() {
+      const busca = (state.ui.filtros.estoqueBusca || '').trim().toLowerCase();
+      const usuariosAtivos = getUsuariosAtivos();
+      const lista = state.estoque.filter(item => {
+        if (!busca) return true;
+        const respNome = getNomeUsuario(item.responsavelEstocouId).toLowerCase();
+        return (
+          String(item.material || '').toLowerCase().includes(busca) ||
+          String(item.codigoPedido || '').toLowerCase().includes(busca) ||
+          String(item.lote || '').toLowerCase().includes(busca) ||
+          String(item.endereco || '').toLowerCase().includes(busca) ||
+          String(item.fornecedor || '').toLowerCase().includes(busca) ||
+          String(item.placa || '').toLowerCase().includes(busca) ||
+          respNome.includes(busca)
+        );
+      });
+
+      return `
+        <div class="space-y-4 sm:space-y-5">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 class="text-base font-bold text-white">Controle de Estoque (${state.estoque.length})</h2>
+              <p class="text-xs text-slate-400">
+                Materiais recebidos, datas de recebimento e descarregamento e responsável pela estocagem.
+              </p>
+            </div>
+
+            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+              <input
+                type="text"
+                value="${escapeHtml(state.ui.filtros.estoqueBusca || '')}"
+                oninput="state.ui.filtros.estoqueBusca = this.value; render();"
+                placeholder="Buscar material, pedido, lote ou responsável..."
+                class="w-full sm:w-64 min-h-[40px] bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white focus:outline-none focus:border-amber-500"
+              />
+              <button onclick="state.ui.modalNovoEstoqueOpen = true; render();" class="min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition shrink-0">
+                ${iconSvg('plus', 'w-4 h-4')}
+                <span>Registrar Estocagem</span>
+              </button>
+            </div>
+          </div>
+
+          ${
+            lista.length === 0
+              ? `
+            <div class="p-8 sm:p-10 rounded-2xl bg-slate-900/60 border border-dashed border-slate-800 text-center space-y-2">
+              <div class="text-sm font-semibold text-slate-300">Nenhum material registrado no estoque</div>
+              <p class="text-xs text-slate-500">
+                Ao concluir um Recebimento no Pátio 1 o item entra automaticamente aqui, ou clique em "Registrar Estocagem".
+              </p>
+            </div>
+          `
+              : `
+            <div class="table-scroll overflow-x-auto rounded-2xl bg-slate-900 border border-slate-800">
+              <table class="w-full min-w-[820px] text-left text-xs">
+                <thead class="bg-slate-950 text-slate-400 uppercase font-mono border-b border-slate-800">
+                  <tr>
+                    <th class="px-4 py-3">Pedido / NF</th>
+                    <th class="px-4 py-3">Material / Lote</th>
+                    <th class="px-4 py-3">Qtd. / Endereço</th>
+                    <th class="px-4 py-3">Data Recebimento</th>
+                    <th class="px-4 py-3">Data Descarregamento</th>
+                    <th class="px-4 py-3">Responsável que Estocou</th>
+                    <th class="px-4 py-3 text-right">Ações</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-800/80">
+                  ${lista
+                    .map(
+                      item => `
+                    <tr class="hover:bg-slate-800/40">
+                      <td class="px-4 py-3 font-mono font-bold text-amber-400">
+                        <div>${escapeHtml(item.codigoPedido || '—')}</div>
+                        ${item.placa && item.placa !== '—' ? `<div class="text-[11px] text-slate-400 font-normal">Placa: ${escapeHtml(item.placa)}</div>` : ''}
+                      </td>
+                      <td class="px-4 py-3">
+                        <div class="font-bold text-white">${escapeHtml(item.material)}</div>
+                        <div class="text-[11px] text-slate-400">
+                          ${item.lote ? `Lote: <span class="font-mono text-amber-300">${escapeHtml(item.lote)}</span> • ` : ''}
+                          Forn.: ${escapeHtml(item.fornecedor || '—')}
+                        </div>
+                      </td>
+                      <td class="px-4 py-3">
+                        <div class="font-semibold text-slate-200">${escapeHtml(item.quantidade || '—')}</div>
+                        <div class="text-[11px] font-mono text-sky-300">${escapeHtml(item.endereco || 'Geral')}</div>
+                      </td>
+                      <td class="px-4 py-3 font-mono text-sky-300 font-semibold whitespace-nowrap">
+                        ${escapeHtml(formatarDataBr(item.dataRecebimento))}
+                      </td>
+                      <td class="px-4 py-3 font-mono text-emerald-300 font-semibold whitespace-nowrap">
+                        ${escapeHtml(formatarDataBr(item.dataDescarregamento))}
+                      </td>
+                      <td class="px-4 py-3">
+                        <select
+                          onchange="atualizarResponsavelEstoque('${item.id}', this.value)"
+                          class="min-h-[36px] bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1 text-xs font-semibold text-emerald-300 focus:outline-none focus:border-amber-500"
+                        >
+                          ${usuariosAtivos
+                            .map(
+                              u => `<option value="${escapeHtml(u.id)}" ${
+                                u.id === item.responsavelEstocouId ? 'selected' : ''
+                              }>${escapeHtml(u.nome)}</option>`
+                            )
+                            .join('')}
+                        </select>
+                      </td>
+                      <td class="px-4 py-3 text-right whitespace-nowrap">
+                        <button onclick="removerItemEstoque('${item.id}')" title="Remover do estoque" class="p-2 rounded-lg bg-slate-800 hover:bg-rose-950 text-slate-400 hover:text-rose-300 align-middle">
+                          ${iconSvg('trash', 'w-3.5 h-3.5')}
+                        </button>
+                      </td>
+                    </tr>
+                  `
+                    )
+                    .join('')}
+                </tbody>
+              </table>
             </div>
           `
           }
@@ -3446,6 +3707,7 @@
       state.ui.modalBriefingOpen = false;
       state.ui.modalNovaRuaOpen = false;
       state.ui.modalNovoPedidoOpen = false;
+      state.ui.modalNovoEstoqueOpen = false;
       state.ui.modalNfSaidaPedidoId = null;
       state.ui.modalNovaPendenciaOpen = false;
       state.ui.modalNovaProgramacaoOpen = false;
@@ -3648,6 +3910,93 @@
                 <div class="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
                   <button type="button" onclick="state.ui.modalNovoPedidoOpen = false; render();" class="w-full sm:w-auto min-h-[42px] px-4 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300">Cancelar</button>
                   <button type="submit" class="w-full sm:w-auto min-h-[42px] px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950">Criar Pedido</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        `;
+      }
+
+
+      if (state.ui.modalNovoEstoqueOpen) {
+        const hoje = hojeInputDate();
+        html += `
+          <div onclick="if(event.target===this) fecharModais();" class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+            <div class="w-full sm:max-w-lg max-h-[92vh] overflow-y-auto bg-slate-900 border-t sm:border border-slate-700 rounded-t-2xl sm:rounded-2xl p-4 sm:p-5 space-y-4 shadow-2xl">
+              <div class="flex items-center justify-between">
+                <h3 class="text-base font-bold text-white">Registrar Material em Estoque</h3>
+                <button onclick="state.ui.modalNovoEstoqueOpen = false; render();" class="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
+                  ${iconSvg('close', 'w-5 h-5')}
+                </button>
+              </div>
+              <form onsubmit="adicionarItemEstoque(event)" class="space-y-3">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-300 mb-1">Material / Produto *</label>
+                  <input type="text" name="material" required placeholder="Ex.: Bobina Stretch 500mm / Caixa Papelão" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white focus:outline-none focus:border-amber-500" />
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Pedido / NF</label>
+                    <input type="text" name="codigoPedido" placeholder="Ex.: NF-9821" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs font-mono text-white" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Lote</label>
+                    <input type="text" name="lote" placeholder="Ex.: LT-2026-12" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs font-mono text-amber-300" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Quantidade</label>
+                    <input type="text" name="quantidade" placeholder="Ex.: 24 Pallets" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white" />
+                  </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label class="block text-xs font-semibold text-sky-300 mb-1">Data de Recebimento *</label>
+                    <input type="date" name="dataRecebimento" required value="${hoje}" class="w-full min-h-[42px] bg-slate-950 border border-sky-500/40 rounded-xl px-3 py-2 text-base sm:text-xs font-mono text-white" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-emerald-300 mb-1">Data de Descarregamento *</label>
+                    <input type="date" name="dataDescarregamento" required value="${hoje}" class="w-full min-h-[42px] bg-slate-950 border border-emerald-500/40 rounded-xl px-3 py-2 text-base sm:text-xs font-mono text-white" />
+                  </div>
+                </div>
+
+                <div>
+                  <label class="block text-xs font-semibold text-amber-300 mb-1">Responsável que Estocou *</label>
+                  <select name="responsavelEstocouId" required class="w-full min-h-[42px] bg-slate-950 border border-amber-500/40 rounded-xl px-3 py-2 text-base sm:text-xs text-white">
+                    ${usuariosAtivos
+                      .map(
+                        u => `<option value="${escapeHtml(u.id)}" ${
+                          u.id === getUsuarioLogado().id ? 'selected' : ''
+                        }>${escapeHtml(u.nome)} (${escapeHtml(u.cargo)})</option>`
+                      )
+                      .join('')}
+                  </select>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Endereço / Rua</label>
+                    <input type="text" name="endereco" placeholder="Ex.: Rua B • PP-04" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs font-mono text-white" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Fornecedor</label>
+                    <input type="text" name="fornecedor" placeholder="Fornecedor" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Placa</label>
+                    <input type="text" name="placa" placeholder="ABC-1D23" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs font-mono uppercase text-white" />
+                  </div>
+                </div>
+
+                <div>
+                  <label class="block text-xs font-semibold text-slate-300 mb-1">Observação</label>
+                  <input type="text" name="observacao" placeholder="Opcional" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white" />
+                </div>
+
+                <div class="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
+                  <button type="button" onclick="state.ui.modalNovoEstoqueOpen = false; render();" class="w-full sm:w-auto min-h-[42px] px-4 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300">Cancelar</button>
+                  <button type="submit" class="w-full sm:w-auto min-h-[42px] px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950">Salvar no Estoque</button>
                 </div>
               </form>
             </div>
@@ -3883,6 +4232,9 @@
           break;
         case 'recebimento':
           conteudoPagina = renderPedidosOperacao('Recebimento');
+          break;
+        case 'estoque':
+          conteudoPagina = renderEstoque();
           break;
         case 'expedicao':
           conteudoPagina = renderPedidosOperacao('Expedicao');
