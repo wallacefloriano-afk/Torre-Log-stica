@@ -602,6 +602,7 @@
         tv: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>`,
         cloud: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z"/></svg>`,
         refresh: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>`,
+        printer: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>`,
         menu: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>`,
         close: `<svg class="${cls}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>`
       };
@@ -1152,7 +1153,7 @@
       const respRecId = fd.get('responsavelRecebimentoId') || '';
       const respConfId = fd.get('responsavelConferenciaId') || '';
       const nfExp = (fd.get('nfExpedicao') || '').trim();
-      const loteExp = (fd.get('loteExpedicao') || '').trim();
+      const loteExp = (fd.get('loteExpedicao') || '').replace(/\D+/g, '').trim();
 
       if (!placa || !motorista) {
         showToast('Informe Placa e Motorista.', 'error');
@@ -1340,10 +1341,10 @@
 
       const fd = new FormData(e.target);
       const numeroNfe = (fd.get('numeroNfe') || '').trim();
-      const lote = (fd.get('lote') || '').trim();
+      const lote = (fd.get('lote') || '').replace(/\D+/g, '').trim();
       const serie = (fd.get('serie') || '').trim() || '1';
-      const pesoBruto = (fd.get('pesoBruto') || '').trim();
-      const valorNota = (fd.get('valorNota') || '').trim();
+      const pesoBrutoRaw = (fd.get('pesoBruto') || '').trim().replace(/\s*kg$/i, '').trim();
+      const valorNotaRaw = (fd.get('valorNota') || '').trim().replace(/^R\$\s*/i, '').trim();
 
       if (!numeroNfe) {
         showToast('Informe o Número da NF-e.', 'error');
@@ -1354,8 +1355,8 @@
         numeroNfe,
         lote,
         serie,
-        pesoBruto: pesoBruto || '0 kg',
-        valorNota: valorNota || 'R$ 0,00',
+        pesoBruto: `${pesoBrutoRaw || '0'} kg`,
+        valorNota: `R$ ${valorNotaRaw || '0,00'}`,
         emitidaEmTurno: state.sessao.turnoAtivo
       };
       ped.etapa = 'NF-e Emitida — Pronto p/ Expedir';
@@ -1680,6 +1681,311 @@
       saveState();
     }
 
+    function imprimirListaPresenca() {
+      const busca = (state.ui.filtros.funcionarioBusca || '').trim().toLowerCase();
+      const turnoFiltro = state.ui.filtros.funcionarioTurno || 'TODOS';
+      const ativos = state.funcionarios.filter(f => f.ativo !== false);
+      const filtrados = ativos.filter(f => {
+        const matchTurno = turnoFiltro === 'TODOS' ? true : f.turno === turnoFiltro;
+        const matchBusca = !busca
+          ? true
+          : f.nome.toLowerCase().includes(busca) ||
+            String(f.matricula).toLowerCase().includes(busca) ||
+            String(f.cargo).toLowerCase().includes(busca);
+        return matchTurno && matchBusca;
+      });
+
+      const presentes = filtrados.filter(f => f.presenca === 'Presente').length;
+      const ausentes = filtrados.filter(f => f.presenca === 'Ausente').length;
+      const afastados = filtrados.filter(f => f.presenca === 'Afastado').length;
+      const ferias = filtrados.filter(f => f.presenca === 'Férias').length;
+
+      const usuario = getUsuarioLogado();
+      const dataHora = new Date().toLocaleString('pt-BR', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+      const dataHoje = new Date().toLocaleDateString('pt-BR');
+      const tituloTurno = turnoFiltro === 'TODOS' ? 'Todos os Turnos (T1 / T2 / T3)' : `Turno ${turnoFiltro}`;
+
+      const linhas = filtrados
+        .map((f, idx) => {
+          const st = f.presenca || 'Presente';
+          const badgeClass =
+            st === 'Presente'
+              ? 'st-presente'
+              : st === 'Ausente'
+              ? 'st-ausente'
+              : st === 'Afastado'
+              ? 'st-afastado'
+              : 'st-ferias';
+          return `
+            <tr>
+              <td class="c-num">${idx + 1}</td>
+              <td class="c-mat">${escapeHtml(f.matricula)}</td>
+              <td class="c-nome">${escapeHtml(f.nome)}</td>
+              <td>${escapeHtml(f.cargo)}</td>
+              <td class="c-turno">${escapeHtml(f.turno)}</td>
+              <td class="c-status"><span class="badge ${badgeClass}">${escapeHtml(st)}</span></td>
+              <td>${escapeHtml(f.observacao || '—')}</td>
+            </tr>
+          `;
+        })
+        .join('');
+
+      const printHtml = `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <title>Lista de Presença - ${escapeHtml(tituloTurno)} (${escapeHtml(dataHoje)})</title>
+  <style>
+    @page { size: A4 portrait; margin: 14mm; }
+    * { box-sizing: border-box; }
+    body {
+      font-family: Arial, Helvetica, sans-serif;
+      color: #0f172a;
+      margin: 0;
+      padding: 0;
+      font-size: 11px;
+      line-height: 1.35;
+    }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      border-bottom: 2px solid #0f172a;
+      padding-bottom: 10px;
+      margin-bottom: 12px;
+    }
+    .brand-sub {
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #b45309;
+    }
+    .title {
+      font-size: 18px;
+      font-weight: 800;
+      margin: 2px 0;
+      color: #0f172a;
+    }
+    .subtitle {
+      font-size: 11px;
+      color: #475569;
+    }
+    .meta {
+      text-align: right;
+      font-size: 10px;
+      color: #334155;
+    }
+    .meta strong { color: #0f172a; }
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .kpi {
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      padding: 7px 9px;
+      background: #f8fafc;
+    }
+    .kpi-label {
+      font-size: 9px;
+      text-transform: uppercase;
+      font-weight: 700;
+      color: #64748b;
+    }
+    .kpi-val {
+      font-size: 16px;
+      font-weight: 800;
+      margin-top: 2px;
+      color: #0f172a;
+    }
+    .kpi-ok .kpi-val { color: #047857; }
+    .kpi-no .kpi-val { color: #be123c; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 18px;
+    }
+    th {
+      background: #0f172a;
+      color: #ffffff;
+      font-size: 9.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 7px 8px;
+      text-align: left;
+      border: 1px solid #0f172a;
+    }
+    td {
+      padding: 6px 8px;
+      border: 1px solid #cbd5e1;
+      vertical-align: middle;
+    }
+    tr:nth-child(even) td { background: #f8fafc; }
+    .c-num, .c-turno, .c-status { text-align: center; }
+    .c-mat { font-family: monospace; font-weight: 700; }
+    .c-nome { font-weight: 700; }
+    .badge {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 4px;
+      font-size: 9.5px;
+      font-weight: 700;
+      border: 1px solid transparent;
+    }
+    .st-presente { background: #d1fae5; color: #065f46; border-color: #6ee7b7; }
+    .st-ausente { background: #ffe4e6; color: #9f1239; border-color: #fda4af; }
+    .st-afastado { background: #fef3c7; color: #92400e; border-color: #fcd34d; }
+    .st-ferias { background: #e0f2fe; color: #075985; border-color: #7dd3fc; }
+    .signatures {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 28px;
+      margin-top: 28px;
+      page-break-inside: avoid;
+    }
+    .sig-box {
+      border-top: 1px solid #0f172a;
+      padding-top: 5px;
+      text-align: center;
+      font-size: 10px;
+      color: #334155;
+    }
+    .footer-note {
+      margin-top: 14px;
+      font-size: 9px;
+      color: #64748b;
+      text-align: center;
+    }
+    .no-print-bar {
+      background: #0f172a;
+      color: #fff;
+      padding: 10px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+    .no-print-bar button {
+      background: #f59e0b;
+      color: #0f172a;
+      border: none;
+      padding: 7px 14px;
+      border-radius: 6px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    @media print {
+      .no-print-bar { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="no-print-bar">
+    <span>Pré-visualização de Impressão • Relatório de Presença</span>
+    <button onclick="window.print()">Imprimir / Salvar PDF</button>
+  </div>
+
+  <div class="header">
+    <div>
+      <div class="brand-sub">Torre de Controle Logística • Controle Operacional</div>
+      <div class="title">Relatório de Presença Diária</div>
+      <div class="subtitle">Filtro aplicado: <strong>${escapeHtml(tituloTurno)}</strong>${
+        busca ? ` • Busca: "${escapeHtml(busca)}"` : ''
+      }</div>
+    </div>
+    <div class="meta">
+      <div><strong>Data:</strong> ${escapeHtml(dataHoje)}</div>
+      <div><strong>Turno Ativo:</strong> ${escapeHtml(state.sessao.turnoAtivo)}</div>
+      <div><strong>Emitido por:</strong> ${escapeHtml(usuario.nome)} (${escapeHtml(usuario.matricula)})</div>
+      <div><strong>Emissão:</strong> ${escapeHtml(dataHora)}</div>
+    </div>
+  </div>
+
+  <div class="kpis">
+    <div class="kpi">
+      <div class="kpi-label">Total Listado</div>
+      <div class="kpi-val">${filtrados.length}</div>
+    </div>
+    <div class="kpi kpi-ok">
+      <div class="kpi-label">Presentes</div>
+      <div class="kpi-val">${presentes}</div>
+    </div>
+    <div class="kpi kpi-no">
+      <div class="kpi-label">Ausentes</div>
+      <div class="kpi-val">${ausentes}</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Afastados</div>
+      <div class="kpi-val">${afastados}</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Férias</div>
+      <div class="kpi-val">${ferias}</div>
+    </div>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th style="width: 34px; text-align: center;">#</th>
+        <th style="width: 75px;">Matrícula</th>
+        <th>Funcionário</th>
+        <th>Cargo</th>
+        <th style="width: 55px; text-align: center;">Turno</th>
+        <th style="width: 90px; text-align: center;">Status</th>
+        <th>Observação</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${
+        linhas ||
+        '<tr><td colspan="7" style="text-align:center; padding: 14px; color: #64748b;">Nenhum funcionário encontrado para o filtro selecionado.</td></tr>'
+      }
+    </tbody>
+  </table>
+
+  <div class="signatures">
+    <div class="sig-box">
+      <strong>${escapeHtml(usuario.nome)}</strong><br />
+      Responsável pelo Preenchimento (Matrícula ${escapeHtml(usuario.matricula)})
+    </div>
+    <div class="sig-box">
+      <strong>Visto / Conferência</strong><br />
+      Supervisor / Coordenador de Logística
+    </div>
+  </div>
+
+  <div class="footer-note">
+    Documento gerado automaticamente pelo sistema Torre de Controle Logística em ${escapeHtml(dataHora)}.
+  </div>
+
+  <script>
+    window.addEventListener('load', function () {
+      setTimeout(function () { window.print(); }, 250);
+    });
+  <\/script>
+</body>
+</html>`;
+
+      const win = window.open('', '_blank', 'width=920,height=780');
+      if (!win) {
+        showToast('Pop-up bloqueado pelo navegador. Libere pop-ups para imprimir o relatório.', 'error');
+        return;
+      }
+      win.document.open();
+      win.document.write(printHtml);
+      win.document.close();
+    }
+
     function renderFuncionarios() {
       const tab = state.ui.funcionariosTab || 'presenca';
       const form = state.ui.funcionarioEmForm;
@@ -1865,6 +2171,10 @@
                     placeholder="Buscar nome, matrícula ou cargo..."
                     class="w-full sm:w-56 min-h-[40px] bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white focus:outline-none focus:border-amber-500"
                   />
+                  <button onclick="imprimirListaPresenca()" class="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold transition shrink-0">
+                    ${iconSvg('printer', 'w-4 h-4')}
+                    <span>Imprimir Presenças</span>
+                  </button>
                   <button onclick="limparFormFuncionario(); state.ui.funcionariosTab = 'cadastro'; render();" class="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition shrink-0">
                     ${iconSvg('plus', 'w-4 h-4')}
                     <span>Novo Funcionário</span>
@@ -2669,6 +2979,20 @@
 
     function renderCardPedidoOperacao(ped) {
       const usuariosAtivos = getUsuariosAtivos();
+      const funcsAtivos = state.funcionarios.filter(f => f.ativo !== false);
+      const opcoesResponsaveis = [
+        ...usuariosAtivos.map(u => ({
+          id: u.id,
+          label: `${u.nome} • ${u.cargo || u.perfil} (${u.turno})`
+        })),
+        ...funcsAtivos
+          .filter(f => !usuariosAtivos.some(u => u.nome.toLowerCase() === f.nome.toLowerCase()))
+          .map(f => ({
+            id: f.id,
+            label: `${f.nome} • ${f.cargo} (${f.turno})`
+          }))
+      ];
+
       const doca = ped.docaId ? state.docas.find(d => d.id === ped.docaId) : null;
 
       const etapasRecebimento = [
@@ -2689,6 +3013,11 @@
 
       const isRec = ped.tipo === 'Recebimento';
       const listaEtapas = isRec ? etapasRecebimento : etapasExpedicao;
+      const idxAtual = listaEtapas.indexOf(ped.etapa);
+      const proximaEtapa =
+        idxAtual >= 0 && idxAtual < listaEtapas.length - 1 ? listaEtapas[idxAtual + 1] : null;
+      const percentualFluxo =
+        idxAtual >= 0 ? Math.round(((idxAtual + 1) / listaEtapas.length) * 100) : 15;
 
       return `
         <div class="p-4 sm:p-5 rounded-2xl bg-slate-900 border ${
@@ -2717,20 +3046,46 @@
             </div>
           </div>
 
-          <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 flex flex-wrap items-center justify-between gap-2">
-            <div class="text-xs break-words">
-              <span class="text-slate-400">Etapa atual:</span>
-              <strong class="text-emerald-400 ml-1">${escapeHtml(ped.etapa)}</strong>
+          <div class="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-2.5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div class="text-xs break-words">
+                <span class="text-slate-400">Etapa atual:</span>
+                <strong class="text-emerald-400 ml-1">${escapeHtml(ped.etapa)}</strong>
+                <span class="ml-2 font-mono text-[11px] text-slate-500">${percentualFluxo}%</span>
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5">
+                ${
+                  ped.nfSaida
+                    ? `
+                  <span class="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-mono text-xs font-bold">
+                    NF ${escapeHtml(ped.nfSaida.numeroNfe)} • Lote ${escapeHtml(ped.nfSaida.lote || '—')}
+                  </span>
+                `
+                    : ''
+                }
+                ${
+                  proximaEtapa
+                    ? `
+                  <button
+                    onclick="${
+                      isRec
+                        ? `avancarEtapaRecebimento('${ped.id}', '${proximaEtapa}')`
+                        : `avancarEtapaExpedicao('${ped.id}', '${proximaEtapa}')`
+                    }"
+                    class="min-h-[34px] px-3 py-1 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold transition shadow-sm"
+                  >
+                    Avançar → ${escapeHtml(proximaEtapa)}
+                  </button>
+                `
+                    : ''
+                }
+              </div>
             </div>
-            ${
-              ped.nfSaida
-                ? `
-              <span class="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-mono text-xs font-bold">
-                NF ${escapeHtml(ped.nfSaida.numeroNfe)} • Lote ${escapeHtml(ped.nfSaida.lote || '—')}
-              </span>
-            `
-                : ''
-            }
+            <div class="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden">
+              <div class="h-full ${
+                isRec ? 'bg-sky-400' : 'bg-amber-400'
+              } transition-all duration-300" style="width: ${percentualFluxo}%"></div>
+            </div>
           </div>
 
           ${
@@ -2740,13 +3095,13 @@
               <div>
                 <label class="block text-[11px] font-semibold text-slate-400 mb-1">Responsável Recebimento</label>
                 <select onchange="atualizarResponsavelPedido('${ped.id}', 'responsavelRecebimentoId', this.value)" class="w-full min-h-[40px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-100">
-                  <option value="">-- Selecionar --</option>
-                  ${usuariosAtivos
+                  <option value="">-- Selecionar funcionário --</option>
+                  ${opcoesResponsaveis
                     .map(
-                      u =>
-                        `<option value="${escapeHtml(u.id)}" ${
-                          u.id === ped.responsavelRecebimentoId ? 'selected' : ''
-                        }>${escapeHtml(u.nome)}</option>`
+                      op =>
+                        `<option value="${escapeHtml(op.id)}" ${
+                          op.id === ped.responsavelRecebimentoId ? 'selected' : ''
+                        }>${escapeHtml(op.label)}</option>`
                     )
                     .join('')}
                 </select>
@@ -2754,13 +3109,13 @@
               <div>
                 <label class="block text-[11px] font-semibold text-slate-400 mb-1">Responsável Conferência</label>
                 <select onchange="atualizarResponsavelPedido('${ped.id}', 'responsavelConferenciaId', this.value)" class="w-full min-h-[40px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-100">
-                  <option value="">-- Selecionar --</option>
-                  ${usuariosAtivos
+                  <option value="">-- Selecionar funcionário --</option>
+                  ${opcoesResponsaveis
                     .map(
-                      u =>
-                        `<option value="${escapeHtml(u.id)}" ${
-                          u.id === ped.responsavelConferenciaId ? 'selected' : ''
-                        }>${escapeHtml(u.nome)}</option>`
+                      op =>
+                        `<option value="${escapeHtml(op.id)}" ${
+                          op.id === ped.responsavelConferenciaId ? 'selected' : ''
+                        }>${escapeHtml(op.label)}</option>`
                     )
                     .join('')}
                 </select>
@@ -2771,11 +3126,12 @@
           }
 
           <div class="space-y-2">
-            <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Etapas do Fluxo</div>
-            <div class="flex flex-wrap gap-1.5">
+            <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Etapas do Fluxo (Clique para avançar ou pular)</div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
               ${listaEtapas
-                .map(et => {
+                .map((et, i) => {
                   const isCurrent = ped.etapa === et;
+                  const isDone = idxAtual > i;
                   const fn = isRec
                     ? `avancarEtapaRecebimento('${ped.id}', '${et}')`
                     : `avancarEtapaExpedicao('${ped.id}', '${et}')`;
@@ -2784,17 +3140,26 @@
                   return `
                   <button
                     onclick="${fn}"
-                    class="min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${
+                    class="min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-semibold border transition flex items-center justify-between gap-2 text-left ${
                       isCurrent
-                        ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300'
+                        ? 'bg-emerald-500/20 border-emerald-500/60 text-emerald-300 font-bold'
                         : isFinalRec
-                        ? 'bg-sky-500 hover:bg-sky-400 text-slate-950 border-sky-400 font-bold'
+                        ? 'bg-sky-500 hover:bg-sky-400 text-slate-950 border-sky-400 font-extrabold sm:col-span-2 justify-center'
                         : isNfBtn
-                        ? 'bg-amber-500 hover:bg-amber-400 text-slate-950 border-amber-400 font-bold'
-                        : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700'
+                        ? 'bg-amber-500 hover:bg-amber-400 text-slate-950 border-amber-400 font-extrabold sm:col-span-2 justify-center'
+                        : isDone
+                        ? 'bg-slate-800/70 hover:bg-slate-800 text-slate-300 border-slate-700/80'
+                        : 'bg-slate-950/70 hover:bg-slate-800 text-slate-300 border-slate-800'
                     }"
                   >
-                    ${escapeHtml(et)}
+                    <span class="truncate"><span class="font-mono text-[11px] opacity-75 mr-1">${i + 1}.</span>${escapeHtml(et)}</span>
+                    ${
+                      isCurrent
+                        ? '<span class="px-1.5 py-0.5 rounded bg-emerald-500 text-slate-950 font-mono text-[10px] font-extrabold shrink-0">ATUAL</span>'
+                        : isDone
+                        ? '<span class="font-mono text-[11px] text-emerald-400 shrink-0">✓</span>'
+                        : '<span class="font-mono text-[11px] opacity-50 shrink-0">→</span>'
+                    }
                   </button>
                 `;
                 })
@@ -2894,7 +3259,7 @@
       const fd = new FormData(e.target);
       const material = (fd.get('material') || '').trim();
       const codigoPedido = (fd.get('codigoPedido') || '').trim();
-      const lote = (fd.get('lote') || '').trim();
+      const lote = (fd.get('lote') || '').replace(/\D+/g, '').trim();
       const quantidade = (fd.get('quantidade') || '').trim();
       const endereco = (fd.get('endereco') || '').trim();
       const fornecedor = (fd.get('fornecedor') || '').trim();
@@ -3880,7 +4245,7 @@
                     </div>
                     <div>
                       <label class="block text-xs font-semibold text-amber-300 mb-1">Lote (Expedição)</label>
-                      <input type="text" name="loteExpedicao" placeholder="Ex.: LT-2026-09" class="w-full min-h-[42px] bg-slate-950 border border-amber-500/40 rounded-xl px-3 py-2 text-base sm:text-xs font-mono text-amber-300" />
+                      <input type="text" inputmode="numeric" pattern="[0-9]*" name="loteExpedicao" oninput="this.value = this.value.replace(/\D+/g, '');" placeholder="Ex.: 202609" class="w-full min-h-[42px] bg-slate-950 border border-amber-500/40 rounded-xl px-3 py-2 text-base sm:text-xs font-mono text-amber-300" />
                     </div>
                   </div>
                 `
@@ -3942,7 +4307,7 @@
                   </div>
                   <div>
                     <label class="block text-xs font-semibold text-slate-300 mb-1">Lote</label>
-                    <input type="text" name="lote" placeholder="Ex.: LT-2026-12" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs font-mono text-amber-300" />
+                    <input type="text" inputmode="numeric" pattern="[0-9]*" name="lote" oninput="this.value = this.value.replace(/\D+/g, '');" placeholder="Ex.: 202612" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs font-mono text-amber-300" />
                   </div>
                   <div>
                     <label class="block text-xs font-semibold text-slate-300 mb-1">Quantidade</label>
@@ -4031,9 +4396,9 @@
                     </div>
                     <div>
                       <label class="block text-xs font-semibold text-amber-300 mb-1">Lote</label>
-                      <input type="text" name="lote" value="${
-                        ped.nfSaida && ped.nfSaida.lote ? escapeHtml(ped.nfSaida.lote) : ''
-                      }" placeholder="Ex.: LT-2026-09" class="w-full min-h-[42px] bg-slate-950 border border-amber-500/40 rounded-xl px-3 py-2 text-base sm:text-xs font-mono text-amber-300" />
+                      <input type="text" inputmode="numeric" pattern="[0-9]*" name="lote" value="${
+                        ped.nfSaida && ped.nfSaida.lote ? escapeHtml(String(ped.nfSaida.lote).replace(/\D+/g, '')) : ''
+                      }" oninput="this.value = this.value.replace(/\D+/g, '');" placeholder="Ex.: 202609" class="w-full min-h-[42px] bg-slate-950 border border-amber-500/40 rounded-xl px-3 py-2 text-base sm:text-xs font-mono text-amber-300" />
                     </div>
                     <div>
                       <label class="block text-xs font-semibold text-slate-300 mb-1">Série</label>
@@ -4045,15 +4410,21 @@
                   <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label class="block text-xs font-semibold text-slate-300 mb-1">Peso Bruto</label>
-                      <input type="text" name="pesoBruto" value="${
-                        ped.nfSaida ? escapeHtml(ped.nfSaida.pesoBruto) : ''
-                      }" placeholder="Ex.: 14.500 kg" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white" />
+                      <div class="flex items-center min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 focus-within:border-amber-500">
+                        <input type="text" inputmode="decimal" name="pesoBruto" value="${
+                          ped.nfSaida ? escapeHtml(String(ped.nfSaida.pesoBruto || '').replace(/\s*kg$/i, '')) : ''
+                        }" placeholder="0" class="w-full bg-transparent py-2 text-base sm:text-xs font-mono text-white focus:outline-none" />
+                        <span class="ml-2 text-xs font-mono font-bold text-slate-400 select-none shrink-0">kg</span>
+                      </div>
                     </div>
                     <div>
                       <label class="block text-xs font-semibold text-slate-300 mb-1">Valor Total da Nota</label>
-                      <input type="text" name="valorNota" value="${
-                        ped.nfSaida ? escapeHtml(ped.nfSaida.valorNota) : ''
-                      }" placeholder="Ex.: R$ 48.900,00" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white" />
+                      <div class="flex items-center min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 focus-within:border-amber-500">
+                        <span class="mr-2 text-xs font-mono font-bold text-slate-400 select-none shrink-0">R$</span>
+                        <input type="text" inputmode="decimal" name="valorNota" value="${
+                          ped.nfSaida ? escapeHtml(String(ped.nfSaida.valorNota || '').replace(/^R\$\s*/i, '')) : ''
+                        }" placeholder="0,00" class="w-full bg-transparent py-2 text-base sm:text-xs font-mono text-white focus:outline-none" />
+                      </div>
                     </div>
                   </div>
                   <div class="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
