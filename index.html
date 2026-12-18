@@ -64,13 +64,13 @@
       -webkit-overflow-scrolling: touch;
     }
 
-    /* LOCKED LOGIN LAYOUT - DO NOT MODIFY */
+    /* COMPACT LOGIN LAYOUT */
     #loginScreen {
-      min-height: 100vh;
+      min-height: 100dvh;
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 20px;
+      padding: 14px;
       background:
         linear-gradient(135deg, rgba(10, 20, 38, 0.78), rgba(15, 34, 62, 0.65)),
         url('https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?auto=format&fit=crop&w=1920&q=80')
@@ -80,71 +80,72 @@
 
     .login-card {
       width: 100%;
-      max-width: 410px;
-      padding: 40px 34px;
-      border-radius: 20px;
-      background: rgba(15, 23, 42, 0.62);
+      max-width: 356px;
+      padding: 26px 24px;
+      border-radius: 18px;
+      background: rgba(15, 23, 42, 0.72);
       backdrop-filter: blur(16px);
       -webkit-backdrop-filter: blur(16px);
       border: 1px solid rgba(255, 255, 255, 0.14);
-      box-shadow: 0 24px 48px rgba(0, 0, 0, 0.45);
-      animation: fadeIn 0.6s ease-out;
+      box-shadow: 0 20px 42px rgba(0, 0, 0, 0.48);
+      animation: fadeIn 0.45s ease-out;
     }
 
     @keyframes fadeIn {
-      from { opacity: 0; transform: translateY(14px); }
+      from { opacity: 0; transform: translateY(10px); }
       to { opacity: 1; transform: translateY(0); }
     }
 
     .brand-badge {
       display: inline-flex;
       align-items: center;
-      gap: 8px;
-      padding: 6px 12px;
-      margin-bottom: 18px;
+      gap: 6px;
+      padding: 4px 10px;
+      margin-bottom: 12px;
       border-radius: 999px;
       background: rgba(56, 189, 248, 0.14);
       border: 1px solid rgba(56, 189, 248, 0.3);
       color: #7dd3fc;
-      font-size: 12px;
+      font-size: 10.5px;
       font-weight: 600;
       letter-spacing: 0.4px;
       text-transform: uppercase;
     }
 
     .brand-badge span.dot {
-      width: 7px;
-      height: 7px;
+      width: 6px;
+      height: 6px;
       border-radius: 50%;
       background: #38bdf8;
-      box-shadow: 0 0 8px #38bdf8;
+      box-shadow: 0 0 7px #38bdf8;
     }
 
     .login-header h1 {
-      font-size: 32px;
+      font-size: 24px;
       font-weight: 700;
-      letter-spacing: -0.5px;
+      letter-spacing: -0.4px;
       color: #ffffff;
-      margin-bottom: 6px;
+      margin-bottom: 4px;
+      line-height: 1.15;
     }
 
     .login-header p {
-      font-size: 14px;
+      font-size: 12.5px;
       color: #cbd5e1;
-      line-height: 1.5;
-      margin-bottom: 28px;
+      line-height: 1.4;
+      margin-bottom: 18px;
     }
 
     .login-form-group {
-      margin-bottom: 18px;
+      margin-bottom: 12px;
     }
 
     .login-form-group label {
       display: block;
-      font-size: 13px;
+      font-size: 12px;
       font-weight: 500;
       color: #e2e8f0;
-      margin-bottom: 7px;
+      margin-bottom: 5px;
     }
 
     .login-input-wrapper {
@@ -153,12 +154,12 @@
 
     .login-form-group input {
       width: 100%;
-      padding: 13px 15px;
-      border-radius: 11px;
+      padding: 10px 12px;
+      border-radius: 10px;
       border: 1px solid rgba(255, 255, 255, 0.16);
       background: rgba(255, 255, 255, 0.08);
       color: #ffffff;
-      font-size: 14px;
+      font-size: 13.5px;
       outline: none;
       transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
     }
@@ -175,16 +176,16 @@
 
     .toggle-password {
       position: absolute;
-      right: 12px;
+      right: 10px;
       top: 50%;
       transform: translateY(-50%);
       background: none;
       border: none;
       color: #94a3b8;
-      font-size: 12px;
+      font-size: 11px;
       font-weight: 500;
       cursor: pointer;
-      padding: 4px;
+      padding: 3px 4px;
     }
 
     .toggle-password:hover {
@@ -195,56 +196,56 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      margin: 8px 0 24px;
-      font-size: 13px;
+      margin: 6px 0 16px;
+      font-size: 12px;
     }
 
     .remember-me {
       display: inline-flex;
       align-items: center;
-      gap: 8px;
+      gap: 7px;
       color: #cbd5e1;
       cursor: pointer;
       user-select: none;
     }
 
     .remember-me input[type="checkbox"] {
-      width: 15px;
-      height: 15px;
+      width: 14px;
+      height: 14px;
       accent-color: #0ea5e9;
       cursor: pointer;
     }
 
     .btn-login {
       width: 100%;
-      padding: 13px;
+      padding: 11px;
       border: none;
-      border-radius: 11px;
+      border-radius: 10px;
       background: linear-gradient(135deg, #0284c7, #0369a1);
       color: #ffffff;
-      font-size: 15px;
+      font-size: 14px;
       font-weight: 600;
       letter-spacing: 0.2px;
       cursor: pointer;
-      box-shadow: 0 10px 24px rgba(2, 132, 199, 0.35);
+      box-shadow: 0 8px 20px rgba(2, 132, 199, 0.35);
       transition: transform 0.15s ease, box-shadow 0.2s ease, filter 0.2s ease;
     }
 
     .btn-login:hover {
       filter: brightness(1.08);
-      box-shadow: 0 14px 28px rgba(2, 132, 199, 0.45);
+      box-shadow: 0 12px 24px rgba(2, 132, 199, 0.45);
       transform: translateY(-1px);
     }
 
     .login-footer {
-      margin-top: 26px;
-      padding-top: 18px;
+      margin-top: 16px;
+      padding-top: 12px;
       border-top: 1px solid rgba(255, 255, 255, 0.1);
       text-align: center;
-      font-size: 12px;
+      font-size: 11px;
       color: #94a3b8;
     }
-    /* END LOCKED LOGIN LAYOUT */
+    /* END COMPACT LOGIN LAYOUT */
   </style>
 </head>
 <body class="text-slate-100 min-h-screen antialiased selection:bg-amber-500/30 selection:text-amber-200">
@@ -1298,7 +1299,6 @@
       `;
     }
 
-    /* LOCKED LOGIN LAYOUT - DO NOT MODIFY */
     function renderTelaLogin() {
       const toastHtml = state.ui.toast ? `
         <div class="fixed bottom-4 right-4 z-[70] max-w-sm px-4 py-3 rounded-xl border shadow-2xl text-xs sm:text-sm font-medium ${
@@ -1367,7 +1367,6 @@
         ${toastHtml}
       `;
     }
-    /* END LOCKED LOGIN LAYOUT */
 
     function exportarCSV() {
       const lista = getTabelasFiltradas();
