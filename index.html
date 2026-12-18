@@ -373,16 +373,30 @@
     });
 
     function getGoogleMapsRouteUrl(destino, uf = 'SP') {
-      const destinoLimpo = String(destino || '').trim();
-      const destinoCompleto = destinoLimpo.toUpperCase().includes(`/${uf}`) || !uf
-        ? destinoLimpo
-        : `${destinoLimpo}, ${uf}`;
+      const bruto = String(destino || '').trim();
+      const ufLimpa = String(uf || 'SP').trim().toUpperCase();
+
+      const mapaDestinos = {
+        'São Paulo e Grande São Paulo - Capital': 'São Paulo, SP',
+        'Jundiai / São Roque': 'Jundiaí, SP'
+      };
+
+      let destinoFormatado = mapaDestinos[bruto] || bruto
+        .replace(/\s*\/\s*(SP|RJ|MG|PR)\s*$/i, ', $1')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      if (!/,\s*(SP|RJ|MG|PR)$/i.test(destinoFormatado)) {
+        destinoFormatado = `${destinoFormatado}, ${ufLimpa}`;
+      }
+
       const params = new URLSearchParams({
         api: '1',
-        origin: `${ORIGEM_FIXA}, Brasil`,
-        destination: `${destinoCompleto}, Brasil`,
+        origin: 'São Paulo, SP, Brasil',
+        destination: `${destinoFormatado}, Brasil`,
         travelmode: 'driving'
       });
+
       return `https://www.google.com/maps/dir/?${params.toString()}`;
     }
 
@@ -1771,44 +1785,129 @@
     }
 
     function renderSidebarEsquerda() {
-      const abas = [
-        { id: 'tabelas', label: 'Tabelas de Fretes', icon: 'table', desc: `${state.tabelas.length} destinos` },
-        { id: 'simulador', label: 'Simulador de Fretes', icon: 'calc', desc: 'Pernoites e taxas' },
-        { id: 'atualizacao', label: 'Atualização de Tabela', icon: 'upload', desc: 'Exportar e importar CSV' },
-        ...(podeAcessarAba('usuarios') ? [{ id: 'usuarios', label: 'Cadastro de Usuários', icon: 'tag', desc: `${state.usuarios.length} usuário(s)` }] : [])
-      ];
+      const isTabTabelas = state.ui.abaAtiva === 'tabelas';
+      const isTabSimulador = state.ui.abaAtiva === 'simulador';
+      const isTabAtualizacao = state.ui.abaAtiva === 'atualizacao';
+      const isTabUsuarios = state.ui.abaAtiva === 'usuarios';
 
       const totalFaixas = new Set(state.tabelas.map(t => t.faixa).filter(Boolean)).size;
       const totalUFs = getUfsDisponiveis().length;
 
       return `
         <aside class="w-full lg:w-64 xl:w-72 shrink-0 space-y-2.5 lg:sticky lg:top-[4.25rem] lg:self-start">
-          <div class="bg-slate-900/90 border border-slate-800/90 rounded-xl p-3 space-y-1.5">
-            <h2 class="text-[10px] font-bold text-slate-400 uppercase tracking-wider px-0.5">Acesso Rápido</h2>
-            <div class="space-y-1">
-              ${abas.map(a => {
-                const ativo = state.ui.abaAtiva === a.id;
-                return `
-                  <button
-                    onclick="setAba('${a.id}')"
-                    class="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-left border transition ${
-                      ativo
-                        ? 'bg-amber-500 text-slate-950 border-amber-400 shadow-sm'
-                        : 'bg-slate-950/75 text-slate-200 border-slate-800/80 hover:border-slate-700 hover:bg-slate-800/60'
-                    }"
-                  >
-                    <span class="w-6 h-6 rounded-md flex items-center justify-center shrink-0 ${
-                      ativo ? 'bg-slate-950/15 text-slate-950' : 'bg-slate-900 text-amber-400 border border-slate-800'
-                    }">
-                      ${iconSvg(a.icon, 'w-3.5 h-3.5')}
-                    </span>
-                    <div class="min-w-0 leading-tight">
-                      <div class="text-[11px] font-bold truncate">${a.label}</div>
-                      <div class="text-[9px] truncate ${ativo ? 'text-slate-900/80' : 'text-slate-500'}">${a.desc}</div>
-                    </div>
-                  </button>
-                `;
-              }).join('')}
+          <!-- ACESSO RÁPIDO (DESIGN DE ACENTO LATERAL + GLASS) -->
+          <div class="bg-slate-900/90 border border-slate-800/90 rounded-2xl p-3.5 space-y-2">
+            <h2 class="text-[10px] font-bold text-slate-400 uppercase tracking-wider px-1">Acesso Rápido</h2>
+            <div class="space-y-1.5">
+              <!-- Tabelas de Fretes -->
+              <button
+                onclick="setAba('tabelas')"
+                class="w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-left border transition-all relative overflow-hidden group ${
+                  isTabTabelas
+                    ? 'bg-gradient-to-r from-amber-500/12 via-amber-500/6 to-transparent text-white border-amber-500/35 shadow-[0_0_15px_-3px_rgba(245,158,11,0.15)]'
+                    : 'bg-transparent border-transparent text-slate-300 hover:border-slate-800 hover:bg-slate-800/40'
+                }"
+              >
+                ${isTabTabelas ? `<span class="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r-full bg-amber-400"></span>` : ''}
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <span class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
+                    isTabTabelas
+                      ? 'bg-amber-500/15 border border-amber-500/30 text-amber-400'
+                      : 'bg-slate-950 border border-slate-800/80 text-slate-400 group-hover:text-amber-400 group-hover:border-amber-500/20'
+                  }">
+                    ${iconSvg('table', 'w-4 h-4')}
+                  </span>
+                  <div class="min-w-0 leading-tight">
+                    <div class="text-xs font-bold transition-colors ${isTabTabelas ? 'text-white group-hover:text-amber-300' : 'group-hover:text-white'}">Tabelas de Fretes</div>
+                    <div class="text-[10px] text-slate-400">57 destinos</div>
+                  </div>
+                </div>
+                <span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold font-mono shrink-0 leading-none transition-colors ${
+                  isTabTabelas
+                    ? 'bg-amber-500/15 border border-amber-500/25 text-amber-400'
+                    : 'bg-slate-950 border border-slate-800/60 text-slate-500 group-hover:text-amber-400 group-hover:border-amber-500/20'
+                }">${state.tabelas.length}</span>
+              </button>
+
+              <!-- Simulador de Fretes -->
+              <button
+                onclick="setAba('simulador')"
+                class="w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-left border transition-all relative overflow-hidden group ${
+                  isTabSimulador
+                    ? 'bg-gradient-to-r from-amber-500/12 via-amber-500/6 to-transparent text-white border-amber-500/35 shadow-[0_0_15px_-3px_rgba(245,158,11,0.15)]'
+                    : 'bg-transparent border-transparent text-slate-300 hover:border-slate-800 hover:bg-slate-800/40'
+                }"
+              >
+                ${isTabSimulador ? `<span class="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r-full bg-amber-400"></span>` : ''}
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <span class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
+                    isTabSimulador
+                      ? 'bg-amber-500/15 border border-amber-500/30 text-amber-400'
+                      : 'bg-slate-950 border border-slate-800/80 text-slate-400 group-hover:text-amber-400 group-hover:border-amber-500/20'
+                  }">
+                    ${iconSvg('calc', 'w-4 h-4')}
+                  </span>
+                  <div class="min-w-0 leading-tight">
+                    <div class="text-xs font-bold transition-colors ${isTabSimulador ? 'text-white group-hover:text-amber-300' : 'group-hover:text-white'}">Simulador de Fretes</div>
+                    <div class="text-[10px] text-slate-500">Pernoites e taxas</div>
+                  </div>
+                </div>
+                <span class="text-slate-600 group-hover:text-slate-400 transition-colors text-xs font-mono">&rsaquo;</span>
+              </button>
+
+              <!-- Atualização de Tabela -->
+              <button
+                onclick="setAba('atualizacao')"
+                class="w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-left border transition-all relative overflow-hidden group ${
+                  isTabAtualizacao
+                    ? 'bg-gradient-to-r from-amber-500/12 via-amber-500/6 to-transparent text-white border-amber-500/35 shadow-[0_0_15px_-3px_rgba(245,158,11,0.15)]'
+                    : 'bg-transparent border-transparent text-slate-300 hover:border-slate-800 hover:bg-slate-800/40'
+                }"
+              >
+                ${isTabAtualizacao ? `<span class="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r-full bg-amber-400"></span>` : ''}
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <span class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
+                    isTabAtualizacao
+                      ? 'bg-amber-500/15 border border-amber-500/30 text-amber-400'
+                      : 'bg-slate-950 border border-slate-800/80 text-slate-400 group-hover:text-amber-400 group-hover:border-amber-500/20'
+                  }">
+                    ${iconSvg('upload', 'w-4 h-4')}
+                  </span>
+                  <div class="min-w-0 leading-tight">
+                    <div class="text-xs font-bold transition-colors ${isTabAtualizacao ? 'text-white group-hover:text-amber-300' : 'group-hover:text-white'}">Atualização de Tabela</div>
+                    <div class="text-[10px] text-slate-500">Exportar e importar CSV</div>
+                  </div>
+                </div>
+                <span class="text-slate-600 group-hover:text-slate-400 transition-colors text-xs font-mono">&rsaquo;</span>
+              </button>
+
+              <!-- Cadastro de Usuários (Se Admin) -->
+              ${podeAcessarAba('usuarios') ? `
+              <button
+                onclick="setAba('usuarios')"
+                class="w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-left border transition-all relative overflow-hidden group ${
+                  isTabUsuarios
+                    ? 'bg-gradient-to-r from-amber-500/12 via-amber-500/6 to-transparent text-white border-amber-500/35 shadow-[0_0_15px_-3px_rgba(245,158,11,0.15)]'
+                    : 'bg-transparent border-transparent text-slate-300 hover:border-slate-800 hover:bg-slate-800/40'
+                }"
+              >
+                ${isTabUsuarios ? `<span class="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r-full bg-amber-400"></span>` : ''}
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <span class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
+                    isTabUsuarios
+                      ? 'bg-amber-500/15 border border-amber-500/30 text-amber-400'
+                      : 'bg-slate-950 border border-slate-800/80 text-slate-400 group-hover:text-amber-400 group-hover:border-amber-500/20'
+                  }">
+                    ${iconSvg('tag', 'w-4 h-4')}
+                  </span>
+                  <div class="min-w-0 leading-tight">
+                    <div class="text-xs font-bold transition-colors ${isTabUsuarios ? 'text-white group-hover:text-amber-300' : 'group-hover:text-white'}">Cadastro de Usuários</div>
+                    <div class="text-[10px] text-slate-500">${state.usuarios.length} usuário(s)</div>
+                  </div>
+                </div>
+                <span class="text-slate-600 group-hover:text-slate-400 transition-colors text-xs font-mono">&rsaquo;</span>
+              </button>
+              ` : ''}
             </div>
           </div>
 
