@@ -33,18 +33,25 @@
   </script>
   <style>
     ::-webkit-scrollbar {
-      width: 8px;
-      height: 8px;
+      width: 6px;
+      height: 6px;
     }
     ::-webkit-scrollbar-track {
       background: #0b1120;
     }
     ::-webkit-scrollbar-thumb {
       background: #273549;
-      border-radius: 6px;
+      border-radius: 999px;
     }
     ::-webkit-scrollbar-thumb:hover {
       background: #3b4f6b;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
     }
     html, body {
       max-width: 100%;
@@ -56,9 +63,21 @@
         linear-gradient(180deg, #060a13 0%, #0b1322 55%, #060a13 100%);
       color: #f1f5f9;
       -webkit-tap-highlight-color: transparent;
+      padding-bottom: env(safe-area-inset-bottom, 0px);
     }
     button, a, select, input, textarea, label {
       touch-action: manipulation;
+    }
+    /* Evita zoom automático no iOS Safari ao focar inputs */
+    @media (max-width: 639px) {
+      input[type="text"],
+      input[type="password"],
+      input[type="email"],
+      input[type="number"],
+      select,
+      textarea {
+        font-size: 16px !important;
+      }
     }
     .table-scroll {
       -webkit-overflow-scrolling: touch;
@@ -70,9 +89,9 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 14px;
+      padding: max(14px, env(safe-area-inset-top)) 14px max(14px, env(safe-area-inset-bottom));
       background:
-        linear-gradient(135deg, rgba(10, 20, 38, 0.78), rgba(15, 34, 62, 0.65)),
+        linear-gradient(135deg, rgba(10, 20, 38, 0.80), rgba(15, 34, 62, 0.68)),
         url('https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?auto=format&fit=crop&w=1920&q=80')
         no-repeat center center / cover;
       color: #f8fafc;
@@ -80,10 +99,10 @@
 
     .login-card {
       width: 100%;
-      max-width: 356px;
-      padding: 26px 24px;
+      max-width: 372px;
+      padding: 24px 20px;
       border-radius: 18px;
-      background: rgba(15, 23, 42, 0.72);
+      background: rgba(15, 23, 42, 0.78);
       backdrop-filter: blur(16px);
       -webkit-backdrop-filter: blur(16px);
       border: 1px solid rgba(255, 255, 255, 0.14);
@@ -154,12 +173,13 @@
 
     .login-form-group input {
       width: 100%;
-      padding: 10px 12px;
+      min-height: 44px;
+      padding: 10px 64px 10px 12px;
       border-radius: 10px;
       border: 1px solid rgba(255, 255, 255, 0.16);
       background: rgba(255, 255, 255, 0.08);
       color: #ffffff;
-      font-size: 13.5px;
+      font-size: 14px;
       outline: none;
       transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
     }
@@ -176,16 +196,16 @@
 
     .toggle-password {
       position: absolute;
-      right: 10px;
+      right: 8px;
       top: 50%;
       transform: translateY(-50%);
       background: none;
       border: none;
       color: #94a3b8;
       font-size: 11px;
-      font-weight: 500;
+      font-weight: 600;
       cursor: pointer;
-      padding: 3px 4px;
+      padding: 6px;
     }
 
     .toggle-password:hover {
@@ -210,14 +230,15 @@
     }
 
     .remember-me input[type="checkbox"] {
-      width: 14px;
-      height: 14px;
+      width: 16px;
+      height: 16px;
       accent-color: #0ea5e9;
       cursor: pointer;
     }
 
     .btn-login {
       width: 100%;
+      min-height: 46px;
       padding: 11px;
       border: none;
       border-radius: 10px;
@@ -838,7 +859,7 @@
       for (let d = 1; d <= totalDias; d++) {
         const isHoje = d === diaHoje;
         celulas += `
-          <div class="h-5 flex items-center justify-center rounded text-[10px] font-mono leading-none ${
+          <div class="h-6 flex items-center justify-center rounded text-[10px] font-mono leading-none ${
             isHoje
               ? 'bg-amber-500 text-slate-950 font-extrabold'
               : 'text-slate-300 hover:bg-slate-800/80'
@@ -1172,6 +1193,7 @@
       state.auth = { logado: false, usuario: '', role: 'operador', nome: '', deveTrocarSenha: false };
       state.ui.modalRotaOpen = false;
       state.ui.rotaEditandoId = null;
+      state.ui.mobileMenuOpen = false;
       try {
         localStorage.removeItem(AUTH_KEY);
         sessionStorage.removeItem(AUTH_KEY);
@@ -1269,8 +1291,8 @@
 
     function renderTelaTrocarSenhaPrimeiroAcesso(toastHtml = '') {
       return `
-        <section class="min-h-screen flex items-center justify-center p-4 bg-slate-950">
-          <div class="w-full max-w-md bg-slate-900/95 border border-slate-800 rounded-2xl p-6 sm:p-7 shadow-2xl space-y-5">
+        <section class="min-h-dvh flex items-center justify-center p-4 bg-slate-950">
+          <div class="w-full max-w-md bg-slate-900/95 border border-slate-800 rounded-2xl p-5 sm:p-7 shadow-2xl space-y-5">
             <div class="space-y-1.5">
               <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/40 text-amber-300 text-[11px] font-semibold">
                 ${iconSvg('lock', 'w-3.5 h-3.5')}
@@ -1291,7 +1313,7 @@
                   required
                   minlength="4"
                   placeholder="Digite sua nova senha"
-                  class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500"
+                  class="w-full min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500"
                 />
               </div>
 
@@ -1303,13 +1325,13 @@
                   required
                   minlength="4"
                   placeholder="Repita a nova senha"
-                  class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500"
+                  class="w-full min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500"
                 />
               </div>
 
               <button
                 type="submit"
-                class="w-full min-h-[44px] rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-bold transition"
+                class="w-full min-h-[46px] rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-bold transition"
               >
                 Salvar Nova Senha e Entrar
               </button>
@@ -1317,7 +1339,7 @@
 
             <div class="pt-3 border-t border-slate-800 flex items-center justify-between text-xs text-slate-400">
               <span>Usuário: <strong class="font-mono text-slate-200">${escapeHtml(state.auth.usuario)}</strong></span>
-              <button type="button" onclick="fazerLogout()" class="text-rose-300 hover:underline font-semibold">
+              <button type="button" onclick="fazerLogout()" class="text-rose-300 hover:underline font-semibold py-1 px-2">
                 Sair
               </button>
             </div>
@@ -1329,7 +1351,7 @@
 
     function renderTelaLogin() {
       const toastHtml = state.ui.toast ? `
-        <div class="fixed bottom-4 right-4 z-[70] max-w-sm px-4 py-3 rounded-xl border shadow-2xl text-xs sm:text-sm font-medium ${
+        <div class="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-4 z-[70] sm:max-w-sm px-4 py-3 rounded-xl border shadow-2xl text-xs sm:text-sm font-medium ${
           state.ui.toast.type === 'error'
             ? 'bg-rose-950/95 border-rose-500/60 text-rose-200'
             : state.ui.toast.type === 'success'
@@ -1552,7 +1574,7 @@
             <button
               type="button"
               onclick="setAba('tabelas')"
-              class="self-start sm:self-auto h-8 px-3 rounded-lg bg-slate-950 border border-slate-800 text-[11px] font-semibold text-slate-300 hover:bg-slate-800 hover:text-white transition"
+              class="self-start sm:self-auto min-h-[36px] px-3 rounded-lg bg-slate-950 border border-slate-800 text-[11px] font-semibold text-slate-300 hover:bg-slate-800 hover:text-white transition"
             >
               &larr; Tabelas
             </button>
@@ -1561,8 +1583,8 @@
           <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div class="bg-slate-900/85 border border-slate-800/90 rounded-xl p-4 flex flex-col justify-between gap-3">
               <div class="flex items-start gap-2.5">
-                <span class="w-7 h-7 rounded-lg bg-emerald-500/12 border border-emerald-500/30 flex items-center justify-center text-emerald-300 shrink-0 mt-0.5">
-                  ${iconSvg('download', 'w-3.5 h-3.5')}
+                <span class="w-8 h-8 rounded-lg bg-emerald-500/12 border border-emerald-500/30 flex items-center justify-center text-emerald-300 shrink-0 mt-0.5">
+                  ${iconSvg('download', 'w-4 h-4')}
                 </span>
                 <div class="min-w-0">
                   <h2 class="text-xs font-bold text-white">Exportar CSV</h2>
@@ -1572,17 +1594,17 @@
               <button
                 type="button"
                 onclick="exportarCSV()"
-                class="w-full h-9 inline-flex items-center justify-center gap-1.5 px-3 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-xs font-semibold transition"
+                class="w-full min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-xs font-semibold transition"
               >
-                ${iconSvg('download', 'w-3.5 h-3.5')}
+                ${iconSvg('download', 'w-4 h-4')}
                 Exportar (${filtradas.length})
               </button>
             </div>
 
             <div class="bg-slate-900/85 border border-slate-800/90 rounded-xl p-4 flex flex-col justify-between gap-3">
               <div class="flex items-start gap-2.5">
-                <span class="w-7 h-7 rounded-lg bg-amber-500/12 border border-amber-500/30 flex items-center justify-center text-amber-300 shrink-0 mt-0.5">
-                  ${iconSvg(podeImportar ? 'upload' : 'lock', 'w-3.5 h-3.5')}
+                <span class="w-8 h-8 rounded-lg bg-amber-500/12 border border-amber-500/30 flex items-center justify-center text-amber-300 shrink-0 mt-0.5">
+                  ${iconSvg(podeImportar ? 'upload' : 'lock', 'w-4 h-4')}
                 </span>
                 <div class="min-w-0">
                   <h2 class="text-xs font-bold text-white">Importar CSV</h2>
@@ -1590,8 +1612,8 @@
                 </div>
               </div>
               ${podeImportar ? `
-                <label class="w-full h-9 inline-flex items-center justify-center gap-1.5 px-3 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-xs font-semibold cursor-pointer transition">
-                  ${iconSvg('upload', 'w-3.5 h-3.5')}
+                <label class="w-full min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-xs font-semibold cursor-pointer transition">
+                  ${iconSvg('upload', 'w-4 h-4')}
                   Selecionar CSV
                   <input
                     type="file"
@@ -1601,8 +1623,8 @@
                   />
                 </label>
               ` : `
-                <div class="w-full h-9 inline-flex items-center justify-center gap-1.5 px-3 rounded-lg bg-slate-950 border border-slate-800 text-slate-500 text-xs font-semibold select-none">
-                  ${iconSvg('lock', 'w-3.5 h-3.5')}
+                <div class="w-full min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3 rounded-lg bg-slate-950 border border-slate-800 text-slate-500 text-xs font-semibold select-none">
+                  ${iconSvg('lock', 'w-4 h-4')}
                   Bloqueado (Admin)
                 </div>
               `}
@@ -1616,17 +1638,17 @@
                 <p class="text-[11px] text-slate-400">${podeRestaurar ? 'Reverte para os <span class="font-mono text-emerald-400">57</span> destinos padrão.' : 'Destrave a edição no topo para restaurar.'}</p>
               </div>
               ${!podeRestaurar ? `
-                <span class="h-8 inline-flex items-center gap-1.5 px-3 rounded-lg bg-slate-950 border border-slate-800 text-[11px] font-semibold text-slate-500">
-                  ${iconSvg('lock', 'w-3 h-3')}
+                <span class="min-h-[36px] inline-flex items-center gap-1.5 px-3 rounded-lg bg-slate-950 border border-slate-800 text-[11px] font-semibold text-slate-500">
+                  ${iconSvg('lock', 'w-3.5 h-3.5')}
                   Tela Travada
                 </span>
               ` : !state.ui.confirmarReset ? `
                 <button
                   type="button"
                   onclick="state.ui.confirmarReset = true; render();"
-                  class="h-8 inline-flex items-center gap-1.5 px-3 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-[11px] font-semibold text-amber-300 transition"
+                  class="min-h-[38px] inline-flex items-center gap-1.5 px-3 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-[11px] font-semibold text-amber-300 transition"
                 >
-                  ${iconSvg('refresh', 'w-3 h-3')}
+                  ${iconSvg('refresh', 'w-3.5 h-3.5')}
                   Restaurar 2026
                 </button>
               ` : `
@@ -1634,14 +1656,14 @@
                   <button
                     type="button"
                     onclick="restaurarTabelaOriginal2026()"
-                    class="h-8 px-3 rounded-lg bg-amber-500 text-slate-950 text-[11px] font-bold"
+                    class="min-h-[38px] px-3 rounded-lg bg-amber-500 text-slate-950 text-[11px] font-bold"
                   >
                     Confirmar
                   </button>
                   <button
                     type="button"
                     onclick="state.ui.confirmarReset = false; render();"
-                    class="h-8 px-2.5 rounded-lg bg-slate-800 text-slate-300 text-[11px] font-semibold"
+                    class="min-h-[38px] px-2.5 rounded-lg bg-slate-800 text-slate-300 text-[11px] font-semibold"
                   >
                     Cancelar
                   </button>
@@ -1670,18 +1692,58 @@
       `;
     }
 
+    function renderMobileQuickTabs() {
+      const tabs = [
+        { id: 'tabelas', label: 'Tabelas', icon: 'table', activeCls: 'bg-amber-500/20 border-amber-400/50 text-amber-200', iconCls: 'text-amber-400' },
+        { id: 'simulador', label: 'Simulador', icon: 'calc', activeCls: 'bg-sky-500/20 border-sky-400/50 text-sky-200', iconCls: 'text-sky-400' },
+        { id: 'atualizacao', label: 'CSV', icon: 'upload', activeCls: 'bg-emerald-500/20 border-emerald-400/50 text-emerald-200', iconCls: 'text-emerald-400' }
+      ];
+      if (podeAcessarAba('usuarios')) {
+        tabs.push({ id: 'usuarios', label: 'Usuários', icon: 'tag', activeCls: 'bg-violet-500/20 border-violet-400/50 text-violet-200', iconCls: 'text-violet-400' });
+      }
+      return `
+        <div class="lg:hidden border-t border-slate-800/70 bg-slate-950/95 px-2 py-1.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+          ${tabs.map(t => {
+            const ativo = state.ui.abaAtiva === t.id;
+            return `
+              <button
+                type="button"
+                onclick="setAba('${t.id}')"
+                class="shrink-0 min-h-[36px] inline-flex items-center gap-1.5 px-3 rounded-lg border text-xs font-bold transition ${
+                  ativo ? t.activeCls : 'bg-slate-900/80 border-slate-800 text-slate-300'
+                }"
+              >
+                <span class="${ativo ? '' : t.iconCls}">${iconSvg(t.icon, 'w-3.5 h-3.5')}</span>
+                ${t.label}
+              </button>
+            `;
+          }).join('')}
+          ${podeExecutar('novoDestino') ? `
+            <button
+              type="button"
+              onclick="abrirModalNovaRota()"
+              class="shrink-0 min-h-[36px] inline-flex items-center gap-1 px-3 rounded-lg bg-amber-500 text-slate-950 text-xs font-extrabold"
+            >
+              ${iconSvg('plus', 'w-3.5 h-3.5')}
+              Novo
+            </button>
+          ` : ''}
+        </div>
+      `;
+    }
+
     function renderHeader() {
       const ativo = state.ui.abaAtiva === 'tabelas';
       const podeNovo = podeExecutar('novoDestino');
       const { dataCurta, hora } = getDataHoraSP();
       return `
-        <header class="sticky top-0 z-40 bg-slate-950/90 backdrop-blur-xl border-b border-slate-800/80">
-          <div class="w-full max-w-none mx-auto px-2 sm:px-3 h-14 flex items-center justify-between gap-3">
+        <header class="sticky top-0 z-40 bg-slate-950/92 backdrop-blur-xl border-b border-slate-800/80 pt-[env(safe-area-inset-top,0px)]">
+          <div class="w-full max-w-none mx-auto px-2 sm:px-3 h-14 flex items-center justify-between gap-2">
             <button
               type="button"
               onclick="setAba('tabelas')"
               aria-current="${ativo ? 'page' : 'false'}"
-              class="group inline-flex items-center gap-2.5 h-9 min-w-0 px-3 rounded-xl border transition text-left ${
+              class="group inline-flex items-center gap-2 h-9 min-w-0 px-2.5 sm:px-3 rounded-xl border transition text-left ${
                 ativo
                   ? 'bg-slate-900/90 border-amber-500/30 text-white'
                   : 'bg-transparent border-transparent text-slate-300 hover:bg-slate-900/70 hover:border-slate-800'
@@ -1691,10 +1753,10 @@
               <div class="w-6 h-6 rounded-md bg-amber-500/12 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0 group-hover:bg-amber-500/20 transition">
                 ${iconSvg('truck', 'w-3.5 h-3.5')}
               </div>
-              <span class="font-bold text-xs sm:text-sm leading-none tracking-tight text-white group-hover:text-amber-300 transition truncate">Tabela de Fretes 2026</span>
+              <span class="font-bold text-xs sm:text-sm leading-none tracking-tight text-white group-hover:text-amber-300 transition truncate">Fretes 2026</span>
             </button>
 
-            <div class="flex items-center gap-2 h-9 shrink-0">
+            <div class="flex items-center gap-1.5 sm:gap-2 h-9 shrink-0">
               <div class="hidden sm:inline-flex items-center gap-2 h-9 px-3 rounded-xl bg-slate-900/90 border border-slate-800 text-xs">
                 <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
                 <span class="font-semibold text-slate-200 leading-none">${escapeHtml(state.auth.nome || state.auth.usuario)}</span>
@@ -1738,53 +1800,21 @@
               ` : ''}
               <button
                 onclick="state.ui.mobileMenuOpen = !state.ui.mobileMenuOpen; render();"
-                class="lg:hidden p-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-200 hover:bg-slate-800"
-                aria-label="Menu"
+                class="lg:hidden min-h-[38px] px-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-200 hover:bg-slate-800 inline-flex items-center gap-1.5 text-xs font-semibold"
+                aria-label="Menu e widgets"
               >
-                ${iconSvg(state.ui.mobileMenuOpen ? 'close' : 'menu', 'w-5 h-5')}
+                ${iconSvg(state.ui.mobileMenuOpen ? 'close' : 'menu', 'w-4 h-4')}
+                <span class="sm:hidden">Painel</span>
               </button>
             </div>
           </div>
 
-          ${state.ui.mobileMenuOpen ? `
-            <div class="lg:hidden border-t border-slate-800 bg-slate-950 px-3 py-3 space-y-2">
-              <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-800 text-xs">
-                <span class="text-slate-300">Logado: <strong class="text-white">${escapeHtml(state.auth.nome || state.auth.usuario)}</strong></span>
-                <span class="font-mono tabular-nums text-amber-400">${escapeHtml(dataCurta)} &bull; ${escapeHtml(hora)}</span>
-              </div>
-              <div class="flex items-center justify-end px-1">
-                <button onclick="fazerLogout()" class="text-xs text-rose-300 font-semibold hover:underline">Sair</button>
-              </div>
-              ${isAdmin() ? `
-                <button
-                  type="button"
-                  onclick="state.ui.mobileMenuOpen = false; alternarTravaEdicao();"
-                  class="w-full flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold border ${
-                    state.ui.travaEdicaoAtiva
-                      ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
-                      : 'bg-slate-900 border-slate-700 text-slate-200'
-                  }"
-                >
-                  ${iconSvg('lock', 'w-4 h-4')}
-                  ${state.ui.travaEdicaoAtiva ? 'Telas Travadas (Toque p/ Destravar)' : 'Edição Destravada (Toque p/ Travar)'}
-                </button>
-              ` : ''}
-              ${podeNovo ? `
-                <button
-                  onclick="state.ui.mobileMenuOpen = false; abrirModalNovaRota();"
-                  class="w-full flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl text-sm font-bold bg-emerald-500 text-slate-950"
-                >
-                  ${iconSvg('plus', 'w-4 h-4')}
-                  Cadastrar Novo Destino
-                </button>
-              ` : ''}
-            </div>
-          ` : ''}
+          ${renderMobileQuickTabs()}
         </header>
       `;
     }
 
-    function renderSidebarEsquerda() {
+    function renderSidebarConteudo() {
       const isTabTabelas = state.ui.abaAtiva === 'tabelas';
       const isTabSimulador = state.ui.abaAtiva === 'simulador';
       const isTabAtualizacao = state.ui.abaAtiva === 'atualizacao';
@@ -1794,7 +1824,7 @@
       const totalUFs = getUfsDisponiveis().length;
 
       return `
-        <aside class="w-full lg:w-64 xl:w-72 shrink-0 space-y-2.5 lg:sticky lg:top-[4.25rem] lg:self-start">
+        <div class="space-y-2.5">
           <!-- ACESSO RÁPIDO (SÍMBOLOS COLORIDOS + ALTA VISIBILIDADE) -->
           <div class="bg-slate-900/90 border border-slate-800/90 rounded-2xl p-3.5 space-y-2">
             <h2 class="text-[11px] font-extrabold text-slate-200 uppercase tracking-wider px-1">Acesso Rápido</h2>
@@ -1802,7 +1832,7 @@
               <!-- Tabelas de Fretes (Âmbar) -->
               <button
                 onclick="setAba('tabelas')"
-                class="w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-left border transition-all relative overflow-hidden group ${
+                class="w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-left border transition-all relative overflow-hidden group ${
                   isTabTabelas
                     ? 'bg-gradient-to-r from-amber-500/18 via-amber-500/10 to-transparent text-amber-100 border-amber-400/50 shadow-[0_0_18px_-3px_rgba(245,158,11,0.25)]'
                     : 'bg-transparent border-transparent text-slate-200 hover:border-slate-700 hover:bg-slate-800/50'
@@ -1810,7 +1840,7 @@
               >
                 ${isTabTabelas ? `<span class="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r-full bg-amber-400"></span>` : ''}
                 <div class="flex items-center gap-2.5 min-w-0">
-                  <span class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
+                  <span class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
                     isTabTabelas
                       ? 'bg-amber-500/25 border border-amber-400/55 text-amber-300 shadow-[0_0_12px_rgba(251,191,36,0.28)]'
                       : 'bg-amber-500/12 border border-amber-500/30 text-amber-400 group-hover:bg-amber-500/20 group-hover:text-amber-300'
@@ -1832,7 +1862,7 @@
               <!-- Simulador de Fretes (Sky / Azul) -->
               <button
                 onclick="setAba('simulador')"
-                class="w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-left border transition-all relative overflow-hidden group ${
+                class="w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-left border transition-all relative overflow-hidden group ${
                   isTabSimulador
                     ? 'bg-gradient-to-r from-sky-500/20 via-sky-500/10 to-transparent text-sky-100 border-sky-400/50 shadow-[0_0_18px_-3px_rgba(56,189,248,0.25)]'
                     : 'bg-transparent border-transparent text-slate-200 hover:border-slate-700 hover:bg-slate-800/50'
@@ -1840,7 +1870,7 @@
               >
                 ${isTabSimulador ? `<span class="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r-full bg-sky-400"></span>` : ''}
                 <div class="flex items-center gap-2.5 min-w-0">
-                  <span class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
+                  <span class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
                     isTabSimulador
                       ? 'bg-sky-500/25 border border-sky-400/55 text-sky-300 shadow-[0_0_12px_rgba(56,189,248,0.28)]'
                       : 'bg-sky-500/12 border border-sky-500/30 text-sky-400 group-hover:bg-sky-500/20 group-hover:text-sky-300'
@@ -1858,7 +1888,7 @@
               <!-- Atualização de Tabela (Esmeralda / Verde) -->
               <button
                 onclick="setAba('atualizacao')"
-                class="w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-left border transition-all relative overflow-hidden group ${
+                class="w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-left border transition-all relative overflow-hidden group ${
                   isTabAtualizacao
                     ? 'bg-gradient-to-r from-emerald-500/20 via-emerald-500/10 to-transparent text-emerald-100 border-emerald-400/50 shadow-[0_0_18px_-3px_rgba(16,185,129,0.25)]'
                     : 'bg-transparent border-transparent text-slate-200 hover:border-slate-700 hover:bg-slate-800/50'
@@ -1866,7 +1896,7 @@
               >
                 ${isTabAtualizacao ? `<span class="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r-full bg-emerald-400"></span>` : ''}
                 <div class="flex items-center gap-2.5 min-w-0">
-                  <span class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
+                  <span class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
                     isTabAtualizacao
                       ? 'bg-emerald-500/25 border border-emerald-400/55 text-emerald-300 shadow-[0_0_12px_rgba(16,185,129,0.28)]'
                       : 'bg-emerald-500/12 border border-emerald-500/30 text-emerald-400 group-hover:bg-emerald-500/20 group-hover:text-emerald-300'
@@ -1885,7 +1915,7 @@
               ${podeAcessarAba('usuarios') ? `
               <button
                 onclick="setAba('usuarios')"
-                class="w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-left border transition-all relative overflow-hidden group ${
+                class="w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-left border transition-all relative overflow-hidden group ${
                   isTabUsuarios
                     ? 'bg-gradient-to-r from-violet-500/20 via-violet-500/10 to-transparent text-violet-100 border-violet-400/50 shadow-[0_0_18px_-3px_rgba(139,92,246,0.25)]'
                     : 'bg-transparent border-transparent text-slate-200 hover:border-slate-700 hover:bg-slate-800/50'
@@ -1893,7 +1923,7 @@
               >
                 ${isTabUsuarios ? `<span class="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r-full bg-violet-400"></span>` : ''}
                 <div class="flex items-center gap-2.5 min-w-0">
-                  <span class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
+                  <span class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
                     isTabUsuarios
                       ? 'bg-violet-500/25 border border-violet-400/55 text-violet-300 shadow-[0_0_12px_rgba(139,92,246,0.28)]'
                       : 'bg-violet-500/12 border border-violet-500/30 text-violet-400 group-hover:bg-violet-500/20 group-hover:text-violet-300'
@@ -1923,7 +1953,7 @@
             </div>
             <div class="space-y-1">
               ${VEICULOS_2026.map(v => `
-                <div class="bg-slate-950/85 border border-slate-800 rounded-lg px-2.5 py-1 flex items-center justify-between gap-2">
+                <div class="bg-slate-950/85 border border-slate-800 rounded-lg px-2.5 py-1.5 flex items-center justify-between gap-2">
                   <span class="text-[11px] font-semibold text-slate-300">${v.label}</span>
                   <span class="text-[11px] font-mono font-bold text-indigo-300">${fmtBRL(v.pernoite)}</span>
                 </div>
@@ -1953,7 +1983,67 @@
               </div>
             </div>
           </div>
+        </div>
+      `;
+    }
+
+    function renderSidebarEsquerda() {
+      return `
+        <aside class="hidden lg:block w-64 xl:w-72 shrink-0 lg:sticky lg:top-[4.25rem] lg:self-start">
+          ${renderSidebarConteudo()}
         </aside>
+      `;
+    }
+
+    function renderMobileDrawer() {
+      if (!state.ui.mobileMenuOpen) return '';
+      const { dataCurta, hora } = getDataHoraSP();
+      return `
+        <div class="lg:hidden fixed inset-0 z-50 flex">
+          <div class="fixed inset-0 bg-slate-950/75 backdrop-blur-sm" onclick="state.ui.mobileMenuOpen = false; render();"></div>
+          <div class="relative z-10 w-[86vw] max-w-xs h-full bg-slate-950 border-r border-slate-800 p-3.5 overflow-y-auto space-y-3 shadow-2xl pt-[max(14px,env(safe-area-inset-top))]">
+            <div class="flex items-center justify-between pb-2 border-b border-slate-800">
+              <div class="min-w-0">
+                <div class="text-xs font-extrabold text-white truncate">${escapeHtml(state.auth.nome || state.auth.usuario)}</div>
+                <div class="text-[10px] font-mono text-amber-400">${escapeHtml(state.auth.role)} &bull; ${escapeHtml(dataCurta)} ${escapeHtml(hora)}</div>
+              </div>
+              <button
+                type="button"
+                onclick="state.ui.mobileMenuOpen = false; render();"
+                class="p-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-300"
+                aria-label="Fechar painel"
+              >
+                ${iconSvg('close', 'w-4 h-4')}
+              </button>
+            </div>
+
+            ${renderSidebarConteudo()}
+
+            <div class="pt-2 space-y-2 border-t border-slate-800">
+              ${isAdmin() ? `
+                <button
+                  type="button"
+                  onclick="state.ui.mobileMenuOpen = false; alternarTravaEdicao();"
+                  class="w-full min-h-[42px] flex items-center justify-center gap-2 px-3 rounded-xl text-xs font-bold border ${
+                    state.ui.travaEdicaoAtiva
+                      ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
+                      : 'bg-slate-900 border-slate-700 text-slate-200'
+                  }"
+                >
+                  ${iconSvg('lock', 'w-4 h-4')}
+                  ${state.ui.travaEdicaoAtiva ? 'Telas Travadas (Destravar)' : 'Edição Destravada (Travar)'}
+                </button>
+              ` : ''}
+              <button
+                type="button"
+                onclick="fazerLogout()"
+                class="w-full min-h-[42px] rounded-xl bg-rose-950/60 border border-rose-500/40 text-rose-200 text-xs font-bold"
+              >
+                Sair do Sistema
+              </button>
+            </div>
+          </div>
+        </div>
       `;
     }
 
@@ -1975,12 +2065,12 @@
       ];
 
       return `
-        <section class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <section class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
           ${cards.map(c => `
-            <div class="bg-slate-900/90 border border-slate-800/90 rounded-2xl p-4">
-              <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">${c.label}</p>
-              <p class="text-xl sm:text-2xl font-extrabold font-mono mt-1.5 ${c.accent}">${c.value}</p>
-              <p class="text-[11px] text-slate-500 mt-1">${c.sub}</p>
+            <div class="bg-slate-900/90 border border-slate-800/90 rounded-2xl p-3 sm:p-4">
+              <p class="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-slate-400 truncate">${c.label}</p>
+              <p class="text-lg sm:text-2xl font-extrabold font-mono mt-1 ${c.accent} truncate">${c.value}</p>
+              <p class="text-[10px] sm:text-[11px] text-slate-500 mt-0.5 truncate">${c.sub}</p>
             </div>
           `).join('')}
         </section>
@@ -1991,8 +2081,8 @@
       const ufs = getUfsDisponiveis();
 
       return `
-        <section class="bg-slate-900/90 border border-slate-800/90 rounded-2xl p-4 space-y-3">
-          <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+        <section class="bg-slate-900/90 border border-slate-800/90 rounded-2xl p-3 sm:p-4 space-y-3">
+          <div class="grid grid-cols-1 md:grid-cols-12 gap-2.5 sm:gap-3">
             <div class="md:col-span-5 relative min-w-0">
               <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400">
                 ${iconSvg('search', 'w-4 h-4')}
@@ -2001,13 +2091,13 @@
                 type="text"
                 value="${escapeHtml(state.ui.busca)}"
                 oninput="state.ui.busca = this.value; render();"
-                placeholder="Buscar destino, cidade, UF, faixa ou observação..."
-                class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl pl-10 pr-9 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500"
+                placeholder="Buscar destino, cidade, UF ou faixa..."
+                class="w-full min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl pl-10 pr-10 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500"
               />
               ${state.ui.busca ? `
                 <button
                   onclick="state.ui.busca = ''; render();"
-                  class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white p-1"
+                  class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white p-1.5"
                   title="Limpar busca"
                 >
                   ${iconSvg('close', 'w-4 h-4')}
@@ -2015,34 +2105,36 @@
               ` : ''}
             </div>
 
-            <div class="md:col-span-3 min-w-0">
-              <select
-                onchange="setRegiaoFiltro(this.value)"
-                class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-amber-500"
-              >
-                <option value="TODAS" ${state.ui.regiaoFiltro === 'TODAS' ? 'selected' : ''}>Todas as Regiões</option>
-                ${REGIOES_ROTA.map(r => `
-                  <option value="${escapeHtml(r)}" ${state.ui.regiaoFiltro === r ? 'selected' : ''}>${escapeHtml(r)}</option>
-                `).join('')}
-              </select>
-            </div>
+            <div class="grid grid-cols-2 md:contents gap-2">
+              <div class="md:col-span-3 min-w-0">
+                <select
+                  onchange="setRegiaoFiltro(this.value)"
+                  class="w-full min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-amber-500"
+                >
+                  <option value="TODAS" ${state.ui.regiaoFiltro === 'TODAS' ? 'selected' : ''}>Todas as Regiões</option>
+                  ${REGIOES_ROTA.map(r => `
+                    <option value="${escapeHtml(r)}" ${state.ui.regiaoFiltro === r ? 'selected' : ''}>${escapeHtml(r)}</option>
+                  `).join('')}
+                </select>
+              </div>
 
-            <div class="md:col-span-2 min-w-0">
-              <select
-                onchange="state.ui.ufFiltro = this.value; render();"
-                class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-amber-500"
-              >
-                <option value="TODAS" ${state.ui.ufFiltro === 'TODAS' ? 'selected' : ''}>Todas UFs</option>
-                ${ufs.map(u => `
-                  <option value="${escapeHtml(u)}" ${state.ui.ufFiltro === u ? 'selected' : ''}>${escapeHtml(u)}</option>
-                `).join('')}
-              </select>
+              <div class="md:col-span-2 min-w-0">
+                <select
+                  onchange="state.ui.ufFiltro = this.value; render();"
+                  class="w-full min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-amber-500"
+                >
+                  <option value="TODAS" ${state.ui.ufFiltro === 'TODAS' ? 'selected' : ''}>Todas UFs</option>
+                  ${ufs.map(u => `
+                    <option value="${escapeHtml(u)}" ${state.ui.ufFiltro === u ? 'selected' : ''}>${escapeHtml(u)}</option>
+                  `).join('')}
+                </select>
+              </div>
             </div>
 
             <div class="md:col-span-2 min-w-0 flex items-center gap-1.5 bg-slate-950 border border-slate-800 rounded-xl p-1">
               <button
                 onclick="state.ui.modoVisualizacao = 'cards'; render();"
-                class="flex-1 py-1.5 rounded-lg text-xs font-semibold transition ${
+                class="flex-1 min-h-[36px] rounded-lg text-xs font-semibold transition ${
                   state.ui.modoVisualizacao === 'cards' ? 'bg-amber-500 text-slate-950' : 'text-slate-400 hover:text-white'
                 }"
               >
@@ -2050,7 +2142,7 @@
               </button>
               <button
                 onclick="state.ui.modoVisualizacao = 'tabela'; render();"
-                class="flex-1 py-1.5 rounded-lg text-xs font-semibold transition ${
+                class="flex-1 min-h-[36px] rounded-lg text-xs font-semibold transition ${
                   state.ui.modoVisualizacao === 'tabela' ? 'bg-amber-500 text-slate-950' : 'text-slate-400 hover:text-white'
                 }"
               >
@@ -2059,27 +2151,25 @@
             </div>
           </div>
 
-          <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800/80 text-xs">
-            <div class="flex flex-wrap items-center gap-1.5">
-              ${['TODAS', ...REGIOES_ROTA].map(r => {
-                const ativo = state.ui.regiaoFiltro === r;
-                const label = r === 'TODAS' ? 'Todas' : r;
-                return `
-                  <button
-                    type="button"
-                    onclick="setRegiaoFiltro('${escapeHtml(r)}')"
-                    aria-pressed="${ativo ? 'true' : 'false'}"
-                    class="shrink-0 px-2.5 py-1 rounded-lg font-semibold border transition-colors ${
-                      ativo
-                        ? 'bg-amber-500/20 text-amber-300 border-amber-500/50'
-                        : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-slate-200'
-                    }"
-                  >
-                    ${escapeHtml(label)}
-                  </button>
-                `;
-              }).join('')}
-            </div>
+          <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-2 border-t border-slate-800/80 text-xs pb-0.5">
+            ${['TODAS', ...REGIOES_ROTA].map(r => {
+              const ativo = state.ui.regiaoFiltro === r;
+              const label = r === 'TODAS' ? 'Todas' : r;
+              return `
+                <button
+                  type="button"
+                  onclick="setRegiaoFiltro('${escapeHtml(r)}')"
+                  aria-pressed="${ativo ? 'true' : 'false'}"
+                  class="shrink-0 min-h-[32px] px-3 py-1 rounded-lg font-semibold border transition-colors ${
+                    ativo
+                      ? 'bg-amber-500/20 text-amber-300 border-amber-500/50'
+                      : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-slate-200'
+                  }"
+                >
+                  ${escapeHtml(label)}
+                </button>
+              `;
+            }).join('')}
           </div>
         </section>
       `;
@@ -2091,7 +2181,7 @@
           <div class="bg-slate-900/75 border border-slate-800 rounded-2xl p-10 text-center space-y-3">
             <p class="text-base font-bold text-white">Nenhum destino encontrado</p>
             <p class="text-xs text-slate-400">Ajuste os filtros ou cadastre um novo destino na Tabela 2026.</p>
-            <button onclick="limparFiltros()" class="px-4 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-bold">
+            <button onclick="limparFiltros()" class="min-h-[42px] px-4 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-bold">
               Limpar filtros
             </button>
           </div>
@@ -2108,7 +2198,7 @@
             const regiao = detectarRegiao(t.destino, t.uf, t.faixa);
             const km = Number(t.km) || KM_POR_DESTINO[t.destino] || 0;
             return `
-              <article class="h-full bg-slate-900/90 border border-slate-800/90 hover:border-amber-500/40 rounded-2xl p-4 flex flex-col justify-between gap-3 transition min-w-0">
+              <article class="h-full bg-slate-900/90 border border-slate-800/90 hover:border-amber-500/40 rounded-2xl p-3.5 sm:p-4 flex flex-col justify-between gap-3 transition min-w-0">
                 <div class="space-y-2.5">
                   <div class="flex items-start justify-between gap-2">
                     <div class="min-w-0">
@@ -2120,13 +2210,13 @@
                           ${escapeHtml(regiao)} • ${escapeHtml(t.uf)}
                         </span>
                       </div>
-                      <h3 class="text-base font-extrabold text-white mt-1.5 leading-snug">${escapeHtml(t.destino)}</h3>
+                      <h3 class="text-sm sm:text-base font-extrabold text-white mt-1.5 leading-snug">${escapeHtml(t.destino)}</h3>
                       <p class="text-[11px] text-slate-400">Origem: <strong class="text-slate-300">${ORIGEM_FIXA}</strong></p>
                     </div>
                     <div class="flex items-stretch gap-1.5 shrink-0">
                       ${km > 0 ? `
-                        <div class="text-right bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-1.5 flex flex-col justify-center">
-                          <div class="text-sm font-mono font-extrabold text-amber-400 leading-none">${km} km</div>
+                        <div class="text-right bg-slate-950 border border-slate-800 rounded-xl px-2 py-1.5 flex flex-col justify-center">
+                          <div class="text-xs sm:text-sm font-mono font-extrabold text-amber-400 leading-none">${km} km</div>
                           <div class="text-[9px] uppercase tracking-wider text-slate-500 mt-0.5">aprox.</div>
                         </div>
                       ` : ''}
@@ -2134,7 +2224,7 @@
                         href="${escapeHtml(getGoogleMapsRouteUrl(t.destino, t.uf))}"
                         target="_blank"
                         rel="noopener noreferrer"
-                        class="inline-flex flex-col items-center justify-center px-2.5 py-1.5 rounded-xl bg-sky-500/12 hover:bg-sky-500/22 border border-sky-500/35 text-sky-300 transition"
+                        class="min-w-[44px] inline-flex flex-col items-center justify-center px-2.5 py-1.5 rounded-xl bg-sky-500/12 hover:bg-sky-500/22 border border-sky-500/35 text-sky-300 transition"
                         title="Abrir rota de ${escapeHtml(ORIGEM_FIXA)} até ${escapeHtml(t.destino)} no Google Maps"
                         aria-label="Abrir rota no Google Maps para ${escapeHtml(t.destino)}"
                       >
@@ -2168,7 +2258,7 @@
                 <div class="flex items-center justify-between gap-2 pt-2.5 border-t border-slate-800/80">
                   <button
                     onclick="simularDestino('${t.id}')"
-                    class="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-xs font-bold transition"
+                    class="flex-1 min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-xs font-bold transition"
                   >
                     ${iconSvg('calc', 'w-3.5 h-3.5')}
                     Simular
@@ -2176,7 +2266,7 @@
                   ${podeEditar ? `
                     <button
                       onclick="abrirModalEditarRota('${t.id}')"
-                      class="p-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white transition"
+                      class="min-w-[40px] min-h-[40px] inline-flex items-center justify-center p-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white transition"
                       title="Editar destino"
                     >
                       ${iconSvg('edit', 'w-4 h-4')}
@@ -2207,6 +2297,10 @@
 
       return `
         <section class="bg-slate-900/90 border border-slate-800/90 rounded-2xl overflow-hidden min-w-0">
+          <div class="px-3 py-2 bg-slate-950/70 border-b border-slate-800/80 text-[10px] text-slate-400 flex items-center justify-between sm:hidden">
+            <span>Arraste a tabela para o lado &rarr;</span>
+            <span class="font-mono text-amber-300">${lista.length} rotas</span>
+          </div>
           <div class="table-scroll overflow-x-auto w-full">
             <table class="w-full min-w-[820px] text-left border-collapse text-xs">
               <thead>
@@ -2248,14 +2342,14 @@
                             href="${escapeHtml(getGoogleMapsRouteUrl(t.destino, t.uf))}"
                             target="_blank"
                             rel="noopener noreferrer"
-                            class="p-1.5 rounded-lg bg-sky-500/12 border border-sky-500/35 text-sky-300 hover:bg-sky-500/22"
+                            class="p-2 rounded-lg bg-sky-500/12 border border-sky-500/35 text-sky-300 hover:bg-sky-500/22"
                             title="Abrir rota no Google Maps"
                           >
                             ${iconSvg('map', 'w-3.5 h-3.5')}
                           </a>
-                          <button onclick="simularDestino('${t.id}')" class="px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-300 font-semibold hover:bg-amber-500/25">Simular</button>
+                          <button onclick="simularDestino('${t.id}')" class="px-2.5 py-1.5 rounded-lg bg-amber-500/15 text-amber-300 font-semibold hover:bg-amber-500/25">Simular</button>
                           ${podeEditar ? `
-                            <button onclick="abrirModalEditarRota('${t.id}')" class="p-1.5 rounded-lg bg-slate-950 border border-slate-800 text-slate-300 hover:text-white" title="Editar">${iconSvg('edit', 'w-3.5 h-3.5')}</button>
+                            <button onclick="abrirModalEditarRota('${t.id}')" class="p-2 rounded-lg bg-slate-950 border border-slate-800 text-slate-300 hover:text-white" title="Editar">${iconSvg('edit', 'w-3.5 h-3.5')}</button>
                           ` : ''}
                         </div>
                       </td>
@@ -2292,7 +2386,7 @@
                 <h1 class="text-lg sm:text-xl font-extrabold text-sky-400">Simulador de Frete 2026</h1>
                 <p class="text-xs text-slate-400">Origem fixa: ${ORIGEM_FIXA} • Cálculo com pernoite por veículo, ajuste % e taxas extras</p>
               </div>
-              <button onclick="setAba('tabelas')" class="self-start sm:self-auto shrink-0 px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs font-semibold text-slate-200 hover:bg-slate-800">
+              <button onclick="setAba('tabelas')" class="self-start sm:self-auto shrink-0 min-h-[38px] px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs font-semibold text-slate-200 hover:bg-slate-800">
                 ← Voltar às Tabelas
               </button>
             </div>
@@ -2302,7 +2396,7 @@
                 <label class="block text-xs font-semibold text-slate-300 mb-1.5">Destino</label>
                 <select
                   onchange="state.ui.simulador.destinoId = this.value; render();"
-                  class="w-full min-w-0 min-h-[40px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs sm:text-sm text-white focus:outline-none focus:border-amber-500"
+                  class="w-full min-w-0 min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs sm:text-sm text-white focus:outline-none focus:border-amber-500"
                 >
                   ${state.tabelas.map(t => `
                     <option value="${t.id}" ${t.id === rota.id ? 'selected' : ''}>
@@ -2316,7 +2410,7 @@
                 <label class="block text-xs font-semibold text-slate-300 mb-1.5">Veículo</label>
                 <select
                   onchange="state.ui.simulador.veiculo = this.value; render();"
-                  class="w-full min-w-0 min-h-[40px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs sm:text-sm text-white focus:outline-none focus:border-amber-500"
+                  class="w-full min-w-0 min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs sm:text-sm text-white focus:outline-none focus:border-amber-500"
                 >
                   <option value="TODOS" ${sim.veiculo === 'TODOS' ? 'selected' : ''}>Comparar Todos</option>
                   ${VEICULOS_2026.map(v => `
@@ -2333,7 +2427,7 @@
                   step="1"
                   value="${escapeHtml(sim.qtdPernoites)}"
                   oninput="state.ui.simulador.qtdPernoites = Math.max(0, Number(this.value) || 0); render();"
-                  class="w-full min-w-0 min-h-[40px] bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-2 text-xs sm:text-sm font-mono text-white focus:outline-none focus:border-amber-500"
+                  class="w-full min-w-0 min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-2 text-xs sm:text-sm font-mono text-white focus:outline-none focus:border-amber-500"
                 />
               </div>
 
@@ -2346,7 +2440,7 @@
                     value="${escapeHtml(sim.ajustePercentual)}"
                     oninput="state.ui.simulador.ajustePercentual = Number(this.value) || 0; render();"
                     placeholder="%"
-                    class="w-full min-w-0 min-h-[40px] bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-2 text-xs sm:text-sm font-mono text-white focus:outline-none focus:border-amber-500"
+                    class="w-full min-w-0 min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-2 text-xs sm:text-sm font-mono text-white focus:outline-none focus:border-amber-500"
                   />
                   <input
                     type="number"
@@ -2355,7 +2449,7 @@
                     value="${escapeHtml(sim.taxaAdicional)}"
                     oninput="state.ui.simulador.taxaAdicional = Math.max(0, Number(this.value) || 0); render();"
                     placeholder="R$"
-                    class="w-full min-w-0 min-h-[40px] bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-2 text-xs sm:text-sm font-mono text-white focus:outline-none focus:border-amber-500"
+                    class="w-full min-w-0 min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-2 text-xs sm:text-sm font-mono text-white focus:outline-none focus:border-amber-500"
                   />
                 </div>
               </div>
@@ -2391,45 +2485,45 @@
       return `
         <section class="space-y-4">
           <div class="grid grid-cols-1 xl:grid-cols-2 gap-3">
-            <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 space-y-4">
+            <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4">
               <h2 class="text-base font-extrabold text-white">Cadastrar Novo Usuário</h2>
               <form onsubmit="criarUsuario(event)" class="space-y-3">
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <input type="text" name="nome" placeholder="Nome completo" class="min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white" />
-                  <input type="text" name="usuario" required placeholder="Login (ex.: operador2)" class="min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white" />
+                  <input type="text" name="nome" placeholder="Nome completo" class="min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white" />
+                  <input type="text" name="usuario" required placeholder="Login (ex.: operador2)" class="min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white" />
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <input type="email" name="email" required placeholder="E-mail da pessoa (recebe usuário e senha)" class="min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white" />
-                  <input type="password" name="senha" required placeholder="Senha" class="min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white" />
+                  <input type="email" name="email" required placeholder="E-mail da pessoa (recebe usuário e senha)" class="min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white" />
+                  <input type="password" name="senha" required placeholder="Senha" class="min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white" />
                 </div>
                 <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
-                  <select name="role" class="min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white">
+                  <select name="role" class="min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white">
                     <option value="operador">Operador</option>
                     <option value="admin">Administrador</option>
                   </select>
-                  <label class="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
-                    <input type="checkbox" name="enviarEmail" checked class="accent-amber-500" />
+                  <label class="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer min-h-[36px]">
+                    <input type="checkbox" name="enviarEmail" checked class="w-4 h-4 accent-amber-500" />
                     Enviar usuário e senha por e-mail
                   </label>
                 </div>
-                <button type="submit" class="w-full min-h-[42px] rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm">
+                <button type="submit" class="w-full min-h-[44px] rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm">
                   Criar Usuário e Enviar E-mail
                 </button>
               </form>
             </div>
 
-            <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 space-y-4">
+            <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4">
               <h2 class="text-base font-extrabold text-white">E-mail em Cópia (CC)</h2>
               <p class="text-xs text-slate-400">O e-mail vai para a pessoa cadastrada; este endereço recebe cópia opcional.</p>
-              <form onsubmit="salvarNotifyEmail(event)" class="flex gap-2">
+              <form onsubmit="salvarNotifyEmail(event)" class="flex flex-col sm:flex-row gap-2">
                 <input
                   type="email"
                   name="notifyEmail"
                   value="${escapeHtml(state.notifyEmail)}"
                   placeholder="gestor@empresa.com.br"
-                  class="flex-1 min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white"
+                  class="flex-1 min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white"
                 />
-                <button type="submit" class="px-4 min-h-[42px] rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold">
+                <button type="submit" class="px-4 min-h-[44px] rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold">
                   Salvar
                 </button>
               </form>
@@ -2438,7 +2532,7 @@
 
           <div class="bg-slate-900/90 border border-slate-800 rounded-2xl overflow-hidden">
             <div class="table-scroll overflow-x-auto">
-              <table class="w-full text-left border-collapse text-xs">
+              <table class="w-full min-w-[640px] text-left border-collapse text-xs">
                 <thead>
                   <tr class="bg-slate-950 border-b border-slate-800 text-slate-400 uppercase text-[10px]">
                     <th class="py-3 px-4">Nome</th>
@@ -2460,7 +2554,7 @@
                       <td class="py-3 px-4 text-right">
                         ${u.usuario === 'admin'
                           ? '<span class="text-slate-500">Protegido</span>'
-                          : `<button onclick="excluirUsuario('${u.id}')" class="px-2.5 py-1 rounded-lg bg-rose-500/15 text-rose-300 hover:bg-rose-500/25">Excluir</button>`
+                          : `<button onclick="excluirUsuario('${u.id}')" class="px-2.5 py-1.5 rounded-lg bg-rose-500/15 text-rose-300 hover:bg-rose-500/25">Excluir</button>`
                         }
                       </td>
                     </tr>
@@ -2481,13 +2575,13 @@
       if (!state.ui.modalRotaOpen || !podeExecutar(acao)) return '';
 
       return `
-        <div class="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div class="w-full max-w-2xl bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+        <div class="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div class="w-full max-w-2xl bg-slate-900 border border-slate-800 rounded-t-3xl sm:rounded-2xl p-5 sm:p-6 shadow-2xl space-y-4 max-h-[92dvh] overflow-y-auto">
             <div class="flex items-center justify-between">
               <h2 class="text-base sm:text-lg font-extrabold text-white">
                 ${editando ? 'Editar Destino' : 'Cadastrar Novo Destino'}
               </h2>
-              <button onclick="fecharModalRota()" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
+              <button onclick="fecharModalRota()" class="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
                 ${iconSvg('close', 'w-5 h-5')}
               </button>
             </div>
@@ -2496,18 +2590,18 @@
               <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div class="sm:col-span-2">
                   <label class="block text-xs font-semibold text-slate-300 mb-1">Destino / Cidade</label>
-                  <input type="text" name="destino" required value="${escapeHtml(editando ? editando.destino : '')}" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white" />
+                  <input type="text" name="destino" required value="${escapeHtml(editando ? editando.destino : '')}" class="w-full min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white" />
                 </div>
                 <div>
                   <label class="block text-xs font-semibold text-slate-300 mb-1">UF</label>
-                  <input type="text" name="uf" maxlength="2" value="${escapeHtml(editando ? editando.uf : 'SP')}" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm font-mono uppercase text-white" />
+                  <input type="text" name="uf" maxlength="2" value="${escapeHtml(editando ? editando.uf : 'SP')}" class="w-full min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm font-mono uppercase text-white" />
                 </div>
               </div>
 
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label class="block text-xs font-semibold text-slate-300 mb-1">Faixa / Base</label>
-                  <select name="faixa" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white">
+                  <select name="faixa" class="w-full min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white">
                     ${getFaixasDisponiveis().map(f => `
                       <option value="${escapeHtml(f)}" ${editando && editando.faixa === f ? 'selected' : ''}>${escapeHtml(f)}</option>
                     `).join('')}
@@ -2515,41 +2609,41 @@
                 </div>
                 <div>
                   <label class="block text-xs font-semibold text-slate-300 mb-1">KM aproximado</label>
-                  <input type="number" name="km" min="0" value="${escapeHtml(editando ? (editando.km || 0) : 0)}" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm font-mono text-amber-400" />
+                  <input type="number" name="km" min="0" value="${escapeHtml(editando ? (editando.km || 0) : 0)}" class="w-full min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm font-mono text-amber-400" />
                 </div>
               </div>
 
               <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
                 <div>
                   <label class="block text-xs font-semibold text-slate-300 mb-1">Fiorino</label>
-                  <input type="text" name="fiorino" value="${escapeHtml(editando ? fmtNum(editando.fiorino) : '0,00')}" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm font-mono text-emerald-400" />
+                  <input type="text" name="fiorino" value="${escapeHtml(editando ? fmtNum(editando.fiorino) : '0,00')}" class="w-full min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm font-mono text-emerald-400" />
                 </div>
                 <div>
                   <label class="block text-xs font-semibold text-slate-300 mb-1">Iveco</label>
-                  <input type="text" name="iveco" value="${escapeHtml(editando ? fmtNum(editando.iveco) : '0,00')}" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm font-mono text-emerald-400" />
+                  <input type="text" name="iveco" value="${escapeHtml(editando ? fmtNum(editando.iveco) : '0,00')}" class="w-full min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm font-mono text-emerald-400" />
                 </div>
                 <div>
                   <label class="block text-xs font-semibold text-slate-300 mb-1">0.75 (3/4)</label>
-                  <input type="text" name="v075" value="${escapeHtml(editando ? fmtNum(editando.v075) : '0,00')}" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm font-mono text-emerald-400" />
+                  <input type="text" name="v075" value="${escapeHtml(editando ? fmtNum(editando.v075) : '0,00')}" class="w-full min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm font-mono text-emerald-400" />
                 </div>
                 <div>
                   <label class="block text-xs font-semibold text-slate-300 mb-1">Toco</label>
-                  <input type="text" name="toco" value="${escapeHtml(editando ? fmtNum(editando.toco) : '0,00')}" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm font-mono text-emerald-400" />
+                  <input type="text" name="toco" value="${escapeHtml(editando ? fmtNum(editando.toco) : '0,00')}" class="w-full min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm font-mono text-emerald-400" />
                 </div>
                 <div>
                   <label class="block text-xs font-semibold text-slate-300 mb-1">Truck</label>
-                  <input type="text" name="truck" value="${escapeHtml(editando ? fmtNum(editando.truck) : '0,00')}" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm font-mono text-emerald-400" />
+                  <input type="text" name="truck" value="${escapeHtml(editando ? fmtNum(editando.truck) : '0,00')}" class="w-full min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm font-mono text-emerald-400" />
                 </div>
               </div>
 
               <div>
                 <label class="block text-xs font-semibold text-slate-300 mb-1">Observação</label>
-                <input type="text" name="observacao" value="${escapeHtml(editando ? (editando.observacao || '') : '')}" class="w-full min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white" />
+                <input type="text" name="observacao" value="${escapeHtml(editando ? (editando.observacao || '') : '')}" class="w-full min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white" />
               </div>
 
-              <div class="flex justify-end gap-2 pt-2">
-                <button type="button" onclick="fecharModalRota()" class="px-4 py-2.5 rounded-xl bg-slate-800 text-slate-200 text-xs font-semibold">Cancelar</button>
-                <button type="submit" class="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold">Salvar Destino</button>
+              <div class="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
+                <button type="button" onclick="fecharModalRota()" class="min-h-[44px] px-4 py-2.5 rounded-xl bg-slate-800 text-slate-200 text-xs font-semibold">Cancelar</button>
+                <button type="submit" class="min-h-[44px] px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold">Salvar Destino</button>
               </div>
             </form>
           </div>
@@ -2562,7 +2656,7 @@
       if (!root) return;
 
       const toastHtml = state.ui.toast ? `
-        <div class="fixed bottom-4 right-4 z-[70] max-w-sm px-4 py-3 rounded-xl border shadow-2xl text-xs sm:text-sm font-medium ${
+        <div class="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-4 z-[70] sm:max-w-sm px-4 py-3 rounded-xl border shadow-2xl text-xs sm:text-sm font-medium ${
           state.ui.toast.type === 'error'
             ? 'bg-rose-950/95 border-rose-500/60 text-rose-200'
             : state.ui.toast.type === 'success'
@@ -2596,7 +2690,7 @@
         conteudoAba = renderUsuarios();
       } else {
         conteudoAba = `
-          <div class="space-y-4 min-w-0">
+          <div class="space-y-3 sm:space-y-4 min-w-0">
             ${renderKPIs(filtradas)}
             ${renderFiltros()}
             ${state.ui.modoVisualizacao === 'tabela' ? renderTabela(filtradas) : renderCards(filtradas)}
@@ -2605,9 +2699,10 @@
       }
 
       root.innerHTML = `
-        <div class="min-h-screen flex flex-col text-slate-100">
+        <div class="min-h-dvh flex flex-col text-slate-100">
           ${renderHeader()}
-          <div class="flex-1 w-full max-w-none mx-auto px-2 sm:px-3 py-3">
+          ${renderMobileDrawer()}
+          <div class="flex-1 w-full max-w-none mx-auto px-2.5 sm:px-3 py-3">
             <div class="flex flex-col lg:flex-row gap-3 items-start">
               ${renderSidebarEsquerda()}
               <main class="flex-1 min-w-0 w-full">
