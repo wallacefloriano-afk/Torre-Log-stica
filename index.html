@@ -780,14 +780,6 @@
 
     function getDataHoraSP() {
       const now = new Date();
-      const parts = new Intl.DateTimeFormat('pt-BR', {
-        timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
-      }).formatToParts(now);
-      const h = Number(parts.find(p => p.type === 'hour')?.value || 0);
-      const m = Number(parts.find(p => p.type === 'minute')?.value || 0);
-      const s = Number(parts.find(p => p.type === 'second')?.value || 0);
-      const progressoDia = Math.min(100, Math.max(0, (((h * 3600 + m * 60 + s) / 86400) * 100)));
-
       const hora = now.toLocaleTimeString('pt-BR', {
         timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit', second: '2-digit'
       });
@@ -799,29 +791,47 @@
       const dataCurta = now.toLocaleDateString('pt-BR', {
         timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric'
       });
-      return { now, hora, dataExtenso, dataCurta, progressoDia };
+      return { now, hora, dataExtenso, dataCurta };
+    }
+
+    let climaSP = { temp: '--°C', loaded: false };
+
+    async function atualizarTemperaturaSP() {
+      try {
+        const res = await fetch(
+          'https://api.open-meteo.com/v1/forecast?latitude=-23.5505&longitude=-46.6333&current=temperature_2m&timezone=America%2FSao_Paulo'
+        );
+        if (!res.ok) return;
+        const data = await res.json();
+        const temp = Math.round(data?.current?.temperature_2m);
+        if (Number.isFinite(temp)) {
+          climaSP = { temp: `${temp}°C`, loaded: true };
+          const elTemp = document.getElementById('relogioTemp');
+          if (elTemp) elTemp.textContent = climaSP.temp;
+        }
+      } catch (_) {}
     }
 
     function atualizarRelogioDOM() {
-      const { hora, dataExtenso, dataCurta, progressoDia } = getDataHoraSP();
+      const { hora, dataExtenso, dataCurta } = getDataHoraSP();
       const elHora = document.getElementById('relogioHora');
       const elData = document.getElementById('relogioData');
-      const elPct = document.getElementById('relogioPctDia');
-      const elBarra = document.getElementById('relogioBarraDia');
+      const elTemp = document.getElementById('relogioTemp');
       const elTopoData = document.getElementById('topoData');
       const elTopoHora = document.getElementById('topoHora');
       if (elHora) elHora.textContent = hora;
       if (elData) elData.textContent = dataExtenso;
-      if (elPct) elPct.textContent = `${progressoDia.toFixed(1)}% do dia`;
-      if (elBarra) elBarra.style.width = `${progressoDia.toFixed(2)}%`;
+      if (elTemp) elTemp.textContent = climaSP.temp;
       if (elTopoData) elTopoData.textContent = dataCurta;
       if (elTopoHora) elTopoHora.textContent = hora;
     }
 
     setInterval(atualizarRelogioDOM, 1000);
+    atualizarTemperaturaSP();
+    setInterval(atualizarTemperaturaSP, 600000);
 
     function renderMiniCalendario() {
-      const { now, hora, dataExtenso, progressoDia } = getDataHoraSP();
+      const { now, hora, dataExtenso } = getDataHoraSP();
       const ano = now.getFullYear();
       const mes = now.getMonth();
       const diaHoje = now.getDate();
@@ -865,26 +875,16 @@
                 <p id="relogioData" class="text-[10px] text-slate-400 capitalize mt-0.5 leading-tight truncate">${escapeHtml(dataExtenso)}</p>
               </div>
             </div>
-            <span class="shrink-0 inline-flex items-center gap-1 rounded-full border border-emerald-400/35 bg-emerald-500/12 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-emerald-300">
-              <span class="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-              AO VIVO <span class="font-mono">SP</span>
+            <span class="shrink-0 inline-flex items-center gap-1 rounded-full border border-sky-400/35 bg-sky-500/12 px-2 py-0.5 text-[10px] font-bold font-mono text-sky-300" title="Temperatura atual em São Paulo">
+              <span>SP</span>
+              <span id="relogioTemp">${escapeHtml(climaSP.temp)}</span>
             </span>
           </div>
 
-          <div class="relative rounded-xl border border-white/[0.09] bg-slate-950/88 px-2.5 py-1.5 shadow-inner space-y-1">
+          <div class="relative rounded-xl border border-white/[0.09] bg-slate-950/88 px-2.5 py-2 shadow-inner">
             <div class="flex items-baseline justify-between gap-2">
               <span class="text-[9.5px] font-semibold text-slate-400 uppercase tracking-[0.12em]">Brasília</span>
-              <span id="relogioHora" class="text-[15px] font-mono font-extrabold tabular-nums text-amber-300 tracking-[0.05em] leading-none">${escapeHtml(hora)}</span>
-            </div>
-            <div class="h-1 w-full rounded-full bg-slate-800/90 overflow-hidden">
-              <div
-                id="relogioBarraDia"
-                class="h-full rounded-full bg-gradient-to-r from-sky-400 via-amber-300 to-amber-500 transition-[width] duration-700"
-                style="width: ${progressoDia.toFixed(2)}%"
-              ></div>
-            </div>
-            <div class="flex justify-end">
-              <span id="relogioPctDia" class="text-[9.5px] font-mono tabular-nums text-slate-400 leading-none">${progressoDia.toFixed(1)}% do dia</span>
+              <span id="relogioHora" class="text-[16px] font-mono font-extrabold tabular-nums text-amber-300 tracking-[0.05em] leading-none">${escapeHtml(hora)}</span>
             </div>
           </div>
 
