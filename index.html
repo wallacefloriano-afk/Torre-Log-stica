@@ -68,7 +68,6 @@
     button, a, select, input, textarea, label {
       touch-action: manipulation;
     }
-    /* Evita zoom automático no iOS Safari ao focar inputs */
     @media (max-width: 639px) {
       input[type="text"],
       input[type="password"],
@@ -83,7 +82,6 @@
       -webkit-overflow-scrolling: touch;
     }
 
-    /* COMPACT LOGIN LAYOUT */
     #loginScreen {
       min-height: 100dvh;
       display: flex;
@@ -266,7 +264,6 @@
       font-size: 11px;
       color: #94a3b8;
     }
-    /* END COMPACT LOGIN LAYOUT */
   </style>
 </head>
 <body class="text-slate-100 min-h-screen antialiased selection:bg-amber-500/30 selection:text-amber-200">
@@ -279,7 +276,6 @@
     const NOTIFY_EMAIL_KEY = 'TCL_NOTIFY_EMAIL_FRETE_2026_V1';
     const ORIGEM_FIXA = 'São Paulo (SP)';
 
-    /* TRAVAS DE TELA E PERFIL */
     const ACESSO_POR_PERFIL = Object.freeze({
       admin: Object.freeze({
         abas: Object.freeze(['tabelas', 'simulador', 'atualizacao', 'usuarios']),
@@ -396,28 +392,23 @@
     function getGoogleMapsRouteUrl(destino, uf = 'SP') {
       const bruto = String(destino || '').trim();
       const ufLimpa = String(uf || 'SP').trim().toUpperCase();
-
       const mapaDestinos = {
         'São Paulo e Grande São Paulo - Capital': 'São Paulo, SP',
         'Jundiai / São Roque': 'Jundiaí, SP'
       };
-
       let destinoFormatado = mapaDestinos[bruto] || bruto
         .replace(/\s*\/\s*(SP|RJ|MG|PR)\s*$/i, ', $1')
         .replace(/\s+/g, ' ')
         .trim();
-
       if (!/,\s*(SP|RJ|MG|PR)$/i.test(destinoFormatado)) {
         destinoFormatado = `${destinoFormatado}, ${ufLimpa}`;
       }
-
       const params = new URLSearchParams({
         api: '1',
         origin: 'São Paulo, SP, Brasil',
         destination: `${destinoFormatado}, Brasil`,
         travelmode: 'driving'
       });
-
       return `https://www.google.com/maps/dir/?${params.toString()}`;
     }
 
@@ -435,16 +426,12 @@
       if (uf === 'MG') return 'MG';
       if (uf === 'PR') return 'PR';
       const lower = String(destino || '').toLowerCase();
-
       const litoral = ['santos', 'são vicente', 'praia grande', 'guarujá', 'itanhaem', 'caraguatatuba', 'ubatuba'];
       if (litoral.some(cidade => lower.includes(cidade))) return 'Litoral';
-
       const leste = ['suzano', 'mogi das cruzes', 'ribeirão pires', 'jacarei', 'são josé dos campos', 'caçapava', 'taubate', 'pindamonhangaba', 'guaratinguetá', 'lorena', 'cruzeiro'];
       if (leste.some(cidade => lower.includes(cidade))) return 'Leste';
-
       const oeste = ['cotia', 'jundiai', 'são roque', 'itú', 'sorocaba', 'salto', 'itapetininga', 'botucatu', 'bauru', 'marilia', 'presidente prudente'];
       if (oeste.some(cidade => lower.includes(cidade))) return 'Oeste';
-
       return 'Interior';
     }
 
@@ -471,9 +458,7 @@
       const grupos = [
         expandirFaixa('Capital / Grande SP', 1, {
           fiorino: 514.5, iveco: 1012.095, v075: 1251.3375, toco: 1649.34, truck: 1794.87
-        })([
-          'São Paulo e Grande São Paulo - Capital'
-        ]),
+        })(['São Paulo e Grande São Paulo - Capital']),
         expandirFaixa('Faixa 2 — Base Jundiai / São Roque', 2, {
           fiorino: 694, iveco: 1250.15, v075: 1537.89, toco: 1704.44, truck: 2305.75
         })([
@@ -783,58 +768,52 @@
       const ajustePct = Number(ajustePercentual) || 0;
       const valorAjuste = freteBase * (ajustePct / 100);
       const freteAjustado = freteBase + valorAjuste;
-
       const pernoites = Math.max(0, Number(qtdPernoites) || 0);
       const custoPernoite = pernoites * vInfo.pernoite;
       const adicional = Number(taxaAdicional) || 0;
       const total = freteAjustado + custoPernoite + adicional;
-
       return {
-        veiculoKey,
-        veiculoLabel: vInfo.label,
-        pernoiteUnitario: vInfo.pernoite,
-        freteBase,
-        valorAjuste,
-        freteAjustado,
-        pernoites,
-        custoPernoite,
-        adicional,
-        total
+        veiculoKey, veiculoLabel: vInfo.label, pernoiteUnitario: vInfo.pernoite,
+        freteBase, valorAjuste, freteAjustado, pernoites, custoPernoite, adicional, total
       };
     }
 
     function getDataHoraSP() {
       const now = new Date();
+      const parts = new Intl.DateTimeFormat('pt-BR', {
+        timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
+      }).formatToParts(now);
+      const h = Number(parts.find(p => p.type === 'hour')?.value || 0);
+      const m = Number(parts.find(p => p.type === 'minute')?.value || 0);
+      const s = Number(parts.find(p => p.type === 'second')?.value || 0);
+      const progressoDia = Math.min(100, Math.max(0, (((h * 3600 + m * 60 + s) / 86400) * 100)));
+
       const hora = now.toLocaleTimeString('pt-BR', {
-        timeZone: 'America/Sao_Paulo',
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit'
+        timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit', second: '2-digit'
       });
-      const dataExtenso = now.toLocaleDateString('pt-BR', {
-        timeZone: 'America/Sao_Paulo',
-        weekday: 'short',
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric'
-      });
+      const weekday = now.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', weekday: 'short' }).replace('.', '');
+      const day = now.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit' });
+      const month = now.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', month: 'short' }).replace('.', '');
+      const year = now.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', year: 'numeric' });
+      const dataExtenso = `${weekday}, ${day} ${month} ${year}`;
       const dataCurta = now.toLocaleDateString('pt-BR', {
-        timeZone: 'America/Sao_Paulo',
-        day: '2-digit',
-        month: '2-digit',
-        year: 'numeric'
+        timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric'
       });
-      return { now, hora, dataExtenso, dataCurta };
+      return { now, hora, dataExtenso, dataCurta, progressoDia };
     }
 
     function atualizarRelogioDOM() {
-      const { hora, dataExtenso, dataCurta } = getDataHoraSP();
+      const { hora, dataExtenso, dataCurta, progressoDia } = getDataHoraSP();
       const elHora = document.getElementById('relogioHora');
       const elData = document.getElementById('relogioData');
+      const elPct = document.getElementById('relogioPctDia');
+      const elBarra = document.getElementById('relogioBarraDia');
       const elTopoData = document.getElementById('topoData');
       const elTopoHora = document.getElementById('topoHora');
       if (elHora) elHora.textContent = hora;
       if (elData) elData.textContent = dataExtenso;
+      if (elPct) elPct.textContent = `${progressoDia.toFixed(1)}% do dia`;
+      if (elBarra) elBarra.style.width = `${progressoDia.toFixed(2)}%`;
       if (elTopoData) elTopoData.textContent = dataCurta;
       if (elTopoHora) elTopoHora.textContent = hora;
     }
@@ -842,7 +821,7 @@
     setInterval(atualizarRelogioDOM, 1000);
 
     function renderMiniCalendario() {
-      const { now, hora, dataExtenso } = getDataHoraSP();
+      const { now, hora, dataExtenso, progressoDia } = getDataHoraSP();
       const ano = now.getFullYear();
       const mes = now.getMonth();
       const diaHoje = now.getDate();
@@ -854,45 +833,73 @@
 
       let celulas = '';
       for (let i = 0; i < primeiroDia; i++) {
-        celulas += `<div></div>`;
+        celulas += `<div class="h-6"></div>`;
       }
       for (let d = 1; d <= totalDias; d++) {
+        const col = (primeiroDia + d - 1) % 7;
         const isHoje = d === diaHoje;
+        const isFimDeSemana = col === 0 || col === 6;
+
+        const cls = isHoje
+          ? 'bg-gradient-to-br from-amber-300 via-amber-400 to-amber-500 text-slate-950 font-extrabold ring-1 ring-amber-300/70 shadow-[0_0_12px_rgba(251,191,36,0.5)]'
+          : isFimDeSemana
+          ? 'text-slate-400/90 hover:bg-white/[0.06] hover:text-slate-100'
+          : 'text-slate-200 hover:bg-white/[0.07] hover:text-white';
+
         celulas += `
-          <div class="h-6 flex items-center justify-center rounded text-[10px] font-mono leading-none ${
-            isHoje
-              ? 'bg-amber-500 text-slate-950 font-extrabold'
-              : 'text-slate-300 hover:bg-slate-800/80'
-          }">${d}</div>
+          <div class="h-6 flex items-center justify-center rounded-md text-[10.5px] font-mono tabular-nums leading-none transition-colors select-none ${cls}">
+            ${d}
+          </div>
         `;
       }
 
       return `
-        <div class="bg-slate-900/90 border border-slate-800/90 rounded-xl p-3 space-y-2">
-          <div class="flex items-center justify-between gap-2">
+        <div class="relative overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-b from-slate-900/95 via-slate-900/88 to-slate-950/95 p-2.5 shadow-[0_14px_30px_-12px_rgba(0,0,0,0.8)] space-y-2">
+          <div class="relative flex items-center justify-between gap-1.5">
             <div class="flex items-center gap-2 min-w-0">
-              <span class="w-6 h-6 rounded-md bg-sky-500/15 border border-sky-500/35 flex items-center justify-center text-sky-300 shrink-0">
+              <span class="w-7 h-7 rounded-lg bg-gradient-to-br from-sky-400/20 to-indigo-500/15 border border-sky-400/35 flex items-center justify-center text-sky-300 shrink-0">
                 ${iconSvg('clock', 'w-3.5 h-3.5')}
               </span>
               <div class="min-w-0">
-                <h2 class="text-[11px] font-bold text-white uppercase tracking-wider leading-none">Calendário e Hora</h2>
-                <p id="relogioData" class="text-[10px] text-slate-400 capitalize truncate mt-0.5">${escapeHtml(dataExtenso)}</p>
+                <h2 class="text-[10px] font-extrabold text-white uppercase tracking-[0.06em] leading-none">Calendário e Hora</h2>
+                <p id="relogioData" class="text-[10px] text-slate-400 capitalize mt-0.5 leading-tight truncate">${escapeHtml(dataExtenso)}</p>
               </div>
             </div>
+            <span class="shrink-0 inline-flex items-center gap-1 rounded-full border border-emerald-400/35 bg-emerald-500/12 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-emerald-300">
+              <span class="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+              AO VIVO <span class="font-mono">SP</span>
+            </span>
           </div>
 
-          <div class="bg-slate-950/90 border border-slate-800 rounded-lg px-2.5 py-1.5 flex items-center justify-between gap-2">
-            <span class="text-[9px] text-slate-500 uppercase tracking-wider">Brasília</span>
-            <span id="relogioHora" class="text-base font-mono font-extrabold text-amber-400 tracking-wider leading-none">${escapeHtml(hora)}</span>
-          </div>
-
-          <div class="bg-slate-950/70 border border-slate-800/80 rounded-lg p-2 space-y-1">
-            <div class="flex items-center justify-between px-0.5">
-              <span class="text-[10px] font-bold text-slate-200 capitalize">${escapeHtml(nomeMes)}</span>
-              ${iconSvg('calendar', 'w-3 h-3 text-slate-400')}
+          <div class="relative rounded-xl border border-white/[0.09] bg-slate-950/88 px-2.5 py-1.5 shadow-inner space-y-1">
+            <div class="flex items-baseline justify-between gap-2">
+              <span class="text-[9.5px] font-semibold text-slate-400 uppercase tracking-[0.12em]">Brasília</span>
+              <span id="relogioHora" class="text-[15px] font-mono font-extrabold tabular-nums text-amber-300 tracking-[0.05em] leading-none">${escapeHtml(hora)}</span>
             </div>
-            <div class="grid grid-cols-7 gap-0.5 text-center text-[9px] font-bold text-slate-500">
-              ${diasSemana.map(ds => `<div>${ds}</div>`).join('')}
+            <div class="h-1 w-full rounded-full bg-slate-800/90 overflow-hidden">
+              <div
+                id="relogioBarraDia"
+                class="h-full rounded-full bg-gradient-to-r from-sky-400 via-amber-300 to-amber-500 transition-[width] duration-700"
+                style="width: ${progressoDia.toFixed(2)}%"
+              ></div>
+            </div>
+            <div class="flex justify-end">
+              <span id="relogioPctDia" class="text-[9.5px] font-mono tabular-nums text-slate-400 leading-none">${progressoDia.toFixed(1)}% do dia</span>
+            </div>
+          </div>
+
+          <div class="relative rounded-xl border border-white/[0.08] bg-slate-950/70 p-2 space-y-1.5">
+            <div class="flex items-center justify-between gap-1.5 px-0.5 pb-1 border-b border-white/[0.06]">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="text-[10.5px] font-bold text-slate-100 capitalize tracking-tight truncate">${escapeHtml(nomeMes)}</span>
+                <span class="shrink-0 rounded-md border border-amber-400/35 bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-bold font-mono text-amber-300 leading-none">
+                  Hoje ${diaHoje}
+                </span>
+              </div>
+              ${iconSvg('calendar', 'w-3 h-3 text-slate-400 shrink-0')}
+            </div>
+            <div class="grid grid-cols-7 gap-0.5 text-center text-[9.5px] font-bold uppercase text-slate-500">
+              ${diasSemana.map((ds, idx) => `<div class="${idx === 0 || idx === 6 ? 'text-amber-400/75' : ''}">${ds}</div>`).join('')}
             </div>
             <div class="grid grid-cols-7 gap-0.5">
               ${celulas}
@@ -982,6 +989,7 @@
         );
         return;
       }
+      state.ui.mobileMenuOpen = false;
       state.ui.rotaEditandoId = null;
       state.ui.modalRotaOpen = true;
       render();
@@ -997,6 +1005,7 @@
         );
         return;
       }
+      state.ui.mobileMenuOpen = false;
       state.ui.rotaEditandoId = id;
       state.ui.modalRotaOpen = true;
       render();
@@ -1029,7 +1038,6 @@
       const existente = state.ui.rotaEditandoId
         ? state.tabelas.find(item => item.id === state.ui.rotaEditandoId)
         : null;
-
       const maxOrdem = state.tabelas.reduce((m, t) => Math.max(m, Number(t.ordem) || 0), 0);
 
       const registro = {
@@ -1078,6 +1086,7 @@
     function simularDestino(id) {
       state.ui.simulador.destinoId = id;
       state.ui.abaAtiva = 'simulador';
+      state.ui.mobileMenuOpen = false;
       render();
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
@@ -1085,13 +1094,9 @@
     function toggleLoginPassword(btn) {
       state.ui.showLoginPassword = !state.ui.showLoginPassword;
       const input = document.getElementById('password');
-      if (input) {
-        input.type = state.ui.showLoginPassword ? 'text' : 'password';
-      }
+      if (input) input.type = state.ui.showLoginPassword ? 'text' : 'password';
       const button = btn || document.querySelector('#loginScreen .toggle-password');
-      if (button) {
-        button.textContent = state.ui.showLoginPassword ? 'Ocultar' : 'Mostrar';
-      }
+      if (button) button.textContent = state.ui.showLoginPassword ? 'Ocultar' : 'Mostrar';
     }
 
     function persistirAuth(lembrar) {
@@ -1155,7 +1160,6 @@
       const fd = new FormData(e.target);
       const novaSenha = String(fd.get('novaSenha') || '').trim();
       const confirmarSenha = String(fd.get('confirmarSenha') || '').trim();
-
       if (novaSenha.length < 4) {
         showToast('A nova senha deve ter pelo menos 4 caracteres.', 'error');
         return;
@@ -1164,7 +1168,6 @@
         showToast('A confirmação de senha não confere.', 'error');
         return;
       }
-
       const idx = state.usuarios.findIndex(
         u => u.usuario.toLowerCase() === String(state.auth.usuario || '').toLowerCase()
       );
@@ -1176,14 +1179,8 @@
         showToast('Escolha uma senha diferente da senha temporária.', 'error');
         return;
       }
-
-      state.usuarios[idx] = {
-        ...state.usuarios[idx],
-        senha: novaSenha,
-        deveTrocarSenha: false
-      };
+      state.usuarios[idx] = { ...state.usuarios[idx], senha: novaSenha, deveTrocarSenha: false };
       saveUsuarios();
-
       state.auth.deveTrocarSenha = false;
       persistirAuth(Boolean(localStorage.getItem(AUTH_KEY)));
       showToast('Senha atualizada com sucesso!', 'success');
@@ -1204,7 +1201,6 @@
     function enviarCredenciaisPorEmail(novoUsuario) {
       const destinatario = String(novoUsuario.email || '').trim();
       if (!destinatario) return false;
-
       const cc = String(state.notifyEmail || '').trim();
       const assunto = encodeURIComponent('Seus dados de acesso — Tabela de Fretes 2026');
       const corpo = encodeURIComponent(
@@ -1219,7 +1215,6 @@
       const queryCc = cc && cc.toLowerCase() !== destinatario.toLowerCase()
         ? `&cc=${encodeURIComponent(cc)}`
         : '';
-
       window.location.href = `mailto:${encodeURIComponent(destinatario)}?subject=${assunto}${queryCc}&body=${corpo}`;
       return true;
     }
@@ -1252,13 +1247,7 @@
       }
 
       const novoUsuario = {
-        id: uid('usr'),
-        nome: nome || usuario,
-        usuario,
-        email,
-        senha,
-        role,
-        deveTrocarSenha: true
+        id: uid('usr'), nome: nome || usuario, usuario, email, senha, role, deveTrocarSenha: true
       };
       state.usuarios.push(novoUsuario);
       saveUsuarios();
@@ -1268,7 +1257,6 @@
         showToast(`Usuário "${usuario}" criado! Abrindo e-mail para ${email}.`, 'success');
         return;
       }
-
       showToast(`Usuário "${usuario}" criado com sucesso!`, 'success');
     }
 
@@ -1295,53 +1283,27 @@
           <div class="w-full max-w-md bg-slate-900/95 border border-slate-800 rounded-2xl p-5 sm:p-7 shadow-2xl space-y-5">
             <div class="space-y-1.5">
               <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/40 text-amber-300 text-[11px] font-semibold">
-                ${iconSvg('lock', 'w-3.5 h-3.5')}
-                Primeiro Acesso
+                ${iconSvg('lock', 'w-3.5 h-3.5')} Primeiro Acesso
               </div>
               <h1 class="text-xl font-extrabold text-white">Alterar Senha</h1>
               <p class="text-xs text-slate-400 leading-relaxed">
                 Olá, <strong class="text-slate-200">${escapeHtml(state.auth.nome || state.auth.usuario)}</strong>. Por segurança, defina uma nova senha antes de acessar a Tabela de Fretes 2026.
               </p>
             </div>
-
             <form onsubmit="salvarNovaSenhaPrimeiroAcesso(event)" class="space-y-4">
               <div>
                 <label class="block text-xs font-semibold text-slate-300 mb-1.5">Nova senha</label>
-                <input
-                  type="password"
-                  name="novaSenha"
-                  required
-                  minlength="4"
-                  placeholder="Digite sua nova senha"
-                  class="w-full min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500"
-                />
+                <input type="password" name="novaSenha" required minlength="4" placeholder="Digite sua nova senha" class="w-full min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500" />
               </div>
-
               <div>
                 <label class="block text-xs font-semibold text-slate-300 mb-1.5">Confirmar nova senha</label>
-                <input
-                  type="password"
-                  name="confirmarSenha"
-                  required
-                  minlength="4"
-                  placeholder="Repita a nova senha"
-                  class="w-full min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500"
-                />
+                <input type="password" name="confirmarSenha" required minlength="4" placeholder="Repita a nova senha" class="w-full min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500" />
               </div>
-
-              <button
-                type="submit"
-                class="w-full min-h-[46px] rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-bold transition"
-              >
-                Salvar Nova Senha e Entrar
-              </button>
+              <button type="submit" class="w-full min-h-[46px] rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-bold transition">Salvar Nova Senha e Entrar</button>
             </form>
-
             <div class="pt-3 border-t border-slate-800 flex items-center justify-between text-xs text-slate-400">
               <span>Usuário: <strong class="font-mono text-slate-200">${escapeHtml(state.auth.usuario)}</strong></span>
-              <button type="button" onclick="fazerLogout()" class="text-rose-300 hover:underline font-semibold py-1 px-2">
-                Sair
-              </button>
+              <button type="button" onclick="fazerLogout()" class="text-rose-300 hover:underline font-semibold py-1 px-2">Sair</button>
             </div>
           </div>
         </section>
@@ -1352,29 +1314,20 @@
     function renderTelaLogin() {
       const toastHtml = state.ui.toast ? `
         <div class="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-4 z-[70] sm:max-w-sm px-4 py-3 rounded-xl border shadow-2xl text-xs sm:text-sm font-medium ${
-          state.ui.toast.type === 'error'
-            ? 'bg-rose-950/95 border-rose-500/60 text-rose-200'
-            : state.ui.toast.type === 'success'
-            ? 'bg-emerald-950/95 border-emerald-500/60 text-emerald-200'
+          state.ui.toast.type === 'error' ? 'bg-rose-950/95 border-rose-500/60 text-rose-200'
+            : state.ui.toast.type === 'success' ? 'bg-emerald-950/95 border-emerald-500/60 text-emerald-200'
             : 'bg-slate-900/95 border-amber-500/60 text-amber-200'
-        }">
-          ${escapeHtml(state.ui.toast.message)}
-        </div>
+        }">${escapeHtml(state.ui.toast.message)}</div>
       ` : '';
 
       return `
         <section id="loginScreen">
           <main class="login-card">
-            <div class="brand-badge">
-              <span class="dot"></span>
-              Tabela de Fretes 2026
-            </div>
-
+            <div class="brand-badge"><span class="dot"></span> Tabela de Fretes 2026</div>
             <div class="login-header">
               <h1>Bem Vindo</h1>
               <p>Acesse o painel para consultar rotas, simular fretes e gerenciar tabelas.</p>
             </div>
-
             <form id="loginForm" onsubmit="fazerLogin(event)" autocomplete="off">
               <div class="login-form-group">
                 <label for="username">Usuário</label>
@@ -1382,36 +1335,19 @@
                   <input type="text" id="username" name="usuario" placeholder="Digite seu usuário" required />
                 </div>
               </div>
-
               <div class="login-form-group">
                 <label for="password">Senha</label>
                 <div class="login-input-wrapper">
-                  <input
-                    type="${state.ui.showLoginPassword ? 'text' : 'password'}"
-                    id="password"
-                    name="senha"
-                    placeholder="Digite sua senha"
-                    required
-                  />
-                  <button type="button" class="toggle-password" onclick="toggleLoginPassword(this)">
-                    ${state.ui.showLoginPassword ? 'Ocultar' : 'Mostrar'}
-                  </button>
+                  <input type="${state.ui.showLoginPassword ? 'text' : 'password'}" id="password" name="senha" placeholder="Digite sua senha" required />
+                  <button type="button" class="toggle-password" onclick="toggleLoginPassword(this)">${state.ui.showLoginPassword ? 'Ocultar' : 'Mostrar'}</button>
                 </div>
               </div>
-
               <div class="form-options">
-                <label class="remember-me">
-                  <input type="checkbox" id="rememberMe" name="lembrar" />
-                  Lembrar acesso
-                </label>
+                <label class="remember-me"><input type="checkbox" id="rememberMe" name="lembrar" /> Lembrar acesso</label>
               </div>
-
               <button type="submit" class="btn-login">Entrar</button>
             </form>
-
-            <div class="login-footer">
-              Acesso restrito &bull; Ambiente seguro
-            </div>
+            <div class="login-footer">Acesso restrito &bull; Ambiente seguro</div>
           </main>
         </section>
         ${toastHtml}
@@ -1422,25 +1358,10 @@
       const lista = getTabelasFiltradas();
       const header = ['Ordem', 'Origem', 'Destino', 'KM', 'UF', 'Regiao', 'Faixa', 'Fiorino', 'Iveco', '0.75 (3/4)', 'Toco', 'Truck', 'Observacao'];
       const rows = lista.map((t, i) => [
-        i + 1,
-        ORIGEM_FIXA,
-        t.destino,
-        t.km || 0,
-        t.uf,
-        detectarRegiao(t.destino, t.uf, t.faixa),
-        t.faixa,
-        fmtNum(t.fiorino),
-        fmtNum(t.iveco),
-        fmtNum(t.v075),
-        fmtNum(t.toco),
-        fmtNum(t.truck),
-        t.observacao || ''
+        i + 1, ORIGEM_FIXA, t.destino, t.km || 0, t.uf, detectarRegiao(t.destino, t.uf, t.faixa),
+        t.faixa, fmtNum(t.fiorino), fmtNum(t.iveco), fmtNum(t.v075), fmtNum(t.toco), fmtNum(t.truck), t.observacao || ''
       ]);
-
-      const csv = [header, ...rows]
-        .map(r => r.map(c => `"${String(c ?? '').replace(/"/g, '""')}"`).join(';'))
-        .join('\n');
-
+      const csv = [header, ...rows].map(r => r.map(c => `"${String(c ?? '').replace(/"/g, '""')}"`).join(';')).join('\n');
       const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -1471,24 +1392,16 @@
         }
         const sep = lines[0].includes(';') ? ';' : ',';
         const splitLine = (line) => {
-          const out = [];
-          let cur = '';
-          let inQuotes = false;
+          const out = []; let cur = ''; let inQuotes = false;
           for (let i = 0; i < line.length; i++) {
             const ch = line[i];
-            if (ch === '"') {
-              if (inQuotes && line[i + 1] === '"') { cur += '"'; i++; }
-              else inQuotes = !inQuotes;
-            } else if (ch === sep && !inQuotes) {
-              out.push(cur); cur = '';
-            } else {
-              cur += ch;
-            }
+            if (ch === '"') { if (inQuotes && line[i + 1] === '"') { cur += '"'; i++; } else inQuotes = !inQuotes; }
+            else if (ch === sep && !inQuotes) { out.push(cur); cur = ''; }
+            else cur += ch;
           }
           out.push(cur);
           return out;
         };
-
         const headers = splitLine(lines[0]).map(h => normalizarTexto(h).trim());
         const idxDestino = headers.findIndex(h => h.includes('destino') || h.includes('cidade') || h.includes('rota'));
         const idxKm = headers.findIndex(h => h === 'km' || h.includes('distancia'));
@@ -1507,26 +1420,18 @@
           showToast('Coluna "Destino" não encontrada no CSV.', 'error');
           return;
         }
-
         let maxOrdem = state.tabelas.reduce((m, t) => Math.max(m, Number(t.ordem) || 0), 0);
-        let importados = 0;
-        let atualizados = 0;
-
+        let importados = 0; let atualizados = 0;
         for (let i = 1; i < lines.length; i++) {
           const cols = splitLine(lines[i]);
           const destino = (cols[idxDestino] || '').trim();
           if (!destino) continue;
-
           const faixa = (idxFaixa >= 0 && cols[idxFaixa]) ? cols[idxFaixa].trim() : FAIXAS_2026[0];
           const uf = (idxUf >= 0 && cols[idxUf]) ? cols[idxUf].trim().toUpperCase() : detectarUF(destino, faixa);
           const km = idxKm >= 0 ? Math.max(0, Math.round(parsePtNumber(cols[idxKm], KM_POR_DESTINO[destino] || 0))) : (KM_POR_DESTINO[destino] || 0);
           const existenteIdx = state.tabelas.findIndex(t => normalizarTexto(t.destino) === normalizarTexto(destino));
-
           const registro = {
-            destino,
-            km,
-            uf,
-            faixa,
+            destino, km, uf, faixa,
             fiorino: idxFiorino >= 0 ? parsePtNumber(cols[idxFiorino], existenteIdx >= 0 ? state.tabelas[existenteIdx].fiorino : 0) : (existenteIdx >= 0 ? state.tabelas[existenteIdx].fiorino : 0),
             iveco: idxIveco >= 0 ? parsePtNumber(cols[idxIveco], existenteIdx >= 0 ? state.tabelas[existenteIdx].iveco : 0) : (existenteIdx >= 0 ? state.tabelas[existenteIdx].iveco : 0),
             v075: idxV075 >= 0 ? parsePtNumber(cols[idxV075], existenteIdx >= 0 ? state.tabelas[existenteIdx].v075 : 0) : (existenteIdx >= 0 ? state.tabelas[existenteIdx].v075 : 0),
@@ -1534,22 +1439,12 @@
             truck: idxTruck >= 0 ? parsePtNumber(cols[idxTruck], existenteIdx >= 0 ? state.tabelas[existenteIdx].truck : 0) : (existenteIdx >= 0 ? state.tabelas[existenteIdx].truck : 0),
             observacao: idxObs >= 0 ? (cols[idxObs] || '').trim() : (existenteIdx >= 0 ? state.tabelas[existenteIdx].observacao : '')
           };
-
-          if (existenteIdx >= 0) {
-            state.tabelas[existenteIdx] = { ...state.tabelas[existenteIdx], ...registro };
-            atualizados++;
-          } else {
-            state.tabelas.push({ id: uid('fr26'), ordem: ++maxOrdem, ...registro });
-            importados++;
-          }
+          if (existenteIdx >= 0) { state.tabelas[existenteIdx] = { ...state.tabelas[existenteIdx], ...registro }; atualizados++; }
+          else { state.tabelas.push({ id: uid('fr26'), ordem: ++maxOrdem, ...registro }); importados++; }
         }
-
         saveTabelas();
         state.ui.importStatus = {
-          fileName: file.name,
-          importados,
-          atualizados,
-          total: importados + atualizados,
+          fileName: file.name, importados, atualizados, total: importados + atualizados,
           dataHora: getDataHoraSP().dataCurta + ' ' + getDataHoraSP().hora
         };
         render();
@@ -1571,123 +1466,38 @@
               <h1 class="text-base font-bold text-white tracking-tight">Atualização de Tabela</h1>
               <p class="text-[11px] text-slate-400">CSV direto na base 2026 &bull; <span class="font-mono text-emerald-400">${state.tabelas.length}</span> destinos cadastrados</p>
             </div>
-            <button
-              type="button"
-              onclick="setAba('tabelas')"
-              class="self-start sm:self-auto min-h-[36px] px-3 rounded-lg bg-slate-950 border border-slate-800 text-[11px] font-semibold text-slate-300 hover:bg-slate-800 hover:text-white transition"
-            >
-              &larr; Tabelas
-            </button>
+            <button type="button" onclick="setAba('tabelas')" class="self-start sm:self-auto min-h-[36px] px-3 rounded-lg bg-slate-950 border border-slate-800 text-[11px] font-semibold text-slate-300 hover:bg-slate-800 hover:text-white transition">&larr; Tabelas</button>
           </div>
-
           <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div class="bg-slate-900/85 border border-slate-800/90 rounded-xl p-4 flex flex-col justify-between gap-3">
               <div class="flex items-start gap-2.5">
-                <span class="w-8 h-8 rounded-lg bg-emerald-500/12 border border-emerald-500/30 flex items-center justify-center text-emerald-300 shrink-0 mt-0.5">
-                  ${iconSvg('download', 'w-4 h-4')}
-                </span>
-                <div class="min-w-0">
-                  <h2 class="text-xs font-bold text-white">Exportar CSV</h2>
-                  <p class="text-[11px] text-slate-400 leading-snug">Recorte atual (<span class="font-mono text-emerald-400">${filtradas.length}</span>) separado por ponto e vírgula.</p>
-                </div>
+                <span class="w-8 h-8 rounded-lg bg-emerald-500/12 border border-emerald-500/30 flex items-center justify-center text-emerald-300 shrink-0 mt-0.5">${iconSvg('download', 'w-4 h-4')}</span>
+                <div class="min-w-0"><h2 class="text-xs font-bold text-white">Exportar CSV</h2><p class="text-[11px] text-slate-400 leading-snug">Recorte atual (<span class="font-mono text-emerald-400">${filtradas.length}</span>) separado por ponto e vírgula.</p></div>
               </div>
-              <button
-                type="button"
-                onclick="exportarCSV()"
-                class="w-full min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-xs font-semibold transition"
-              >
-                ${iconSvg('download', 'w-4 h-4')}
-                Exportar (${filtradas.length})
-              </button>
+              <button type="button" onclick="exportarCSV()" class="w-full min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-xs font-semibold transition">${iconSvg('download', 'w-4 h-4')} Exportar (${filtradas.length})</button>
             </div>
-
             <div class="bg-slate-900/85 border border-slate-800/90 rounded-xl p-4 flex flex-col justify-between gap-3">
               <div class="flex items-start gap-2.5">
-                <span class="w-8 h-8 rounded-lg bg-amber-500/12 border border-amber-500/30 flex items-center justify-center text-amber-300 shrink-0 mt-0.5">
-                  ${iconSvg(podeImportar ? 'upload' : 'lock', 'w-4 h-4')}
-                </span>
-                <div class="min-w-0">
-                  <h2 class="text-xs font-bold text-white">Importar CSV</h2>
-                  <p class="text-[11px] text-slate-400 leading-snug">${podeImportar ? 'Aplica direto: atualiza existentes e adiciona novos.' : 'Tela travada: exclusivo para Admin.'}</p>
-                </div>
+                <span class="w-8 h-8 rounded-lg bg-amber-500/12 border border-amber-500/30 flex items-center justify-center text-amber-300 shrink-0 mt-0.5">${iconSvg(podeImportar ? 'upload' : 'lock', 'w-4 h-4')}</span>
+                <div class="min-w-0"><h2 class="text-xs font-bold text-white">Importar CSV</h2><p class="text-[11px] text-slate-400 leading-snug">${podeImportar ? 'Aplica direto: atualiza existentes e adiciona novos.' : 'Tela travada: exclusivo para Admin.'}</p></div>
               </div>
               ${podeImportar ? `
                 <label class="w-full min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-xs font-semibold cursor-pointer transition">
-                  ${iconSvg('upload', 'w-4 h-4')}
-                  Selecionar CSV
-                  <input
-                    type="file"
-                    accept=".csv,text/csv"
-                    class="hidden"
-                    onchange="if (this.files && this.files[0]) importarCSVDireto(this.files[0]); this.value='';"
-                  />
+                  ${iconSvg('upload', 'w-4 h-4')} Selecionar CSV
+                  <input type="file" accept=".csv,text/csv" class="hidden" onchange="if (this.files && this.files[0]) importarCSVDireto(this.files[0]); this.value='';" />
                 </label>
-              ` : `
-                <div class="w-full min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3 rounded-lg bg-slate-950 border border-slate-800 text-slate-500 text-xs font-semibold select-none">
-                  ${iconSvg('lock', 'w-4 h-4')}
-                  Bloqueado (Admin)
-                </div>
-              `}
+              ` : `<div class="w-full min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3 rounded-lg bg-slate-950 border border-slate-800 text-slate-500 text-xs font-semibold select-none">${iconSvg('lock', 'w-4 h-4')} Bloqueado (Admin)</div>`}
             </div>
           </div>
-
           ${isAdmin() ? `
             <div class="bg-slate-900/85 border border-slate-800/90 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-              <div class="min-w-0">
-                <h2 class="text-xs font-bold text-white">Restaurar Tabela Original 2026</h2>
-                <p class="text-[11px] text-slate-400">${podeRestaurar ? 'Reverte para os <span class="font-mono text-emerald-400">57</span> destinos padrão.' : 'Destrave a edição no topo para restaurar.'}</p>
-              </div>
-              ${!podeRestaurar ? `
-                <span class="min-h-[36px] inline-flex items-center gap-1.5 px-3 rounded-lg bg-slate-950 border border-slate-800 text-[11px] font-semibold text-slate-500">
-                  ${iconSvg('lock', 'w-3.5 h-3.5')}
-                  Tela Travada
-                </span>
-              ` : !state.ui.confirmarReset ? `
-                <button
-                  type="button"
-                  onclick="state.ui.confirmarReset = true; render();"
-                  class="min-h-[38px] inline-flex items-center gap-1.5 px-3 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-[11px] font-semibold text-amber-300 transition"
-                >
-                  ${iconSvg('refresh', 'w-3.5 h-3.5')}
-                  Restaurar 2026
-                </button>
-              ` : `
-                <div class="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onclick="restaurarTabelaOriginal2026()"
-                    class="min-h-[38px] px-3 rounded-lg bg-amber-500 text-slate-950 text-[11px] font-bold"
-                  >
-                    Confirmar
-                  </button>
-                  <button
-                    type="button"
-                    onclick="state.ui.confirmarReset = false; render();"
-                    class="min-h-[38px] px-2.5 rounded-lg bg-slate-800 text-slate-300 text-[11px] font-semibold"
-                  >
-                    Cancelar
-                  </button>
-                </div>
-              `}
+              <div class="min-w-0"><h2 class="text-xs font-bold text-white">Restaurar Tabela Original 2026</h2><p class="text-[11px] text-slate-400">${podeRestaurar ? 'Reverte para os <span class="font-mono text-emerald-400">57</span> destinos padrão.' : 'Destrave a edição no topo para restaurar.'}</p></div>
+              ${!podeRestaurar ? `<span class="min-h-[36px] inline-flex items-center gap-1.5 px-3 rounded-lg bg-slate-950 border border-slate-800 text-[11px] font-semibold text-slate-500">${iconSvg('lock', 'w-3.5 h-3.5')} Tela Travada</span>`
+                : !state.ui.confirmarReset ? `<button type="button" onclick="state.ui.confirmarReset = true; render();" class="min-h-[38px] inline-flex items-center gap-1.5 px-3 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-[11px] font-semibold text-amber-300 transition">${iconSvg('refresh', 'w-3.5 h-3.5')} Restaurar 2026</button>`
+                : `<div class="flex items-center gap-1.5"><button type="button" onclick="restaurarTabelaOriginal2026()" class="min-h-[38px] px-3 rounded-lg bg-amber-500 text-slate-950 text-[11px] font-bold">Confirmar</button><button type="button" onclick="state.ui.confirmarReset = false; render();" class="min-h-[38px] px-2.5 rounded-lg bg-slate-800 text-slate-300 text-[11px] font-semibold">Cancelar</button></div>`}
             </div>
           ` : ''}
-
-          ${status ? `
-            <div class="rounded-xl px-4 py-3 border text-[11px] ${
-              status.error
-                ? 'bg-rose-950/70 border-rose-500/40 text-rose-200'
-                : 'bg-slate-900/90 border-emerald-500/40 text-slate-200'
-            }">
-              ${status.error ? `
-                <div class="font-bold">Erro (${escapeHtml(status.fileName)}): <span class="font-normal">${escapeHtml(status.error)}</span></div>
-              ` : `
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                  <div class="font-semibold text-emerald-300">${escapeHtml(status.fileName)} &bull; ${status.total} processados (+${status.importados} novos, ${status.atualizados} atualizados)</div>
-                  <div class="font-mono text-[10px] text-slate-400">${escapeHtml(status.dataHora)}</div>
-                </div>
-              `}
-            </div>
-          ` : ''}
+          ${status ? `<div class="rounded-xl px-4 py-3 border text-[11px] ${status.error ? 'bg-rose-950/70 border-rose-500/40 text-rose-200' : 'bg-slate-900/90 border-emerald-500/40 text-slate-200'}">${status.error ? `<div class="font-bold">Erro (${escapeHtml(status.fileName)}): <span class="font-normal">${escapeHtml(status.error)}</span></div>` : `<div class="flex flex-wrap items-center justify-between gap-2"><div class="font-semibold text-emerald-300">${escapeHtml(status.fileName)} &bull; ${status.total} processados (+${status.importados} novos, ${status.atualizados} atualizados)</div><div class="font-mono text-[10px] text-slate-400">${escapeHtml(status.dataHora)}</div></div>`}</div>` : ''}
         </section>
       `;
     }
@@ -1705,29 +1515,9 @@
         <div class="lg:hidden border-t border-slate-800/70 bg-slate-950/95 px-2 py-1.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
           ${tabs.map(t => {
             const ativo = state.ui.abaAtiva === t.id;
-            return `
-              <button
-                type="button"
-                onclick="setAba('${t.id}')"
-                class="shrink-0 min-h-[36px] inline-flex items-center gap-1.5 px-3 rounded-lg border text-xs font-bold transition ${
-                  ativo ? t.activeCls : 'bg-slate-900/80 border-slate-800 text-slate-300'
-                }"
-              >
-                <span class="${ativo ? '' : t.iconCls}">${iconSvg(t.icon, 'w-3.5 h-3.5')}</span>
-                ${t.label}
-              </button>
-            `;
+            return `<button type="button" onclick="setAba('${t.id}')" class="shrink-0 min-h-[36px] inline-flex items-center gap-1.5 px-3 rounded-lg border text-xs font-bold transition ${ativo ? t.activeCls : 'bg-slate-900/80 border-slate-800 text-slate-300'}"><span class="${ativo ? '' : t.iconCls}">${iconSvg(t.icon, 'w-3.5 h-3.5')}</span>${t.label}</button>`;
           }).join('')}
-          ${podeExecutar('novoDestino') ? `
-            <button
-              type="button"
-              onclick="abrirModalNovaRota()"
-              class="shrink-0 min-h-[36px] inline-flex items-center gap-1 px-3 rounded-lg bg-amber-500 text-slate-950 text-xs font-extrabold"
-            >
-              ${iconSvg('plus', 'w-3.5 h-3.5')}
-              Novo
-            </button>
-          ` : ''}
+          ${podeExecutar('novoDestino') ? `<button type="button" onclick="abrirModalNovaRota()" class="shrink-0 min-h-[36px] inline-flex items-center gap-1 px-3 rounded-lg bg-amber-500 text-slate-950 text-xs font-extrabold">${iconSvg('plus', 'w-3.5 h-3.5')} Novo</button>` : ''}
         </div>
       `;
     }
@@ -1739,23 +1529,10 @@
       return `
         <header class="sticky top-0 z-40 bg-slate-950/92 backdrop-blur-xl border-b border-slate-800/80 pt-[env(safe-area-inset-top,0px)]">
           <div class="w-full max-w-none mx-auto px-2 sm:px-3 h-14 flex items-center justify-between gap-2">
-            <button
-              type="button"
-              onclick="setAba('tabelas')"
-              aria-current="${ativo ? 'page' : 'false'}"
-              class="group inline-flex items-center gap-2 h-9 min-w-0 px-2.5 sm:px-3 rounded-xl border transition text-left ${
-                ativo
-                  ? 'bg-slate-900/90 border-amber-500/30 text-white'
-                  : 'bg-transparent border-transparent text-slate-300 hover:bg-slate-900/70 hover:border-slate-800'
-              }"
-              title="Ir para Tabela de Fretes 2026"
-            >
-              <div class="w-6 h-6 rounded-md bg-amber-500/12 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0 group-hover:bg-amber-500/20 transition">
-                ${iconSvg('truck', 'w-3.5 h-3.5')}
-              </div>
+            <button type="button" onclick="setAba('tabelas')" aria-current="${ativo ? 'page' : 'false'}" class="group inline-flex items-center gap-2 h-9 min-w-0 px-2.5 sm:px-3 rounded-xl border transition text-left ${ativo ? 'bg-slate-900/90 border-amber-500/30 text-white' : 'bg-transparent border-transparent text-slate-300 hover:bg-slate-900/70 hover:border-slate-800'}">
+              <div class="w-6 h-6 rounded-md bg-amber-500/12 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0 group-hover:bg-amber-500/20 transition">${iconSvg('truck', 'w-3.5 h-3.5')}</div>
               <span class="font-bold text-xs sm:text-sm leading-none tracking-tight text-white group-hover:text-amber-300 transition truncate">Fretes 2026</span>
             </button>
-
             <div class="flex items-center gap-1.5 sm:gap-2 h-9 shrink-0">
               <div class="hidden sm:inline-flex items-center gap-2 h-9 px-3 rounded-xl bg-slate-900/90 border border-slate-800 text-xs">
                 <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
@@ -1767,48 +1544,12 @@
                 <span class="text-slate-600 leading-none">&bull;</span>
                 <span id="topoHora" class="font-bold text-amber-400 leading-none">${escapeHtml(hora)}</span>
               </div>
-              ${isAdmin() ? `
-                <button
-                  type="button"
-                  onclick="alternarTravaEdicao()"
-                  class="hidden sm:inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-xl border text-xs font-semibold transition leading-none ${
-                    state.ui.travaEdicaoAtiva
-                      ? 'bg-amber-500/15 border-amber-500/40 text-amber-300 hover:bg-amber-500/25'
-                      : 'bg-slate-900 border-slate-700 text-slate-300 hover:text-white'
-                  }"
-                  title="Alternar trava de telas de cadastro/edição de rotas"
-                >
-                  ${iconSvg('lock', 'w-3.5 h-3.5')}
-                  ${state.ui.travaEdicaoAtiva ? 'Telas Travadas' : 'Destravado'}
-                </button>
-              ` : ''}
-              <button
-                onclick="fazerLogout()"
-                class="hidden sm:inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-xl bg-slate-900 hover:bg-rose-950/60 border border-slate-800 hover:border-rose-500/40 text-xs font-semibold text-slate-300 hover:text-rose-200 transition leading-none"
-                title="Sair do sistema"
-              >
-                Sair
-              </button>
-              ${podeNovo ? `
-                <button
-                  onclick="abrirModalNovaRota()"
-                  class="hidden sm:inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition shadow-lg shadow-amber-500/10 leading-none"
-                >
-                  ${iconSvg('plus', 'w-4 h-4')}
-                  Novo Destino
-                </button>
-              ` : ''}
-              <button
-                onclick="state.ui.mobileMenuOpen = !state.ui.mobileMenuOpen; render();"
-                class="lg:hidden min-h-[38px] px-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-200 hover:bg-slate-800 inline-flex items-center gap-1.5 text-xs font-semibold"
-                aria-label="Menu e widgets"
-              >
-                ${iconSvg(state.ui.mobileMenuOpen ? 'close' : 'menu', 'w-4 h-4')}
-                <span class="sm:hidden">Painel</span>
-              </button>
+              ${isAdmin() ? `<button type="button" onclick="alternarTravaEdicao()" class="hidden sm:inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-xl border text-xs font-semibold transition leading-none ${state.ui.travaEdicaoAtiva ? 'bg-amber-500/15 border-amber-500/40 text-amber-300 hover:bg-amber-500/25' : 'bg-slate-900 border-slate-700 text-slate-300 hover:text-white'}">${iconSvg('lock', 'w-3.5 h-3.5')} ${state.ui.travaEdicaoAtiva ? 'Telas Travadas' : 'Destravado'}</button>` : ''}
+              <button onclick="fazerLogout()" class="hidden sm:inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-xl bg-slate-900 hover:bg-rose-950/60 border border-slate-800 hover:border-rose-500/40 text-xs font-semibold text-slate-300 hover:text-rose-200 transition leading-none">Sair</button>
+              ${podeNovo ? `<button onclick="abrirModalNovaRota()" class="hidden sm:inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition shadow-lg shadow-amber-500/10 leading-none">${iconSvg('plus', 'w-4 h-4')} Novo Destino</button>` : ''}
+              <button onclick="state.ui.mobileMenuOpen = !state.ui.mobileMenuOpen; render();" class="lg:hidden min-h-[38px] px-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-200 hover:bg-slate-800 inline-flex items-center gap-1.5 text-xs font-semibold" aria-label="Menu e widgets">${iconSvg(state.ui.mobileMenuOpen ? 'close' : 'menu', 'w-4 h-4')}<span class="sm:hidden">Painel</span></button>
             </div>
           </div>
-
           ${renderMobileQuickTabs()}
         </header>
       `;
@@ -1819,143 +1560,75 @@
       const isTabSimulador = state.ui.abaAtiva === 'simulador';
       const isTabAtualizacao = state.ui.abaAtiva === 'atualizacao';
       const isTabUsuarios = state.ui.abaAtiva === 'usuarios';
-
       const totalFaixas = new Set(state.tabelas.map(t => t.faixa).filter(Boolean)).size;
       const totalUFs = getUfsDisponiveis().length;
 
       return `
-        <div class="space-y-2.5">
-          <!-- ACESSO RÁPIDO (SÍMBOLOS COLORIDOS + ALTA VISIBILIDADE) -->
-          <div class="bg-slate-900/90 border border-slate-800/90 rounded-2xl p-3.5 space-y-2">
-            <h2 class="text-[11px] font-extrabold text-slate-200 uppercase tracking-wider px-1">Acesso Rápido</h2>
-            <div class="space-y-1.5">
-              <!-- Tabelas de Fretes (Âmbar) -->
-              <button
-                onclick="setAba('tabelas')"
-                class="w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-left border transition-all relative overflow-hidden group ${
-                  isTabTabelas
-                    ? 'bg-gradient-to-r from-amber-500/18 via-amber-500/10 to-transparent text-amber-100 border-amber-400/50 shadow-[0_0_18px_-3px_rgba(245,158,11,0.25)]'
-                    : 'bg-transparent border-transparent text-slate-200 hover:border-slate-700 hover:bg-slate-800/50'
-                }"
-              >
-                ${isTabTabelas ? `<span class="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r-full bg-amber-400"></span>` : ''}
-                <div class="flex items-center gap-2.5 min-w-0">
-                  <span class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
-                    isTabTabelas
-                      ? 'bg-amber-500/25 border border-amber-400/55 text-amber-300 shadow-[0_0_12px_rgba(251,191,36,0.28)]'
-                      : 'bg-amber-500/12 border border-amber-500/30 text-amber-400 group-hover:bg-amber-500/20 group-hover:text-amber-300'
-                  }">
-                    ${iconSvg('table', 'w-4 h-4')}
-                  </span>
+        <div class="space-y-2">
+          <div class="bg-slate-900/90 border border-slate-800/90 rounded-2xl p-2.5 space-y-1.5">
+            <h2 class="text-[10px] font-extrabold text-slate-200 uppercase tracking-wider px-1">Acesso Rápido</h2>
+            <div class="space-y-1">
+              <button onclick="setAba('tabelas')" class="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-left border transition-all relative overflow-hidden ${isTabTabelas ? 'bg-gradient-to-r from-amber-500/18 via-amber-500/10 to-transparent text-amber-100 border-amber-400/50' : 'bg-transparent border-transparent text-slate-200 hover:border-slate-700 hover:bg-slate-800/50'}">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${isTabTabelas ? 'bg-amber-500/25 border border-amber-400/55 text-amber-300' : 'bg-amber-500/12 border border-amber-500/30 text-amber-400'}">${iconSvg('table', 'w-3.5 h-3.5')}</span>
                   <div class="min-w-0 leading-tight">
-                    <div class="text-[13px] font-extrabold tracking-tight transition-colors ${isTabTabelas ? 'text-amber-200 drop-shadow-[0_0_8px_rgba(251,191,36,0.28)]' : 'text-slate-100 group-hover:text-white'}">Tabelas de Fretes</div>
-                    <div class="text-[10px] ${isTabTabelas ? 'text-amber-100/80' : 'text-slate-400'}">${state.tabelas.length} destinos</div>
+                    <div class="text-[12px] font-extrabold tracking-tight ${isTabTabelas ? 'text-amber-200' : 'text-slate-100'}">Tabelas de Fretes</div>
+                    <div class="text-[9.5px] ${isTabTabelas ? 'text-amber-100/80' : 'text-slate-400'}">${state.tabelas.length} destinos</div>
                   </div>
                 </div>
-                <span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold font-mono shrink-0 leading-none transition-colors ${
-                  isTabTabelas
-                    ? 'bg-amber-400/20 border border-amber-400/45 text-amber-200'
-                    : 'bg-amber-500/10 border border-amber-500/25 text-amber-300 group-hover:text-amber-200'
-                }">${state.tabelas.length}</span>
+                <span class="px-1.5 py-0.5 rounded-md text-[9.5px] font-bold font-mono shrink-0 leading-none ${isTabTabelas ? 'bg-amber-400/20 border border-amber-400/45 text-amber-200' : 'bg-amber-500/10 border border-amber-500/25 text-amber-300'}">${state.tabelas.length}</span>
               </button>
 
-              <!-- Simulador de Fretes (Sky / Azul) -->
-              <button
-                onclick="setAba('simulador')"
-                class="w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-left border transition-all relative overflow-hidden group ${
-                  isTabSimulador
-                    ? 'bg-gradient-to-r from-sky-500/20 via-sky-500/10 to-transparent text-sky-100 border-sky-400/50 shadow-[0_0_18px_-3px_rgba(56,189,248,0.25)]'
-                    : 'bg-transparent border-transparent text-slate-200 hover:border-slate-700 hover:bg-slate-800/50'
-                }"
-              >
-                ${isTabSimulador ? `<span class="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r-full bg-sky-400"></span>` : ''}
-                <div class="flex items-center gap-2.5 min-w-0">
-                  <span class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
-                    isTabSimulador
-                      ? 'bg-sky-500/25 border border-sky-400/55 text-sky-300 shadow-[0_0_12px_rgba(56,189,248,0.28)]'
-                      : 'bg-sky-500/12 border border-sky-500/30 text-sky-400 group-hover:bg-sky-500/20 group-hover:text-sky-300'
-                  }">
-                    ${iconSvg('calc', 'w-4 h-4')}
-                  </span>
+              <button onclick="setAba('simulador')" class="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-left border transition-all relative overflow-hidden ${isTabSimulador ? 'bg-gradient-to-r from-sky-500/20 via-sky-500/10 to-transparent text-sky-100 border-sky-400/50' : 'bg-transparent border-transparent text-slate-200 hover:border-slate-700 hover:bg-slate-800/50'}">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${isTabSimulador ? 'bg-sky-500/25 border border-sky-400/55 text-sky-300' : 'bg-sky-500/12 border border-sky-500/30 text-sky-400'}">${iconSvg('calc', 'w-3.5 h-3.5')}</span>
                   <div class="min-w-0 leading-tight">
-                    <div class="text-[13px] font-extrabold tracking-tight transition-colors ${isTabSimulador ? 'text-sky-200 drop-shadow-[0_0_8px_rgba(56,189,248,0.28)]' : 'text-slate-100 group-hover:text-white'}">Simulador de Fretes</div>
-                    <div class="text-[10px] ${isTabSimulador ? 'text-sky-100/80' : 'text-slate-400'}">Pernoites e taxas</div>
+                    <div class="text-[12px] font-extrabold tracking-tight ${isTabSimulador ? 'text-sky-200' : 'text-slate-100'}">Simulador de Fretes</div>
+                    <div class="text-[9.5px] ${isTabSimulador ? 'text-sky-100/80' : 'text-slate-400'}">Pernoites e taxas</div>
                   </div>
                 </div>
-                <span class="text-sm font-mono ${isTabSimulador ? 'text-sky-300' : 'text-sky-400/80 group-hover:text-sky-300'}">&rsaquo;</span>
+                <span class="text-xs font-mono ${isTabSimulador ? 'text-sky-300' : 'text-sky-400/80'}">&rsaquo;</span>
               </button>
 
-              <!-- Atualização de Tabela (Esmeralda / Verde) -->
-              <button
-                onclick="setAba('atualizacao')"
-                class="w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-left border transition-all relative overflow-hidden group ${
-                  isTabAtualizacao
-                    ? 'bg-gradient-to-r from-emerald-500/20 via-emerald-500/10 to-transparent text-emerald-100 border-emerald-400/50 shadow-[0_0_18px_-3px_rgba(16,185,129,0.25)]'
-                    : 'bg-transparent border-transparent text-slate-200 hover:border-slate-700 hover:bg-slate-800/50'
-                }"
-              >
-                ${isTabAtualizacao ? `<span class="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r-full bg-emerald-400"></span>` : ''}
-                <div class="flex items-center gap-2.5 min-w-0">
-                  <span class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
-                    isTabAtualizacao
-                      ? 'bg-emerald-500/25 border border-emerald-400/55 text-emerald-300 shadow-[0_0_12px_rgba(16,185,129,0.28)]'
-                      : 'bg-emerald-500/12 border border-emerald-500/30 text-emerald-400 group-hover:bg-emerald-500/20 group-hover:text-emerald-300'
-                  }">
-                    ${iconSvg('upload', 'w-4 h-4')}
-                  </span>
+              <button onclick="setAba('atualizacao')" class="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-left border transition-all relative overflow-hidden ${isTabAtualizacao ? 'bg-gradient-to-r from-emerald-500/20 via-emerald-500/10 to-transparent text-emerald-100 border-emerald-400/50' : 'bg-transparent border-transparent text-slate-200 hover:border-slate-700 hover:bg-slate-800/50'}">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${isTabAtualizacao ? 'bg-emerald-500/25 border border-emerald-400/55 text-emerald-300' : 'bg-emerald-500/12 border border-emerald-500/30 text-emerald-400'}">${iconSvg('upload', 'w-3.5 h-3.5')}</span>
                   <div class="min-w-0 leading-tight">
-                    <div class="text-[13px] font-extrabold tracking-tight transition-colors ${isTabAtualizacao ? 'text-emerald-200 drop-shadow-[0_0_8px_rgba(16,185,129,0.28)]' : 'text-slate-100 group-hover:text-white'}">Atualização de Tabela</div>
-                    <div class="text-[10px] ${isTabAtualizacao ? 'text-emerald-100/80' : 'text-slate-400'}">Exportar e importar CSV</div>
+                    <div class="text-[12px] font-extrabold tracking-tight ${isTabAtualizacao ? 'text-emerald-200' : 'text-slate-100'}">Atualização de Tabela</div>
+                    <div class="text-[9.5px] ${isTabAtualizacao ? 'text-emerald-100/80' : 'text-slate-400'}">Exportar e importar CSV</div>
                   </div>
                 </div>
-                <span class="text-sm font-mono ${isTabAtualizacao ? 'text-emerald-300' : 'text-emerald-400/80 group-hover:text-emerald-300'}">&rsaquo;</span>
+                <span class="text-xs font-mono ${isTabAtualizacao ? 'text-emerald-300' : 'text-emerald-400/80'}">&rsaquo;</span>
               </button>
 
-              <!-- Cadastro de Usuários (Violeta / Se Admin) -->
               ${podeAcessarAba('usuarios') ? `
-              <button
-                onclick="setAba('usuarios')"
-                class="w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-left border transition-all relative overflow-hidden group ${
-                  isTabUsuarios
-                    ? 'bg-gradient-to-r from-violet-500/20 via-violet-500/10 to-transparent text-violet-100 border-violet-400/50 shadow-[0_0_18px_-3px_rgba(139,92,246,0.25)]'
-                    : 'bg-transparent border-transparent text-slate-200 hover:border-slate-700 hover:bg-slate-800/50'
-                }"
-              >
-                ${isTabUsuarios ? `<span class="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r-full bg-violet-400"></span>` : ''}
-                <div class="flex items-center gap-2.5 min-w-0">
-                  <span class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
-                    isTabUsuarios
-                      ? 'bg-violet-500/25 border border-violet-400/55 text-violet-300 shadow-[0_0_12px_rgba(139,92,246,0.28)]'
-                      : 'bg-violet-500/12 border border-violet-500/30 text-violet-400 group-hover:bg-violet-500/20 group-hover:text-violet-300'
-                  }">
-                    ${iconSvg('tag', 'w-4 h-4')}
-                  </span>
-                  <div class="min-w-0 leading-tight">
-                    <div class="text-[13px] font-extrabold tracking-tight transition-colors ${isTabUsuarios ? 'text-violet-200 drop-shadow-[0_0_8px_rgba(139,92,246,0.28)]' : 'text-slate-100 group-hover:text-white'}">Cadastro de Usuários</div>
-                    <div class="text-[10px] ${isTabUsuarios ? 'text-violet-100/80' : 'text-slate-400'}">${state.usuarios.length} usuário(s)</div>
+                <button onclick="setAba('usuarios')" class="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-left border transition-all relative overflow-hidden ${isTabUsuarios ? 'bg-gradient-to-r from-violet-500/20 via-violet-500/10 to-transparent text-violet-100 border-violet-400/50' : 'bg-transparent border-transparent text-slate-200 hover:border-slate-700 hover:bg-slate-800/50'}">
+                  <div class="flex items-center gap-2 min-w-0">
+                    <span class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${isTabUsuarios ? 'bg-violet-500/25 border border-violet-400/55 text-violet-300' : 'bg-violet-500/12 border border-violet-500/30 text-violet-400'}">${iconSvg('tag', 'w-3.5 h-3.5')}</span>
+                    <div class="min-w-0 leading-tight">
+                      <div class="text-[12px] font-extrabold tracking-tight ${isTabUsuarios ? 'text-violet-200' : 'text-slate-100'}">Cadastro de Usuários</div>
+                      <div class="text-[9.5px] ${isTabUsuarios ? 'text-violet-100/80' : 'text-slate-400'}">${state.usuarios.length} usuário(s)</div>
+                    </div>
                   </div>
-                </div>
-                <span class="text-sm font-mono ${isTabUsuarios ? 'text-violet-300' : 'text-violet-400/80 group-hover:text-violet-300'}">&rsaquo;</span>
-              </button>
+                  <span class="text-xs font-mono ${isTabUsuarios ? 'text-violet-300' : 'text-violet-400/80'}">&rsaquo;</span>
+                </button>
               ` : ''}
             </div>
           </div>
 
-          <div class="bg-slate-900/90 border border-slate-800/90 rounded-xl p-3 space-y-1.5">
+          <div class="bg-slate-900/90 border border-slate-800/90 rounded-xl p-2.5 space-y-1">
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-1.5">
-                <span class="w-6 h-6 rounded-md bg-indigo-500/15 border border-indigo-500/35 flex items-center justify-center text-indigo-300">
-                  ${iconSvg('moon', 'w-3.5 h-3.5')}
-                </span>
-                <h2 class="text-[10px] font-bold text-white uppercase tracking-wider">Pernoite / Diárias</h2>
+                <span class="w-5 h-5 rounded-md bg-indigo-500/15 border border-indigo-500/35 flex items-center justify-center text-indigo-300">${iconSvg('moon', 'w-3 h-3')}</span>
+                <h2 class="text-[9.5px] font-bold text-white uppercase tracking-wider">Pernoite / Diárias</h2>
               </div>
               <span class="text-[9px] text-slate-500">2026</span>
             </div>
-            <div class="space-y-1">
+            <div class="grid grid-cols-1 gap-1">
               ${VEICULOS_2026.map(v => `
-                <div class="bg-slate-950/85 border border-slate-800 rounded-lg px-2.5 py-1.5 flex items-center justify-between gap-2">
-                  <span class="text-[11px] font-semibold text-slate-300">${v.label}</span>
-                  <span class="text-[11px] font-mono font-bold text-indigo-300">${fmtBRL(v.pernoite)}</span>
+                <div class="bg-slate-950/85 border border-slate-800 rounded-lg px-2 py-1 flex items-center justify-between gap-2">
+                  <span class="text-[10.5px] font-semibold text-slate-300 leading-none">${v.label}</span>
+                  <span class="text-[10.5px] font-mono font-bold text-indigo-300 leading-none">${fmtBRL(v.pernoite)}</span>
                 </div>
               `).join('')}
             </div>
@@ -1963,23 +1636,23 @@
 
           ${renderMiniCalendario()}
 
-          <div class="bg-slate-900/90 border border-slate-800/90 rounded-xl p-3 space-y-2">
+          <div class="bg-slate-900/90 border border-slate-800/90 rounded-xl p-2.5 space-y-1.5">
             <div class="flex items-center justify-between">
-              <h2 class="text-[10px] font-bold text-slate-300 uppercase tracking-wider">Cobertura 2026</h2>
-              <span class="text-[10px] font-mono text-emerald-400">Ativa</span>
+              <h2 class="text-[9.5px] font-bold text-slate-300 uppercase tracking-wider">Cobertura 2026</h2>
+              <span class="text-[9.5px] font-mono text-emerald-400">Ativa</span>
             </div>
-            <div class="grid grid-cols-3 gap-1.5 text-center">
-              <div class="bg-slate-950/85 border border-slate-800 rounded-lg p-2">
-                <div class="text-sm font-mono font-extrabold text-white">${state.tabelas.length}</div>
-                <div class="text-[9px] text-slate-400 uppercase">Rotas</div>
+            <div class="grid grid-cols-3 gap-1 text-center">
+              <div class="bg-slate-950/85 border border-slate-800 rounded-lg py-1.5 px-1">
+                <div class="text-xs font-mono font-extrabold text-white leading-none">${state.tabelas.length}</div>
+                <div class="text-[8.5px] text-slate-400 uppercase mt-0.5">Rotas</div>
               </div>
-              <div class="bg-slate-950/85 border border-slate-800 rounded-lg p-2">
-                <div class="text-sm font-mono font-extrabold text-sky-400">${totalFaixas}</div>
-                <div class="text-[9px] text-slate-400 uppercase">Faixas</div>
+              <div class="bg-slate-950/85 border border-slate-800 rounded-lg py-1.5 px-1">
+                <div class="text-xs font-mono font-extrabold text-sky-400 leading-none">${totalFaixas}</div>
+                <div class="text-[8.5px] text-slate-400 uppercase mt-0.5">Faixas</div>
               </div>
-              <div class="bg-slate-950/85 border border-slate-800 rounded-lg p-2">
-                <div class="text-sm font-mono font-extrabold text-amber-400">${totalUFs}</div>
-                <div class="text-[9px] text-slate-400 uppercase">UFs</div>
+              <div class="bg-slate-950/85 border border-slate-800 rounded-lg py-1.5 px-1">
+                <div class="text-xs font-mono font-extrabold text-amber-400 leading-none">${totalUFs}</div>
+                <div class="text-[8.5px] text-slate-400 uppercase mt-0.5">UFs</div>
               </div>
             </div>
           </div>
@@ -1989,7 +1662,7 @@
 
     function renderSidebarEsquerda() {
       return `
-        <aside class="hidden lg:block w-64 xl:w-72 shrink-0 lg:sticky lg:top-[4.25rem] lg:self-start">
+        <aside class="hidden lg:block w-72 xl:w-80 shrink-0 lg:sticky lg:top-[4.25rem] lg:self-start lg:max-h-[calc(100dvh-5rem)] lg:overflow-y-auto no-scrollbar">
           ${renderSidebarConteudo()}
         </aside>
       `;
@@ -2001,46 +1674,20 @@
       return `
         <div class="lg:hidden fixed inset-0 z-50 flex">
           <div class="fixed inset-0 bg-slate-950/75 backdrop-blur-sm" onclick="state.ui.mobileMenuOpen = false; render();"></div>
-          <div class="relative z-10 w-[86vw] max-w-xs h-full bg-slate-950 border-r border-slate-800 p-3.5 overflow-y-auto space-y-3 shadow-2xl pt-[max(14px,env(safe-area-inset-top))]">
+          <div class="relative z-10 w-[90vw] max-w-sm h-full bg-slate-950 border-r border-slate-800 p-3 overflow-y-auto space-y-2.5 shadow-2xl pt-[max(12px,env(safe-area-inset-top))]">
             <div class="flex items-center justify-between pb-2 border-b border-slate-800">
               <div class="min-w-0">
                 <div class="text-xs font-extrabold text-white truncate">${escapeHtml(state.auth.nome || state.auth.usuario)}</div>
                 <div class="text-[10px] font-mono text-amber-400">${escapeHtml(state.auth.role)} &bull; ${escapeHtml(dataCurta)} ${escapeHtml(hora)}</div>
               </div>
-              <button
-                type="button"
-                onclick="state.ui.mobileMenuOpen = false; render();"
-                class="p-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-300"
-                aria-label="Fechar painel"
-              >
+              <button type="button" onclick="state.ui.mobileMenuOpen = false; render();" class="p-1.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-300" aria-label="Fechar painel">
                 ${iconSvg('close', 'w-4 h-4')}
               </button>
             </div>
-
             ${renderSidebarConteudo()}
-
-            <div class="pt-2 space-y-2 border-t border-slate-800">
-              ${isAdmin() ? `
-                <button
-                  type="button"
-                  onclick="state.ui.mobileMenuOpen = false; alternarTravaEdicao();"
-                  class="w-full min-h-[42px] flex items-center justify-center gap-2 px-3 rounded-xl text-xs font-bold border ${
-                    state.ui.travaEdicaoAtiva
-                      ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
-                      : 'bg-slate-900 border-slate-700 text-slate-200'
-                  }"
-                >
-                  ${iconSvg('lock', 'w-4 h-4')}
-                  ${state.ui.travaEdicaoAtiva ? 'Telas Travadas (Destravar)' : 'Edição Destravada (Travar)'}
-                </button>
-              ` : ''}
-              <button
-                type="button"
-                onclick="fazerLogout()"
-                class="w-full min-h-[42px] rounded-xl bg-rose-950/60 border border-rose-500/40 text-rose-200 text-xs font-bold"
-              >
-                Sair do Sistema
-              </button>
+            <div class="pt-1.5 space-y-1.5 border-t border-slate-800">
+              ${isAdmin() ? `<button type="button" onclick="state.ui.mobileMenuOpen = false; alternarTravaEdicao();" class="w-full min-h-[40px] flex items-center justify-center gap-2 px-3 rounded-xl text-xs font-bold border ${state.ui.travaEdicaoAtiva ? 'bg-amber-500/15 border-amber-500/40 text-amber-300' : 'bg-slate-900 border-slate-700 text-slate-200'}">${iconSvg('lock', 'w-4 h-4')} ${state.ui.travaEdicaoAtiva ? 'Telas Travadas (Destravar)' : 'Edição Destravada (Travar)'}</button>` : ''}
+              <button type="button" onclick="fazerLogout()" class="w-full min-h-[40px] rounded-xl bg-rose-950/60 border border-rose-500/40 text-rose-200 text-xs font-bold">Sair do Sistema</button>
             </div>
           </div>
         </div>
@@ -2050,20 +1697,14 @@
     function renderKPIs(filtradas) {
       const totalCadastrados = state.tabelas.length;
       const faixasAtivas = new Set(filtradas.map(t => t.faixa)).size;
-      const mediaTruck = filtradas.length
-        ? filtradas.reduce((acc, t) => acc + (Number(t.truck) || 0), 0) / filtradas.length
-        : 0;
-      const menorFiorino = filtradas.length
-        ? Math.min(...filtradas.map(t => Number(t.fiorino) || 0))
-        : 0;
-
+      const mediaTruck = filtradas.length ? filtradas.reduce((acc, t) => acc + (Number(t.truck) || 0), 0) / filtradas.length : 0;
+      const menorFiorino = filtradas.length ? Math.min(...filtradas.map(t => Number(t.fiorino) || 0)) : 0;
       const cards = [
         { label: 'Destinos Exibidos', value: `${filtradas.length}`, sub: `de ${totalCadastrados} na base 2026`, accent: 'text-emerald-400' },
         { label: 'Faixas / Bases Ativas', value: `${faixasAtivas}`, sub: 'Capital, Grande SP e Interior', accent: 'text-emerald-400' },
         { label: 'Menor Fiorino', value: fmtBRL(menorFiorino), sub: 'tarifa base no recorte', accent: 'text-emerald-400' },
         { label: 'Média Truck', value: fmtBRL(mediaTruck), sub: 'frete médio no recorte', accent: 'text-emerald-400' }
       ];
-
       return `
         <section class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
           ${cards.map(c => `
@@ -2079,96 +1720,37 @@
 
     function renderFiltros() {
       const ufs = getUfsDisponiveis();
-
       return `
         <section class="bg-slate-900/90 border border-slate-800/90 rounded-2xl p-3 sm:p-4 space-y-3">
           <div class="grid grid-cols-1 md:grid-cols-12 gap-2.5 sm:gap-3">
             <div class="md:col-span-5 relative min-w-0">
-              <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400">
-                ${iconSvg('search', 'w-4 h-4')}
-              </span>
-              <input
-                type="text"
-                value="${escapeHtml(state.ui.busca)}"
-                oninput="state.ui.busca = this.value; render();"
-                placeholder="Buscar destino, cidade, UF ou faixa..."
-                class="w-full min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl pl-10 pr-10 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500"
-              />
-              ${state.ui.busca ? `
-                <button
-                  onclick="state.ui.busca = ''; render();"
-                  class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white p-1.5"
-                  title="Limpar busca"
-                >
-                  ${iconSvg('close', 'w-4 h-4')}
-                </button>
-              ` : ''}
+              <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400">${iconSvg('search', 'w-4 h-4')}</span>
+              <input type="text" value="${escapeHtml(state.ui.busca)}" oninput="state.ui.busca = this.value; render();" placeholder="Buscar destino, cidade, UF ou faixa..." class="w-full min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl pl-10 pr-10 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500" />
+              ${state.ui.busca ? `<button onclick="state.ui.busca = ''; render();" class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white p-1.5" title="Limpar busca">${iconSvg('close', 'w-4 h-4')}</button>` : ''}
             </div>
-
             <div class="grid grid-cols-2 md:contents gap-2">
               <div class="md:col-span-3 min-w-0">
-                <select
-                  onchange="setRegiaoFiltro(this.value)"
-                  class="w-full min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-amber-500"
-                >
+                <select onchange="setRegiaoFiltro(this.value)" class="w-full min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-amber-500">
                   <option value="TODAS" ${state.ui.regiaoFiltro === 'TODAS' ? 'selected' : ''}>Todas as Regiões</option>
-                  ${REGIOES_ROTA.map(r => `
-                    <option value="${escapeHtml(r)}" ${state.ui.regiaoFiltro === r ? 'selected' : ''}>${escapeHtml(r)}</option>
-                  `).join('')}
+                  ${REGIOES_ROTA.map(r => `<option value="${escapeHtml(r)}" ${state.ui.regiaoFiltro === r ? 'selected' : ''}>${escapeHtml(r)}</option>`).join('')}
                 </select>
               </div>
-
               <div class="md:col-span-2 min-w-0">
-                <select
-                  onchange="state.ui.ufFiltro = this.value; render();"
-                  class="w-full min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-amber-500"
-                >
+                <select onchange="state.ui.ufFiltro = this.value; render();" class="w-full min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-amber-500">
                   <option value="TODAS" ${state.ui.ufFiltro === 'TODAS' ? 'selected' : ''}>Todas UFs</option>
-                  ${ufs.map(u => `
-                    <option value="${escapeHtml(u)}" ${state.ui.ufFiltro === u ? 'selected' : ''}>${escapeHtml(u)}</option>
-                  `).join('')}
+                  ${ufs.map(u => `<option value="${escapeHtml(u)}" ${state.ui.ufFiltro === u ? 'selected' : ''}>${escapeHtml(u)}</option>`).join('')}
                 </select>
               </div>
             </div>
-
             <div class="md:col-span-2 min-w-0 flex items-center gap-1.5 bg-slate-950 border border-slate-800 rounded-xl p-1">
-              <button
-                onclick="state.ui.modoVisualizacao = 'cards'; render();"
-                class="flex-1 min-h-[36px] rounded-lg text-xs font-semibold transition ${
-                  state.ui.modoVisualizacao === 'cards' ? 'bg-amber-500 text-slate-950' : 'text-slate-400 hover:text-white'
-                }"
-              >
-                Cards
-              </button>
-              <button
-                onclick="state.ui.modoVisualizacao = 'tabela'; render();"
-                class="flex-1 min-h-[36px] rounded-lg text-xs font-semibold transition ${
-                  state.ui.modoVisualizacao === 'tabela' ? 'bg-amber-500 text-slate-950' : 'text-slate-400 hover:text-white'
-                }"
-              >
-                Tabela
-              </button>
+              <button onclick="state.ui.modoVisualizacao = 'cards'; render();" class="flex-1 min-h-[36px] rounded-lg text-xs font-semibold transition ${state.ui.modoVisualizacao === 'cards' ? 'bg-amber-500 text-slate-950' : 'text-slate-400 hover:text-white'}">Cards</button>
+              <button onclick="state.ui.modoVisualizacao = 'tabela'; render();" class="flex-1 min-h-[36px] rounded-lg text-xs font-semibold transition ${state.ui.modoVisualizacao === 'tabela' ? 'bg-amber-500 text-slate-950' : 'text-slate-400 hover:text-white'}">Tabela</button>
             </div>
           </div>
-
           <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-2 border-t border-slate-800/80 text-xs pb-0.5">
             ${['TODAS', ...REGIOES_ROTA].map(r => {
               const ativo = state.ui.regiaoFiltro === r;
-              const label = r === 'TODAS' ? 'Todas' : r;
-              return `
-                <button
-                  type="button"
-                  onclick="setRegiaoFiltro('${escapeHtml(r)}')"
-                  aria-pressed="${ativo ? 'true' : 'false'}"
-                  class="shrink-0 min-h-[32px] px-3 py-1 rounded-lg font-semibold border transition-colors ${
-                    ativo
-                      ? 'bg-amber-500/20 text-amber-300 border-amber-500/50'
-                      : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-slate-200'
-                  }"
-                >
-                  ${escapeHtml(label)}
-                </button>
-              `;
+              return `<button type="button" onclick="setRegiaoFiltro('${escapeHtml(r)}')" aria-pressed="${ativo ? 'true' : 'false'}" class="shrink-0 min-h-[32px] px-3 py-1 rounded-lg font-semibold border transition-colors ${ativo ? 'bg-amber-500/20 text-amber-300 border-amber-500/50' : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-slate-200'}">${escapeHtml(r === 'TODAS' ? 'Todas' : r)}</button>`;
             }).join('')}
           </div>
         </section>
@@ -2177,17 +1759,8 @@
 
     function renderCards(lista) {
       if (!lista.length) {
-        return `
-          <div class="bg-slate-900/75 border border-slate-800 rounded-2xl p-10 text-center space-y-3">
-            <p class="text-base font-bold text-white">Nenhum destino encontrado</p>
-            <p class="text-xs text-slate-400">Ajuste os filtros ou cadastre um novo destino na Tabela 2026.</p>
-            <button onclick="limparFiltros()" class="min-h-[42px] px-4 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-bold">
-              Limpar filtros
-            </button>
-          </div>
-        `;
+        return `<div class="bg-slate-900/75 border border-slate-800 rounded-2xl p-10 text-center space-y-3"><p class="text-base font-bold text-white">Nenhum destino encontrado</p><p class="text-xs text-slate-400">Ajuste os filtros ou cadastre um novo destino na Tabela 2026.</p><button onclick="limparFiltros()" class="min-h-[42px] px-4 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-bold">Limpar filtros</button></div>`;
       }
-
       const destaque = state.ui.veiculoDestaque;
       const textoQuadrado = 'Distribuição Capital e Grande São Paulo - Tabela 2026';
       const podeEditar = podeExecutar('editarDestino');
@@ -2203,75 +1776,29 @@
                   <div class="flex items-start justify-between gap-2">
                     <div class="min-w-0">
                       <div class="flex items-center gap-1.5 flex-wrap">
-                        <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-mono font-bold border ${getBadgeFaixa(t.faixa)}">
-                          ${escapeHtml(formatarFaixa(t.faixa))}
-                        </span>
-                        <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">
-                          ${escapeHtml(regiao)} • ${escapeHtml(t.uf)}
-                        </span>
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-mono font-bold border ${getBadgeFaixa(t.faixa)}">${escapeHtml(formatarFaixa(t.faixa))}</span>
+                        <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">${escapeHtml(regiao)} • ${escapeHtml(t.uf)}</span>
                       </div>
                       <h3 class="text-sm sm:text-base font-extrabold text-white mt-1.5 leading-snug">${escapeHtml(t.destino)}</h3>
                       <p class="text-[11px] text-slate-400">Origem: <strong class="text-slate-300">${ORIGEM_FIXA}</strong></p>
                     </div>
                     <div class="flex items-stretch gap-1.5 shrink-0">
-                      ${km > 0 ? `
-                        <div class="text-right bg-slate-950 border border-slate-800 rounded-xl px-2 py-1.5 flex flex-col justify-center">
-                          <div class="text-xs sm:text-sm font-mono font-extrabold text-amber-400 leading-none">${km} km</div>
-                          <div class="text-[9px] uppercase tracking-wider text-slate-500 mt-0.5">aprox.</div>
-                        </div>
-                      ` : ''}
-                      <a
-                        href="${escapeHtml(getGoogleMapsRouteUrl(t.destino, t.uf))}"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        class="min-w-[44px] inline-flex flex-col items-center justify-center px-2.5 py-1.5 rounded-xl bg-sky-500/12 hover:bg-sky-500/22 border border-sky-500/35 text-sky-300 transition"
-                        title="Abrir rota de ${escapeHtml(ORIGEM_FIXA)} até ${escapeHtml(t.destino)} no Google Maps"
-                        aria-label="Abrir rota no Google Maps para ${escapeHtml(t.destino)}"
-                      >
-                        ${iconSvg('map', 'w-4 h-4')}
-                        <span class="text-[9px] font-bold uppercase tracking-wider mt-0.5">Maps</span>
-                      </a>
+                      ${km > 0 ? `<div class="text-right bg-slate-950 border border-slate-800 rounded-xl px-2 py-1.5 flex flex-col justify-center"><div class="text-xs sm:text-sm font-mono font-extrabold text-amber-400 leading-none">${km} km</div><div class="text-[9px] uppercase tracking-wider text-slate-500 mt-0.5">aprox.</div></div>` : ''}
+                      <a href="${escapeHtml(getGoogleMapsRouteUrl(t.destino, t.uf))}" target="_blank" rel="noopener noreferrer" class="min-w-[44px] inline-flex flex-col items-center justify-center px-2.5 py-1.5 rounded-xl bg-sky-500/12 hover:bg-sky-500/22 border border-sky-500/35 text-sky-300 transition" title="Abrir rota no Google Maps">${iconSvg('map', 'w-4 h-4')}<span class="text-[9px] font-bold uppercase tracking-wider mt-0.5">Maps</span></a>
                     </div>
                   </div>
-
                   <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1">
                     ${VEICULOS_2026.map(v => {
                       const isDest = destaque === v.key;
                       const val = Number(t[v.key]) || 0;
-                      return `
-                        <div class="rounded-xl px-2.5 py-2 border ${
-                          isDest
-                            ? 'bg-emerald-500/15 border-emerald-500/50'
-                            : 'bg-slate-950/85 border-slate-800/80'
-                        }">
-                          <div class="text-[11px] font-semibold ${isDest ? 'text-emerald-300' : 'text-slate-300'}">${v.label}</div>
-                          <div class="text-sm sm:text-base font-mono font-extrabold tracking-tight tabular-nums ${isDest ? 'text-emerald-300' : 'text-emerald-400'} mt-0.5 leading-tight">${fmtBRL(val)}</div>
-                          <div class="text-[9px] leading-snug text-slate-400 mt-1">${escapeHtml(textoQuadrado)}</div>
-                        </div>
-                      `;
+                      return `<div class="rounded-xl px-2.5 py-2 border ${isDest ? 'bg-emerald-500/15 border-emerald-500/50' : 'bg-slate-950/85 border-slate-800/80'}"><div class="text-[11px] font-semibold ${isDest ? 'text-emerald-300' : 'text-slate-300'}">${v.label}</div><div class="text-sm sm:text-base font-mono font-extrabold tracking-tight tabular-nums text-emerald-400 mt-0.5 leading-tight">${fmtBRL(val)}</div><div class="text-[9px] leading-snug text-slate-400 mt-1">${escapeHtml(textoQuadrado)}</div></div>`;
                     }).join('')}
                   </div>
-
                   ${renderObservacaoCard(t.observacao)}
                 </div>
-
                 <div class="flex items-center justify-between gap-2 pt-2.5 border-t border-slate-800/80">
-                  <button
-                    onclick="simularDestino('${t.id}')"
-                    class="flex-1 min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-xs font-bold transition"
-                  >
-                    ${iconSvg('calc', 'w-3.5 h-3.5')}
-                    Simular
-                  </button>
-                  ${podeEditar ? `
-                    <button
-                      onclick="abrirModalEditarRota('${t.id}')"
-                      class="min-w-[40px] min-h-[40px] inline-flex items-center justify-center p-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white transition"
-                      title="Editar destino"
-                    >
-                      ${iconSvg('edit', 'w-4 h-4')}
-                    </button>
-                  ` : ''}
+                  <button onclick="simularDestino('${t.id}')" class="flex-1 min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-xs font-bold transition">${iconSvg('calc', 'w-3.5 h-3.5')} Simular</button>
+                  ${podeEditar ? `<button onclick="abrirModalEditarRota('${t.id}')" class="min-w-[40px] min-h-[40px] inline-flex items-center justify-center p-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white transition" title="Editar destino">${iconSvg('edit', 'w-4 h-4')}</button>` : ''}
                 </div>
               </article>
             `;
@@ -2282,17 +1809,9 @@
 
     function renderTabela(lista) {
       if (!lista.length) {
-        return `
-          <div class="bg-slate-900/75 border border-slate-800 rounded-2xl p-10 text-center">
-            <p class="text-sm font-bold text-white">Nenhum destino encontrado para os filtros atuais.</p>
-          </div>
-        `;
+        return `<div class="bg-slate-900/75 border border-slate-800 rounded-2xl p-10 text-center"><p class="text-sm font-bold text-white">Nenhum destino encontrado para os filtros atuais.</p></div>`;
       }
-
-      const seta = (campo) => {
-        if (state.ui.ordenarPor !== campo) return '';
-        return state.ui.ordenarDir === 'asc' ? ' ↑' : ' ↓';
-      };
+      const seta = (campo) => state.ui.ordenarPor !== campo ? '' : (state.ui.ordenarDir === 'asc' ? ' ↑' : ' ↓');
       const podeEditar = podeExecutar('editarDestino');
 
       return `
@@ -2321,38 +1840,15 @@
                   const km = Number(t.km) || KM_POR_DESTINO[t.destino] || 0;
                   return `
                     <tr class="hover:bg-slate-800/40 transition">
-                      <td class="py-2.5 px-3 font-bold text-white min-w-[180px]">
-                        <div class="leading-snug">${escapeHtml(t.destino)}</div>
-                        <div class="text-[10px] font-normal text-slate-400">${ORIGEM_FIXA} • ${escapeHtml(t.uf)}</div>
-                      </td>
+                      <td class="py-2.5 px-3 font-bold text-white min-w-[180px]"><div class="leading-snug">${escapeHtml(t.destino)}</div><div class="text-[10px] font-normal text-slate-400">${ORIGEM_FIXA} • ${escapeHtml(t.uf)}</div></td>
                       <td class="py-2.5 px-2 font-mono tabular-nums text-amber-300 whitespace-nowrap">${km > 0 ? `${km} km` : '—'}</td>
-                      <td class="py-2.5 px-2 whitespace-nowrap">
-                        <span class="inline-flex px-2 py-0.5 rounded-md text-[10px] font-mono border ${getBadgeFaixa(t.faixa)}">
-                          ${escapeHtml(formatarFaixa(t.faixa))}
-                        </span>
-                      </td>
+                      <td class="py-2.5 px-2 whitespace-nowrap"><span class="inline-flex px-2 py-0.5 rounded-md text-[10px] font-mono border ${getBadgeFaixa(t.faixa)}">${escapeHtml(formatarFaixa(t.faixa))}</span></td>
                       <td class="py-2.5 px-2 text-right font-mono tabular-nums text-emerald-400 whitespace-nowrap">${fmtBRL(t.fiorino)}</td>
                       <td class="py-2.5 px-2 text-right font-mono tabular-nums text-emerald-400 whitespace-nowrap">${fmtBRL(t.iveco)}</td>
                       <td class="py-2.5 px-2 text-right font-mono tabular-nums text-emerald-400 whitespace-nowrap">${fmtBRL(t.v075)}</td>
                       <td class="py-2.5 px-2 text-right font-mono tabular-nums text-emerald-400 whitespace-nowrap">${fmtBRL(t.toco)}</td>
                       <td class="py-2.5 px-2 text-right font-mono tabular-nums font-bold text-emerald-300 whitespace-nowrap">${fmtBRL(t.truck)}</td>
-                      <td class="py-2.5 px-3 text-right whitespace-nowrap">
-                        <div class="inline-flex items-center gap-1.5">
-                          <a
-                            href="${escapeHtml(getGoogleMapsRouteUrl(t.destino, t.uf))}"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            class="p-2 rounded-lg bg-sky-500/12 border border-sky-500/35 text-sky-300 hover:bg-sky-500/22"
-                            title="Abrir rota no Google Maps"
-                          >
-                            ${iconSvg('map', 'w-3.5 h-3.5')}
-                          </a>
-                          <button onclick="simularDestino('${t.id}')" class="px-2.5 py-1.5 rounded-lg bg-amber-500/15 text-amber-300 font-semibold hover:bg-amber-500/25">Simular</button>
-                          ${podeEditar ? `
-                            <button onclick="abrirModalEditarRota('${t.id}')" class="p-2 rounded-lg bg-slate-950 border border-slate-800 text-slate-300 hover:text-white" title="Editar">${iconSvg('edit', 'w-3.5 h-3.5')}</button>
-                          ` : ''}
-                        </div>
-                      </td>
+                      <td class="py-2.5 px-3 text-right whitespace-nowrap"><div class="inline-flex items-center gap-1.5"><a href="${escapeHtml(getGoogleMapsRouteUrl(t.destino, t.uf))}" target="_blank" rel="noopener noreferrer" class="p-2 rounded-lg bg-sky-500/12 border border-sky-500/35 text-sky-300 hover:bg-sky-500/22" title="Abrir rota no Google Maps">${iconSvg('map', 'w-3.5 h-3.5')}</a><button onclick="simularDestino('${t.id}')" class="px-2.5 py-1.5 rounded-lg bg-amber-500/15 text-amber-300 font-semibold hover:bg-amber-500/25">Simular</button>${podeEditar ? `<button onclick="abrirModalEditarRota('${t.id}')" class="p-2 rounded-lg bg-slate-950 border border-slate-800 text-slate-300 hover:text-white" title="Editar">${iconSvg('edit', 'w-3.5 h-3.5')}</button>` : ''}</div></td>
                     </tr>
                   `;
                 }).join('')}
@@ -2366,112 +1862,26 @@
     function renderSimulador() {
       const sim = state.ui.simulador;
       const rota = state.tabelas.find(t => t.id === sim.destinoId) || state.tabelas[0];
-      if (!rota) {
-        return `<div class="bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center text-slate-400">Cadastre um destino para simular.</div>`;
-      }
-
-      const veiculosAlvo = sim.veiculo === 'TODOS'
-        ? VEICULOS_2026.map(v => v.key)
-        : [sim.veiculo];
-
-      const resultados = veiculosAlvo.map(k =>
-        calcularSimulacaoVeiculo(rota, k, sim.qtdPernoites, sim.ajustePercentual, sim.taxaAdicional)
-      );
+      if (!rota) return `<div class="bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center text-slate-400">Cadastre um destino para simular.</div>`;
+      const veiculosAlvo = sim.veiculo === 'TODOS' ? VEICULOS_2026.map(v => v.key) : [sim.veiculo];
+      const resultados = veiculosAlvo.map(k => calcularSimulacaoVeiculo(rota, k, sim.qtdPernoites, sim.ajustePercentual, sim.taxaAdicional));
 
       return `
         <section class="space-y-4 min-w-0">
           <div class="bg-slate-900/90 border border-slate-800/90 rounded-2xl p-4 space-y-4 min-w-0">
             <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-              <div class="min-w-0">
-                <h1 class="text-lg sm:text-xl font-extrabold text-sky-400">Simulador de Frete 2026</h1>
-                <p class="text-xs text-slate-400">Origem fixa: ${ORIGEM_FIXA} • Cálculo com pernoite por veículo, ajuste % e taxas extras</p>
-              </div>
-              <button onclick="setAba('tabelas')" class="self-start sm:self-auto shrink-0 min-h-[38px] px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs font-semibold text-slate-200 hover:bg-slate-800">
-                ← Voltar às Tabelas
-              </button>
+              <div class="min-w-0"><h1 class="text-lg sm:text-xl font-extrabold text-sky-400">Simulador de Frete 2026</h1><p class="text-xs text-slate-400">Origem fixa: ${ORIGEM_FIXA} • Cálculo com pernoite por veículo, ajuste % e taxas extras</p></div>
+              <button onclick="setAba('tabelas')" class="self-start sm:self-auto shrink-0 min-h-[38px] px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs font-semibold text-slate-200 hover:bg-slate-800">← Voltar às Tabelas</button>
             </div>
-
             <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-12 gap-3 min-w-0">
-              <div class="xl:col-span-5 min-w-0">
-                <label class="block text-xs font-semibold text-slate-300 mb-1.5">Destino</label>
-                <select
-                  onchange="state.ui.simulador.destinoId = this.value; render();"
-                  class="w-full min-w-0 min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs sm:text-sm text-white focus:outline-none focus:border-amber-500"
-                >
-                  ${state.tabelas.map(t => `
-                    <option value="${t.id}" ${t.id === rota.id ? 'selected' : ''}>
-                      ${escapeHtml(t.destino)} (${escapeHtml(t.uf)})
-                    </option>
-                  `).join('')}
-                </select>
-              </div>
-
-              <div class="xl:col-span-3 min-w-0">
-                <label class="block text-xs font-semibold text-slate-300 mb-1.5">Veículo</label>
-                <select
-                  onchange="state.ui.simulador.veiculo = this.value; render();"
-                  class="w-full min-w-0 min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs sm:text-sm text-white focus:outline-none focus:border-amber-500"
-                >
-                  <option value="TODOS" ${sim.veiculo === 'TODOS' ? 'selected' : ''}>Comparar Todos</option>
-                  ${VEICULOS_2026.map(v => `
-                    <option value="${v.key}" ${sim.veiculo === v.key ? 'selected' : ''}>${v.label}</option>
-                  `).join('')}
-                </select>
-              </div>
-
-              <div class="xl:col-span-1 min-w-0">
-                <label class="block text-xs font-semibold text-slate-300 mb-1.5 truncate" title="Quantidade de Pernoites">Pernoites</label>
-                <input
-                  type="number"
-                  min="0"
-                  step="1"
-                  value="${escapeHtml(sim.qtdPernoites)}"
-                  oninput="state.ui.simulador.qtdPernoites = Math.max(0, Number(this.value) || 0); render();"
-                  class="w-full min-w-0 min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-2 text-xs sm:text-sm font-mono text-white focus:outline-none focus:border-amber-500"
-                />
-              </div>
-
-              <div class="xl:col-span-3 min-w-0">
-                <label class="block text-xs font-semibold text-slate-300 mb-1.5 truncate">Ajuste (%) / Taxa (R$)</label>
-                <div class="grid grid-cols-2 gap-2">
-                  <input
-                    type="number"
-                    step="0.5"
-                    value="${escapeHtml(sim.ajustePercentual)}"
-                    oninput="state.ui.simulador.ajustePercentual = Number(this.value) || 0; render();"
-                    placeholder="%"
-                    class="w-full min-w-0 min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-2 text-xs sm:text-sm font-mono text-white focus:outline-none focus:border-amber-500"
-                  />
-                  <input
-                    type="number"
-                    step="10"
-                    min="0"
-                    value="${escapeHtml(sim.taxaAdicional)}"
-                    oninput="state.ui.simulador.taxaAdicional = Math.max(0, Number(this.value) || 0); render();"
-                    placeholder="R$"
-                    class="w-full min-w-0 min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-2 text-xs sm:text-sm font-mono text-white focus:outline-none focus:border-amber-500"
-                  />
-                </div>
-              </div>
+              <div class="xl:col-span-5 min-w-0"><label class="block text-xs font-semibold text-slate-300 mb-1.5">Destino</label><select onchange="state.ui.simulador.destinoId = this.value; render();" class="w-full min-w-0 min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs sm:text-sm text-white focus:outline-none focus:border-amber-500">${state.tabelas.map(t => `<option value="${t.id}" ${t.id === rota.id ? 'selected' : ''}>${escapeHtml(t.destino)} (${escapeHtml(t.uf)})</option>`).join('')}</select></div>
+              <div class="xl:col-span-3 min-w-0"><label class="block text-xs font-semibold text-slate-300 mb-1.5">Veículo</label><select onchange="state.ui.simulador.veiculo = this.value; render();" class="w-full min-w-0 min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs sm:text-sm text-white focus:outline-none focus:border-amber-500"><option value="TODOS" ${sim.veiculo === 'TODOS' ? 'selected' : ''}>Comparar Todos</option>${VEICULOS_2026.map(v => `<option value="${v.key}" ${sim.veiculo === v.key ? 'selected' : ''}>${v.label}</option>`).join('')}</select></div>
+              <div class="xl:col-span-1 min-w-0"><label class="block text-xs font-semibold text-slate-300 mb-1.5 truncate">Pernoites</label><input type="number" min="0" step="1" value="${escapeHtml(sim.qtdPernoites)}" oninput="state.ui.simulador.qtdPernoites = Math.max(0, Number(this.value) || 0); render();" class="w-full min-w-0 min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-2 text-xs sm:text-sm font-mono text-white focus:outline-none focus:border-amber-500" /></div>
+              <div class="xl:col-span-3 min-w-0"><label class="block text-xs font-semibold text-slate-300 mb-1.5 truncate">Ajuste (%) / Taxa (R$)</label><div class="grid grid-cols-2 gap-2"><input type="number" step="0.5" value="${escapeHtml(sim.ajustePercentual)}" oninput="state.ui.simulador.ajustePercentual = Number(this.value) || 0; render();" placeholder="%" class="w-full min-w-0 min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-2 text-xs sm:text-sm font-mono text-white focus:outline-none focus:border-amber-500" /><input type="number" step="10" min="0" value="${escapeHtml(sim.taxaAdicional)}" oninput="state.ui.simulador.taxaAdicional = Math.max(0, Number(this.value) || 0); render();" placeholder="R$" class="w-full min-w-0 min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-2 text-xs sm:text-sm font-mono text-white focus:outline-none focus:border-amber-500" /></div></div>
             </div>
           </div>
-
           <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 min-w-0">
-            ${resultados.map(r => `
-              <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-2.5 min-w-0">
-                <div class="flex items-center justify-between gap-2">
-                  <span class="text-sm font-extrabold text-white truncate">${r.veiculoLabel}</span>
-                  <span class="text-[11px] font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-300 shrink-0">${escapeHtml(rota.uf)}</span>
-                </div>
-                <div class="text-xl sm:text-2xl font-mono font-extrabold tabular-nums text-amber-400 truncate">${fmtBRL(r.total)}</div>
-                <div class="space-y-1 text-xs text-slate-400 border-t border-slate-800 pt-2.5">
-                  <div class="flex justify-between gap-2"><span>Frete base:</span><span class="font-mono tabular-nums text-slate-200">${fmtBRL(r.freteBase)}</span></div>
-                  <div class="flex justify-between gap-2"><span>Ajuste (${fmtNum(sim.ajustePercentual, 1)}%):</span><span class="font-mono tabular-nums text-slate-200">${fmtBRL(r.valorAjuste)}</span></div>
-                  <div class="flex justify-between gap-2"><span>Pernoites (${r.pernoites}x ${fmtBRL(r.pernoiteUnitario)}):</span><span class="font-mono tabular-nums text-slate-200">${fmtBRL(r.custoPernoite)}</span></div>
-                  <div class="flex justify-between gap-2"><span>Taxa adicional:</span><span class="font-mono tabular-nums text-slate-200">${fmtBRL(r.adicional)}</span></div>
-                </div>
-              </div>
-            `).join('')}
+            ${resultados.map(r => `<div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-2.5 min-w-0"><div class="flex items-center justify-between gap-2"><span class="text-sm font-extrabold text-white truncate">${r.veiculoLabel}</span><span class="text-[11px] font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-300 shrink-0">${escapeHtml(rota.uf)}</span></div><div class="text-xl sm:text-2xl font-mono font-extrabold tabular-nums text-amber-400 truncate">${fmtBRL(r.total)}</div><div class="space-y-1 text-xs text-slate-400 border-t border-slate-800 pt-2.5"><div class="flex justify-between gap-2"><span>Frete base:</span><span class="font-mono tabular-nums text-slate-200">${fmtBRL(r.freteBase)}</span></div><div class="flex justify-between gap-2"><span>Ajuste (${fmtNum(sim.ajustePercentual, 1)}%):</span><span class="font-mono tabular-nums text-slate-200">${fmtBRL(r.valorAjuste)}</span></div><div class="flex justify-between gap-2"><span>Pernoites (${r.pernoites}x ${fmtBRL(r.pernoiteUnitario)}):</span><span class="font-mono tabular-nums text-slate-200">${fmtBRL(r.custoPernoite)}</span></div><div class="flex justify-between gap-2"><span>Taxa adicional:</span><span class="font-mono tabular-nums text-slate-200">${fmtBRL(r.adicional)}</span></div></div></div>`).join('')}
           </div>
         </section>
       `;
@@ -2481,85 +1891,29 @@
       if (!podeAcessarAba('usuarios') || !podeExecutar('gerenciarUsuarios')) {
         return `<div class="bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center text-slate-400">Tela travada: acesso restrito a administradores.</div>`;
       }
-
       return `
         <section class="space-y-4">
           <div class="grid grid-cols-1 xl:grid-cols-2 gap-3">
             <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4">
               <h2 class="text-base font-extrabold text-white">Cadastrar Novo Usuário</h2>
               <form onsubmit="criarUsuario(event)" class="space-y-3">
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <input type="text" name="nome" placeholder="Nome completo" class="min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white" />
-                  <input type="text" name="usuario" required placeholder="Login (ex.: operador2)" class="min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white" />
-                </div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <input type="email" name="email" required placeholder="E-mail da pessoa (recebe usuário e senha)" class="min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white" />
-                  <input type="password" name="senha" required placeholder="Senha" class="min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white" />
-                </div>
-                <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
-                  <select name="role" class="min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white">
-                    <option value="operador">Operador</option>
-                    <option value="admin">Administrador</option>
-                  </select>
-                  <label class="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer min-h-[36px]">
-                    <input type="checkbox" name="enviarEmail" checked class="w-4 h-4 accent-amber-500" />
-                    Enviar usuário e senha por e-mail
-                  </label>
-                </div>
-                <button type="submit" class="w-full min-h-[44px] rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm">
-                  Criar Usuário e Enviar E-mail
-                </button>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><input type="text" name="nome" placeholder="Nome completo" class="min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white" /><input type="text" name="usuario" required placeholder="Login (ex.: operador2)" class="min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white" /></div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><input type="email" name="email" required placeholder="E-mail da pessoa (recebe usuário e senha)" class="min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white" /><input type="password" name="senha" required placeholder="Senha" class="min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white" /></div>
+                <div class="flex flex-wrap items-center justify-between gap-3 pt-1"><select name="role" class="min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white"><option value="operador">Operador</option><option value="admin">Administrador</option></select><label class="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer min-h-[36px]"><input type="checkbox" name="enviarEmail" checked class="w-4 h-4 accent-amber-500" /> Enviar usuário e senha por e-mail</label></div>
+                <button type="submit" class="w-full min-h-[44px] rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm">Criar Usuário e Enviar E-mail</button>
               </form>
             </div>
-
             <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4">
               <h2 class="text-base font-extrabold text-white">E-mail em Cópia (CC)</h2>
               <p class="text-xs text-slate-400">O e-mail vai para a pessoa cadastrada; este endereço recebe cópia opcional.</p>
-              <form onsubmit="salvarNotifyEmail(event)" class="flex flex-col sm:flex-row gap-2">
-                <input
-                  type="email"
-                  name="notifyEmail"
-                  value="${escapeHtml(state.notifyEmail)}"
-                  placeholder="gestor@empresa.com.br"
-                  class="flex-1 min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white"
-                />
-                <button type="submit" class="px-4 min-h-[44px] rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold">
-                  Salvar
-                </button>
-              </form>
+              <form onsubmit="salvarNotifyEmail(event)" class="flex flex-col sm:flex-row gap-2"><input type="email" name="notifyEmail" value="${escapeHtml(state.notifyEmail)}" placeholder="gestor@empresa.com.br" class="flex-1 min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white" /><button type="submit" class="px-4 min-h-[44px] rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold">Salvar</button></form>
             </div>
           </div>
-
           <div class="bg-slate-900/90 border border-slate-800 rounded-2xl overflow-hidden">
             <div class="table-scroll overflow-x-auto">
               <table class="w-full min-w-[640px] text-left border-collapse text-xs">
-                <thead>
-                  <tr class="bg-slate-950 border-b border-slate-800 text-slate-400 uppercase text-[10px]">
-                    <th class="py-3 px-4">Nome</th>
-                    <th class="py-3 px-4">Usuário</th>
-                    <th class="py-3 px-4">E-mail</th>
-                    <th class="py-3 px-4">Perfil</th>
-                    <th class="py-3 px-4">1º Acesso</th>
-                    <th class="py-3 px-4 text-right">Ação</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-800/70">
-                  ${state.usuarios.map(u => `
-                    <tr>
-                      <td class="py-3 px-4 font-semibold text-white">${escapeHtml(u.nome || u.usuario)}</td>
-                      <td class="py-3 px-4 font-mono text-slate-300">${escapeHtml(u.usuario)}</td>
-                      <td class="py-3 px-4 text-slate-300">${escapeHtml(u.email || '—')}</td>
-                      <td class="py-3 px-4"><span class="px-2 py-0.5 rounded bg-slate-800 text-amber-300 font-mono text-[10px]">${escapeHtml(u.role)}</span></td>
-                      <td class="py-3 px-4 text-[10px] font-mono ${u.deveTrocarSenha ? 'text-amber-300' : 'text-emerald-400'}">${u.deveTrocarSenha ? 'Pendente' : 'OK'}</td>
-                      <td class="py-3 px-4 text-right">
-                        ${u.usuario === 'admin'
-                          ? '<span class="text-slate-500">Protegido</span>'
-                          : `<button onclick="excluirUsuario('${u.id}')" class="px-2.5 py-1.5 rounded-lg bg-rose-500/15 text-rose-300 hover:bg-rose-500/25">Excluir</button>`
-                        }
-                      </td>
-                    </tr>
-                  `).join('')}
-                </tbody>
+                <thead><tr class="bg-slate-950 border-b border-slate-800 text-slate-400 uppercase text-[10px]"><th class="py-3 px-4">Nome</th><th class="py-3 px-4">Usuário</th><th class="py-3 px-4">E-mail</th><th class="py-3 px-4">Perfil</th><th class="py-3 px-4">1º Acesso</th><th class="py-3 px-4 text-right">Ação</th></tr></thead>
+                <tbody class="divide-y divide-slate-800/70">${state.usuarios.map(u => `<tr><td class="py-3 px-4 font-semibold text-white">${escapeHtml(u.nome || u.usuario)}</td><td class="py-3 px-4 font-mono text-slate-300">${escapeHtml(u.usuario)}</td><td class="py-3 px-4 text-slate-300">${escapeHtml(u.email || '—')}</td><td class="py-3 px-4"><span class="px-2 py-0.5 rounded bg-slate-800 text-amber-300 font-mono text-[10px]">${escapeHtml(u.role)}</span></td><td class="py-3 px-4 text-[10px] font-mono ${u.deveTrocarSenha ? 'text-amber-300' : 'text-emerald-400'}">${u.deveTrocarSenha ? 'Pendente' : 'OK'}</td><td class="py-3 px-4 text-right">${u.usuario === 'admin' ? '<span class="text-slate-500">Protegido</span>' : `<button onclick="excluirUsuario('${u.id}')" class="px-2.5 py-1.5 rounded-lg bg-rose-500/15 text-rose-300 hover:bg-rose-500/25">Excluir</button>`}</td></tr>`).join('')}</tbody>
               </table>
             </div>
           </div>
@@ -2568,83 +1922,26 @@
     }
 
     function renderModalRota() {
-      const editando = state.ui.rotaEditandoId
-        ? state.tabelas.find(t => t.id === state.ui.rotaEditandoId)
-        : null;
+      const editando = state.ui.rotaEditandoId ? state.tabelas.find(t => t.id === state.ui.rotaEditandoId) : null;
       const acao = editando ? 'editarDestino' : 'novoDestino';
       if (!state.ui.modalRotaOpen || !podeExecutar(acao)) return '';
 
       return `
         <div class="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
           <div class="w-full max-w-2xl bg-slate-900 border border-slate-800 rounded-t-3xl sm:rounded-2xl p-5 sm:p-6 shadow-2xl space-y-4 max-h-[92dvh] overflow-y-auto">
-            <div class="flex items-center justify-between">
-              <h2 class="text-base sm:text-lg font-extrabold text-white">
-                ${editando ? 'Editar Destino' : 'Cadastrar Novo Destino'}
-              </h2>
-              <button onclick="fecharModalRota()" class="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
-                ${iconSvg('close', 'w-5 h-5')}
-              </button>
-            </div>
-
+            <div class="flex items-center justify-between"><h2 class="text-base sm:text-lg font-extrabold text-white">${editando ? 'Editar Destino' : 'Cadastrar Novo Destino'}</h2><button onclick="fecharModalRota()" class="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">${iconSvg('close', 'w-5 h-5')}</button></div>
             <form onsubmit="salvarRota(event)" class="space-y-4">
-              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div class="sm:col-span-2">
-                  <label class="block text-xs font-semibold text-slate-300 mb-1">Destino / Cidade</label>
-                  <input type="text" name="destino" required value="${escapeHtml(editando ? editando.destino : '')}" class="w-full min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white" />
-                </div>
-                <div>
-                  <label class="block text-xs font-semibold text-slate-300 mb-1">UF</label>
-                  <input type="text" name="uf" maxlength="2" value="${escapeHtml(editando ? editando.uf : 'SP')}" class="w-full min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm font-mono uppercase text-white" />
-                </div>
-              </div>
-
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label class="block text-xs font-semibold text-slate-300 mb-1">Faixa / Base</label>
-                  <select name="faixa" class="w-full min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white">
-                    ${getFaixasDisponiveis().map(f => `
-                      <option value="${escapeHtml(f)}" ${editando && editando.faixa === f ? 'selected' : ''}>${escapeHtml(f)}</option>
-                    `).join('')}
-                  </select>
-                </div>
-                <div>
-                  <label class="block text-xs font-semibold text-slate-300 mb-1">KM aproximado</label>
-                  <input type="number" name="km" min="0" value="${escapeHtml(editando ? (editando.km || 0) : 0)}" class="w-full min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm font-mono text-amber-400" />
-                </div>
-              </div>
-
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3"><div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-300 mb-1">Destino / Cidade</label><input type="text" name="destino" required value="${escapeHtml(editando ? editando.destino : '')}" class="w-full min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white" /></div><div><label class="block text-xs font-semibold text-slate-300 mb-1">UF</label><input type="text" name="uf" maxlength="2" value="${escapeHtml(editando ? editando.uf : 'SP')}" class="w-full min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm font-mono uppercase text-white" /></div></div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><div><label class="block text-xs font-semibold text-slate-300 mb-1">Faixa / Base</label><select name="faixa" class="w-full min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white">${getFaixasDisponiveis().map(f => `<option value="${escapeHtml(f)}" ${editando && editando.faixa === f ? 'selected' : ''}>${escapeHtml(f)}</option>`).join('')}</select></div><div><label class="block text-xs font-semibold text-slate-300 mb-1">KM aproximado</label><input type="number" name="km" min="0" value="${escapeHtml(editando ? (editando.km || 0) : 0)}" class="w-full min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm font-mono text-amber-400" /></div></div>
               <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
-                <div>
-                  <label class="block text-xs font-semibold text-slate-300 mb-1">Fiorino</label>
-                  <input type="text" name="fiorino" value="${escapeHtml(editando ? fmtNum(editando.fiorino) : '0,00')}" class="w-full min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm font-mono text-emerald-400" />
-                </div>
-                <div>
-                  <label class="block text-xs font-semibold text-slate-300 mb-1">Iveco</label>
-                  <input type="text" name="iveco" value="${escapeHtml(editando ? fmtNum(editando.iveco) : '0,00')}" class="w-full min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm font-mono text-emerald-400" />
-                </div>
-                <div>
-                  <label class="block text-xs font-semibold text-slate-300 mb-1">0.75 (3/4)</label>
-                  <input type="text" name="v075" value="${escapeHtml(editando ? fmtNum(editando.v075) : '0,00')}" class="w-full min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm font-mono text-emerald-400" />
-                </div>
-                <div>
-                  <label class="block text-xs font-semibold text-slate-300 mb-1">Toco</label>
-                  <input type="text" name="toco" value="${escapeHtml(editando ? fmtNum(editando.toco) : '0,00')}" class="w-full min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm font-mono text-emerald-400" />
-                </div>
-                <div>
-                  <label class="block text-xs font-semibold text-slate-300 mb-1">Truck</label>
-                  <input type="text" name="truck" value="${escapeHtml(editando ? fmtNum(editando.truck) : '0,00')}" class="w-full min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm font-mono text-emerald-400" />
-                </div>
+                <div><label class="block text-xs font-semibold text-slate-300 mb-1">Fiorino</label><input type="text" name="fiorino" value="${escapeHtml(editando ? fmtNum(editando.fiorino) : '0,00')}" class="w-full min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm font-mono text-emerald-400" /></div>
+                <div><label class="block text-xs font-semibold text-slate-300 mb-1">Iveco</label><input type="text" name="iveco" value="${escapeHtml(editando ? fmtNum(editando.iveco) : '0,00')}" class="w-full min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm font-mono text-emerald-400" /></div>
+                <div><label class="block text-xs font-semibold text-slate-300 mb-1">0.75 (3/4)</label><input type="text" name="v075" value="${escapeHtml(editando ? fmtNum(editando.v075) : '0,00')}" class="w-full min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm font-mono text-emerald-400" /></div>
+                <div><label class="block text-xs font-semibold text-slate-300 mb-1">Toco</label><input type="text" name="toco" value="${escapeHtml(editando ? fmtNum(editando.toco) : '0,00')}" class="w-full min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm font-mono text-emerald-400" /></div>
+                <div><label class="block text-xs font-semibold text-slate-300 mb-1">Truck</label><input type="text" name="truck" value="${escapeHtml(editando ? fmtNum(editando.truck) : '0,00')}" class="w-full min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm font-mono text-emerald-400" /></div>
               </div>
-
-              <div>
-                <label class="block text-xs font-semibold text-slate-300 mb-1">Observação</label>
-                <input type="text" name="observacao" value="${escapeHtml(editando ? (editando.observacao || '') : '')}" class="w-full min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white" />
-              </div>
-
-              <div class="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
-                <button type="button" onclick="fecharModalRota()" class="min-h-[44px] px-4 py-2.5 rounded-xl bg-slate-800 text-slate-200 text-xs font-semibold">Cancelar</button>
-                <button type="submit" class="min-h-[44px] px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold">Salvar Destino</button>
-              </div>
+              <div><label class="block text-xs font-semibold text-slate-300 mb-1">Observação</label><input type="text" name="observacao" value="${escapeHtml(editando ? (editando.observacao || '') : '')}" class="w-full min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white" /></div>
+              <div class="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2"><button type="button" onclick="fecharModalRota()" class="min-h-[44px] px-4 py-2.5 rounded-xl bg-slate-800 text-slate-200 text-xs font-semibold">Cancelar</button><button type="submit" class="min-h-[44px] px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold">Salvar Destino</button></div>
             </form>
           </div>
         </div>
@@ -2657,46 +1954,23 @@
 
       const toastHtml = state.ui.toast ? `
         <div class="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-4 z-[70] sm:max-w-sm px-4 py-3 rounded-xl border shadow-2xl text-xs sm:text-sm font-medium ${
-          state.ui.toast.type === 'error'
-            ? 'bg-rose-950/95 border-rose-500/60 text-rose-200'
-            : state.ui.toast.type === 'success'
-            ? 'bg-emerald-950/95 border-emerald-500/60 text-emerald-200'
+          state.ui.toast.type === 'error' ? 'bg-rose-950/95 border-rose-500/60 text-rose-200'
+            : state.ui.toast.type === 'success' ? 'bg-emerald-950/95 border-emerald-500/60 text-emerald-200'
             : 'bg-slate-900/95 border-amber-500/60 text-amber-200'
-        }">
-          ${escapeHtml(state.ui.toast.message)}
-        </div>
+        }">${escapeHtml(state.ui.toast.message)}</div>
       ` : '';
 
-      if (!state.auth || !state.auth.logado) {
-        root.innerHTML = renderTelaLogin();
-        return;
-      }
-
-      if (state.auth.deveTrocarSenha) {
-        root.innerHTML = renderTelaTrocarSenhaPrimeiroAcesso(toastHtml);
-        return;
-      }
+      if (!state.auth || !state.auth.logado) { root.innerHTML = renderTelaLogin(); return; }
+      if (state.auth.deveTrocarSenha) { root.innerHTML = renderTelaTrocarSenhaPrimeiroAcesso(toastHtml); return; }
 
       aplicarTravasDeTela();
-
       const filtradas = getTabelasFiltradas();
 
       let conteudoAba = '';
-      if (state.ui.abaAtiva === 'simulador') {
-        conteudoAba = renderSimulador();
-      } else if (state.ui.abaAtiva === 'atualizacao') {
-        conteudoAba = renderAtualizacaoTabela();
-      } else if (state.ui.abaAtiva === 'usuarios' && podeAcessarAba('usuarios')) {
-        conteudoAba = renderUsuarios();
-      } else {
-        conteudoAba = `
-          <div class="space-y-3 sm:space-y-4 min-w-0">
-            ${renderKPIs(filtradas)}
-            ${renderFiltros()}
-            ${state.ui.modoVisualizacao === 'tabela' ? renderTabela(filtradas) : renderCards(filtradas)}
-          </div>
-        `;
-      }
+      if (state.ui.abaAtiva === 'simulador') conteudoAba = renderSimulador();
+      else if (state.ui.abaAtiva === 'atualizacao') conteudoAba = renderAtualizacaoTabela();
+      else if (state.ui.abaAtiva === 'usuarios' && podeAcessarAba('usuarios')) conteudoAba = renderUsuarios();
+      else conteudoAba = `<div class="space-y-3 sm:space-y-4 min-w-0">${renderKPIs(filtradas)}${renderFiltros()}${state.ui.modoVisualizacao === 'tabela' ? renderTabela(filtradas) : renderCards(filtradas)}</div>`;
 
       root.innerHTML = `
         <div class="min-h-dvh flex flex-col text-slate-100">
@@ -2705,9 +1979,7 @@
           <div class="flex-1 w-full max-w-none mx-auto px-2.5 sm:px-3 py-3">
             <div class="flex flex-col lg:flex-row gap-3 items-start">
               ${renderSidebarEsquerda()}
-              <main class="flex-1 min-w-0 w-full">
-                ${conteudoAba}
-              </main>
+              <main class="flex-1 min-w-0 w-full">${conteudoAba}</main>
             </div>
           </div>
           ${renderModalRota()}
