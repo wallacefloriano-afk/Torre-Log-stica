@@ -372,6 +372,20 @@
       'Belo Horizonte / MG': 586
     });
 
+    function getGoogleMapsRouteUrl(destino, uf = 'SP') {
+      const destinoLimpo = String(destino || '').trim();
+      const destinoCompleto = destinoLimpo.toUpperCase().includes(`/${uf}`) || !uf
+        ? destinoLimpo
+        : `${destinoLimpo}, ${uf}`;
+      const params = new URLSearchParams({
+        api: '1',
+        origin: `${ORIGEM_FIXA}, Brasil`,
+        destination: `${destinoCompleto}, Brasil`,
+        travelmode: 'driving'
+      });
+      return `https://www.google.com/maps/dir/?${params.toString()}`;
+    }
+
     function detectarUF(destino, faixa) {
       const texto = String(destino || '').toUpperCase();
       if (texto.includes('/RJ') || texto.includes('/ RJ')) return 'RJ';
@@ -2010,12 +2024,25 @@
                       <h3 class="text-base font-extrabold text-white mt-1.5 leading-snug">${escapeHtml(t.destino)}</h3>
                       <p class="text-[11px] text-slate-400">Origem: <strong class="text-slate-300">${ORIGEM_FIXA}</strong></p>
                     </div>
-                    ${km > 0 ? `
-                      <div class="text-right shrink-0 bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-1.5">
-                        <div class="text-sm font-mono font-extrabold text-amber-400">${km} km</div>
-                        <div class="text-[9px] uppercase tracking-wider text-slate-500">aprox.</div>
-                      </div>
-                    ` : ''}
+                    <div class="flex items-stretch gap-1.5 shrink-0">
+                      ${km > 0 ? `
+                        <div class="text-right bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-1.5 flex flex-col justify-center">
+                          <div class="text-sm font-mono font-extrabold text-amber-400 leading-none">${km} km</div>
+                          <div class="text-[9px] uppercase tracking-wider text-slate-500 mt-0.5">aprox.</div>
+                        </div>
+                      ` : ''}
+                      <a
+                        href="${escapeHtml(getGoogleMapsRouteUrl(t.destino, t.uf))}"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="inline-flex flex-col items-center justify-center px-2.5 py-1.5 rounded-xl bg-sky-500/12 hover:bg-sky-500/22 border border-sky-500/35 text-sky-300 transition"
+                        title="Abrir rota de ${escapeHtml(ORIGEM_FIXA)} até ${escapeHtml(t.destino)} no Google Maps"
+                        aria-label="Abrir rota no Google Maps para ${escapeHtml(t.destino)}"
+                      >
+                        ${iconSvg('map', 'w-4 h-4')}
+                        <span class="text-[9px] font-bold uppercase tracking-wider mt-0.5">Maps</span>
+                      </a>
+                    </div>
                   </div>
 
                   <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1">
@@ -2118,6 +2145,15 @@
                       <td class="py-2.5 px-2 text-right font-mono tabular-nums font-bold text-emerald-300 whitespace-nowrap">${fmtBRL(t.truck)}</td>
                       <td class="py-2.5 px-3 text-right whitespace-nowrap">
                         <div class="inline-flex items-center gap-1.5">
+                          <a
+                            href="${escapeHtml(getGoogleMapsRouteUrl(t.destino, t.uf))}"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="p-1.5 rounded-lg bg-sky-500/12 border border-sky-500/35 text-sky-300 hover:bg-sky-500/22"
+                            title="Abrir rota no Google Maps"
+                          >
+                            ${iconSvg('map', 'w-3.5 h-3.5')}
+                          </a>
                           <button onclick="simularDestino('${t.id}')" class="px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-300 font-semibold hover:bg-amber-500/25">Simular</button>
                           ${podeEditar ? `
                             <button onclick="abrirModalEditarRota('${t.id}')" class="p-1.5 rounded-lg bg-slate-950 border border-slate-800 text-slate-300 hover:text-white" title="Editar">${iconSvg('edit', 'w-3.5 h-3.5')}</button>
