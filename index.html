@@ -594,7 +594,7 @@
           confirmarZerarBaseStep: 0,
           confirmarRestaurarUsuarios: false,
           usuarioEditandoId: null,
-          usuarioEmForm: { nome: '', matricula: '', senha: '', turno: 'T1', cargo: '', perfil: 'Operador', ativo: true },
+          usuarioEmForm: { nome: '', matricula: '', email: '', senha: '', turno: 'T1', cargo: '', perfil: 'Operador', ativo: true },
           funcionarioEditandoId: null,
           funcionarioEmForm: { nome: '', matricula: '', turno: 'T1', cargoSelect: CARGOS_HIERARQUIA[0], cargoCustom: '', presenca: 'Presente', observacao: '', ativo: true },
           filtros: { pedidoTipo: 'TODOS', pendenciaStatus: 'TODAS', usuarioBusca: '', funcionarioBusca: '', funcionarioTurno: 'TODOS', estoqueBusca: '' }
@@ -1072,6 +1072,7 @@
       saveAuthSession(true);
       saveState(true);
       render();
+      atualizarPresenca();
       showToast(`Bem-vindo, ${usuario.nome} • Turno ${state.sessao.turnoAtivo}.`, 'success');
     }
 
@@ -1092,6 +1093,7 @@
     }
 
     function sairParaLogin() {
+      chamar2FA({ acao: 'sair', matricula: getUsuarioLogado().matricula });
       state.ui.autenticado = false;
       state.ui.mobileMenuOpen = false;
       state.ui.loginUsuario = '';
@@ -1293,7 +1295,7 @@
         transportadora: (fd.get('transportadora') || '').trim() || 'Não informada',
         patioDestino: fd.get('patioDestino'),
         prioridade: fd.get('prioridade') || 'P3',
-        numeroPedido: (fd.get('numeroPedido') || '').trim() || `PED-${Math.floor(1000 + Math.random() * 9000)}`,
+        numeroPedido: gerarCodigo('PED'),
         observacao: (fd.get('observacao') || '').trim(),
         turno: state.sessao.turnoAtivo
       });
@@ -1304,18 +1306,24 @@
       showToast(`Veículo ${placa} adicionado em Aguardando Carregamento.`, 'success');
     }
 
+    // próximo código livre (PED-0001, REC-0001...), sem repetir os existentes
+    function gerarCodigo(prefixo) {
+      const re = new RegExp(`^${prefixo}-(\\d+)$`, 'i');
+      const usados = [...state.pedidos.map(p => p.codigo), ...state.aguardandoRua.map(r => r.numeroPedido), ...state.programacoes.map(p => p.numeroPedido)];
+      const maior = usados.reduce((m, c) => { const r = re.exec(c || ''); return r ? Math.max(m, Number(r[1])) : m; }, 0);
+      return `${prefixo}-${String(maior + 1).padStart(4, '0')}`;
+    }
+
     function criarPedidoDireto(e) {
       e.preventDefault();
       const fd = new FormData(e.target);
       const tipo = fd.get('tipo') || 'Expedicao';
       const isRec = tipo === 'Recebimento';
 
-      const nomeProduto = (fd.get('codigo') || '').trim();
+      const nomeProduto = (fd.get('produto') || '').trim();
       const quantidade = (fd.get('quantidade') || '').trim();
       const empresa = (fd.get('empresa') || '').trim();
-      const codigo = isRec
-        ? (nomeProduto || `REC-${Math.floor(1000 + Math.random() * 9000)}`)
-        : (nomeProduto || `PED-${Math.floor(1000 + Math.random() * 9000)}`);
+      const codigo = gerarCodigo(isRec ? 'REC' : 'PED');
 
       const placa = (fd.get('placa') || '').trim().toUpperCase();
       const motorista = (fd.get('motorista') || '').trim();
@@ -1378,7 +1386,7 @@
         // mantém os dados do caminhão para o próximo pedido
         const form = document.querySelector('form[onsubmit="criarPedidoDireto(event)"]');
         ['placa', 'motorista', 'transportadora', 'docaId'].forEach(n => { form.elements[n].value = fd.get(n) || ''; });
-        form.elements.codigo.focus();
+        form.elements.produto.focus();
       }
       showToast(`Pedido ${codigo} criado em Operação.`, 'success');
     }
@@ -1482,6 +1490,7 @@
         valorNota: (fd.get('valorNota') || '').trim() || 'R$ 0,00',
         emitidaEmTurno: state.sessao.turnoAtivo
       };
+      ped.produto = (fd.get('produto') || '').trim();
       ped.etapa = 'NF-e Emitida — Pronto p/ Expedir';
       state.ui.modalNfSaidaPedidoId = null;
       saveState(); render();
@@ -1490,7 +1499,7 @@
 
     function expedirELiberarVeiculo(pedidoId) {
       const ped = state.pedidos.find(p => p.id === pedidoId);
-      if (!ped || !ped.nfSaida) return showToast('Emita a NF de Saída antes de expedir.', 'error');
+      if (!ped || !ped.nfSaida) return showToast('Inclua a NF de Saída antes de expedir.', 'error');
       ped.status = 'Expedido';
       ped.etapa = 'Expedido & Liberado';
       ped.expedidoPorId = getUsuarioLogado().id;
@@ -1559,10 +1568,11 @@
       const lista = filtrarRecebidos();
       if (!lista.length) return showToast('Nenhum pedido no filtro selecionado.', 'error');
       const formato = document.getElementById('estoque-formato').value;
-      const cab = ['Data', 'Pedido / Produto', 'Nota (NF)', 'Lote', 'Qtd.', 'Empresa', 'Placa', 'Responsável'];
+      const cab = ['Data', 'Pedido', 'Produto', 'Nota (NF)', 'Lote', 'Qtd.', 'Empresa', 'Placa', 'Responsável'];
       const linhas = lista.map(p => [
         p.concluidoEm || '',
-        p.produto || p.codigo || '',
+        p.codigo || '',
+        p.produto || '',
         (p.nfSaida && p.nfSaida.numeroNfe) || '',
         (p.nfSaida && p.nfSaida.lote) || '',
         /^\d+$/.test(p.quantidade || '') ? Number(p.quantidade) : (p.quantidade || ''),
@@ -1585,7 +1595,7 @@
       }
       if (!window.XLSX) return showToast('Biblioteca do Excel não carregou. Use CSV.', 'error');
       const ws = XLSX.utils.aoa_to_sheet([cab, ...linhas]);
-      ws['!cols'] = [22, 28, 14, 14, 10, 20, 12, 26].map(wch => ({ wch }));
+      ws['!cols'] = [22, 16, 28, 14, 14, 10, 20, 12, 26].map(wch => ({ wch }));
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, 'Recebidos');
       XLSX.writeFile(wb, nome, { bookType: formato });
@@ -1627,7 +1637,13 @@
             <div class="w-full flex flex-wrap items-center gap-2 text-xs text-slate-400">
               ${select('estoqueAno', 'Ano', anos)}
               ${select('estoqueMes', 'Mês', Array.from({ length: 12 }, (_, i) => dois(i + 1)))}
-              ${select('estoqueDia', 'Dia', Array.from({ length: 31 }, (_, i) => dois(i + 1)))}
+              <details class="relative">
+                <summary class="${campo} cursor-pointer list-none">Dia: ${f.estoqueDia || 'todos'} ▾</summary>
+                <div class="absolute left-0 z-20 mt-1 w-64 grid grid-cols-7 gap-1 p-2 rounded-xl bg-slate-950 border border-slate-700 shadow-2xl">
+                  <button type="button" onclick="state.ui.filtros.estoqueDia = ''; render();" class="col-span-7 py-1.5 rounded-lg bg-slate-800 text-slate-200">Todos os dias</button>
+                  ${Array.from({ length: 31 }, (_, i) => dois(i + 1)).map(d => `<button type="button" onclick="state.ui.filtros.estoqueDia = '${d}'; render();" class="py-1.5 rounded-lg font-mono ${f.estoqueDia === d ? 'bg-teal-400 text-slate-950 font-bold' : 'text-slate-200 hover:bg-slate-800'}">${d}</button>`).join('')}
+                </div>
+              </details>
               <label>De <input type="date" value="${escapeHtml(f.estoqueDe || '')}" onchange="filtrarEstoque('estoqueDe', this.value)" class="${campo}" /></label>
               <label>Até <input type="date" value="${escapeHtml(f.estoqueAte || '')}" onchange="filtrarEstoque('estoqueAte', this.value)" class="${campo}" /></label>
               <div class="flex items-center gap-2 ml-auto">
@@ -1670,7 +1686,7 @@
                     return `
                       <tr class="hover:bg-slate-800/40">
                         <td class="px-4 py-3 font-mono text-slate-300 whitespace-nowrap">${escapeHtml(ped.concluidoEm || '—')}</td>
-                        <td class="px-4 py-3 font-bold text-white">${escapeHtml(ped.produto || ped.codigo)}</td>
+                        <td class="px-4 py-3 font-bold text-white">${escapeHtml(ped.produto || ped.codigo)}${ped.produto && ped.produto !== ped.codigo ? `<div class="font-mono text-[11px] font-normal text-slate-500">${escapeHtml(ped.codigo)}</div>` : ''}</td>
                         <td class="px-4 py-3 font-mono font-bold text-teal-300">${escapeHtml(nf)}</td>
                         <td class="px-4 py-3 font-mono text-amber-300">${escapeHtml(lote)}</td>
                         <td class="px-4 py-3 font-mono text-slate-200">${escapeHtml(ped.quantidade || '—')}</td>
@@ -1727,7 +1743,7 @@
         id: uid('prog'), janela: (fd.get('janela') || '').trim() || 'A definir', tipo,
         patio: tipo === 'Recebimento' ? 'Patio 1 - Recebimento' : 'Patio 2 - Expedicao',
         fornecedor, placaPrevista: (fd.get('placaPrevista') || '').trim().toUpperCase() || 'A definir',
-        numeroPedido: (fd.get('numeroPedido') || '').trim() || `PROG-${Math.floor(100 + Math.random() * 899)}`,
+        numeroPedido: gerarCodigo('PROG'),
         docaPrevista: fd.get('docaPrevista') || (tipo === 'Recebimento' ? 'R-01' : 'E-01'),
         status: 'Programado', turno: state.sessao.turnoAtivo
       });
@@ -1920,6 +1936,31 @@
     }
 
     // Admin & Usuários
+    async function enviarCredenciais(dados) {
+      const r = await chamar2FA({ acao: 'credenciais', adminMatricula: getUsuarioLogado().matricula, ...dados });
+      showToast(r.emailEnviado ? `E-mail enviado para ${dados.email}.` : `Usuário salvo, mas o e-mail NÃO foi enviado. ${r.msg || ''}`, r.emailEnviado ? 'success' : 'error');
+    }
+
+    let usuariosOnline = null; // matrículas informadas pelo script
+
+    function statusOnline(u) {
+      const eu = state.ui.autenticado && u.id === getUsuarioLogado().id;
+      if (eu || (usuariosOnline || []).includes(u.matricula)) return '<span class="text-emerald-300 font-bold">● Online</span>';
+      return usuariosOnline ? '<span class="text-slate-500">○ Offline</span>' : '<span class="text-slate-500">—</span>';
+    }
+
+    async function atualizarPresenca() {
+      if (!state.ui.autenticado) return;
+      const r = await chamar2FA({ acao: 'ping', matricula: getUsuarioLogado().matricula });
+      usuariosOnline = Array.isArray(r.online) ? r.online.map(String) : null;
+      // altera só as células, para não apagar o que está sendo digitado
+      document.querySelectorAll('[data-online]').forEach(td => {
+        const u = state.usuarios.find(x => x.id === td.dataset.online);
+        if (u) td.innerHTML = statusOnline(u);
+      });
+    }
+    setInterval(atualizarPresenca, 60000);
+
     function salvarUsuario(e) {
       e.preventDefault();
       if (!isAdmin()) return showToast('Apenas Administrador pode gerenciar usuários.', 'error');
@@ -1927,6 +1968,7 @@
       const nome = (fd.get('nome') || '').trim();
       const matricula = (fd.get('matricula') || '').trim();
       if (!nome || !matricula) return showToast('Nome e Matrícula obrigatórios.', 'error');
+      const email = (fd.get('email') || '').trim().toLowerCase();
       const editId = state.ui.usuarioEditandoId;
       if (state.usuarios.find(u => u.matricula === matricula && u.id !== editId)) return showToast('Matrícula duplicada.', 'error');
 
@@ -1935,28 +1977,31 @@
         if (alvo) {
           const senha = (fd.get('senha') || '').trim();
           if (senha) alvo.senhaHash = hashSenha(senha);
-          alvo.nome = nome; alvo.matricula = matricula; alvo.turno = fd.get('turno') || 'T1';
+          alvo.nome = nome; alvo.email = email; alvo.matricula = matricula; alvo.turno = fd.get('turno') || 'T1';
           alvo.cargo = (fd.get('cargo') || '').trim() || 'Operador Logístico';
           alvo.perfil = fd.get('perfil') || 'Operador'; alvo.ativo = fd.get('ativo') === 'on';
         }
       } else {
         const senha = (fd.get('senha') || '').trim();
-        state.usuarios.push({ id: uid('usr'), nome, matricula, senhaHash: hashSenha(senha || matricula), turno: fd.get('turno') || 'T1', cargo: (fd.get('cargo') || '').trim() || 'Operador Logístico', perfil: fd.get('perfil') || 'Operador', ativo: fd.get('ativo') === 'on' });
+        state.usuarios.push({ id: uid('usr'), nome, email, matricula, senhaHash: hashSenha(senha || matricula), turno: fd.get('turno') || 'T1', cargo: (fd.get('cargo') || '').trim() || 'Operador Logístico', perfil: fd.get('perfil') || 'Operador', ativo: fd.get('ativo') === 'on' });
       }
+      const senhaNova = (fd.get('senha') || '').trim() || (editId ? '' : matricula);
+      const senhaAdmin = fd.get('senhaAdmin') || '';
       limparFormUsuario(); saveState(); render(); showToast('Usuário salvo!', 'success');
+      if (email && (senhaNova || senhaAdmin)) enviarCredenciais({ nome, matricula, email, senha: senhaNova, senhaAdmin });
     }
 
     function editarUsuario(userId) {
       const u = state.usuarios.find(item => item.id === userId);
       if (!u) return;
       state.ui.usuarioEditandoId = u.id;
-      state.ui.usuarioEmForm = { nome: u.nome, matricula: u.matricula, senha: '', turno: u.turno, cargo: u.cargo, perfil: u.perfil, ativo: u.ativo };
+      state.ui.usuarioEmForm = { nome: u.nome, matricula: u.matricula, email: u.email || '', senha: '', turno: u.turno, cargo: u.cargo, perfil: u.perfil, ativo: u.ativo };
       render();
     }
 
     function limparFormUsuario() {
       state.ui.usuarioEditandoId = null;
-      state.ui.usuarioEmForm = { nome: '', matricula: '', senha: '', turno: 'T1', cargo: '', perfil: 'Operador', ativo: true };
+      state.ui.usuarioEmForm = { nome: '', matricula: '', email: '', senha: '', turno: 'T1', cargo: '', perfil: 'Operador', ativo: true };
     }
 
     function excluirUsuario(userId) {
@@ -2317,14 +2362,14 @@
           </div>
 
           <dl class="relative grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-3 py-3 border-y border-white/10">
-            ${[['Motorista', ped.motorista], ['Transportadora', ped.transportadora], ['Empresa', ped.empresa], ['Quantidade', ped.quantidade]].map(([rotulo, valor]) => `
+            ${[...(ped.produto ? [['Produto', ped.produto]] : []), ['Motorista', ped.motorista], ['Transportadora', ped.transportadora], ['Empresa', ped.empresa], ['Quantidade', ped.quantidade]].map(([rotulo, valor]) => `
               <div class="min-w-0">
                 <dt class="text-[11px] text-slate-400">${rotulo}</dt>
                 <dd class="text-sm font-bold text-slate-100 truncate">${escapeHtml(valor || '—')}</dd>
               </div>`).join('')}
           </dl>
 
-          ${ped.nfSaida ? `<div class="relative text-xs text-emerald-300 font-semibold">NF ${escapeHtml(ped.nfSaida.numeroNfe)}, lote ${escapeHtml(ped.nfSaida.lote || '—')}</div>` : ''}
+          ${ped.nfSaida ? `<div class="relative text-xs text-emerald-300 font-semibold">NF ${escapeHtml(ped.nfSaida.numeroNfe)}${ped.nfSaida.lote ? `, lote ${escapeHtml(ped.nfSaida.lote)}` : ''}</div>` : ''}
 
           ${isRec ? `
             <div class="relative flex items-start">
@@ -2380,7 +2425,7 @@
             </div>
 
             <div class="pt-3 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2">
-              <span class="text-xs text-slate-400">${ped.nfSaida ? `NF: <strong class="text-slate-200">${escapeHtml(ped.nfSaida.numeroNfe)}</strong>` : 'Emita a NF de Saída para liberar.'}</span>
+              <span class="text-xs text-slate-400">${ped.nfSaida ? `NF: <strong class="text-slate-200">${escapeHtml(ped.nfSaida.numeroNfe)}</strong>` : 'Inclua a NF de Saída para liberar.'}</span>
               <button
                 type="button"
                 onclick="expedirELiberarVeiculo('${ped.id}')"
@@ -2479,8 +2524,8 @@
           ${expedidos.length === 0 ? `<div class="p-10 rounded-2xl bg-slate-900/60 border border-dashed border-slate-800 text-center text-sm text-slate-400">Nenhum veículo expedido ainda.</div>` : `
             <div class="overflow-x-auto rounded-2xl bg-slate-900 border border-slate-800">
               <table class="w-full text-left text-xs">
-                <thead class="bg-slate-950 text-slate-400 uppercase font-mono border-b border-slate-800"><tr><th class="px-4 py-3">Pedido</th><th class="px-4 py-3">Placa</th><th class="px-4 py-3">Motorista</th><th class="px-4 py-3">NF / Lote</th><th class="px-4 py-3">Liberado Por</th></tr></thead>
-                <tbody class="divide-y divide-slate-800/80">${expedidos.map(ped => `<tr><td class="px-4 py-3 font-mono font-bold text-amber-400">${escapeHtml(ped.codigo)}</td><td class="px-4 py-3 font-mono font-bold text-white">${escapeHtml(ped.placa)}</td><td class="px-4 py-3 text-slate-200">${escapeHtml(ped.motorista)}</td><td class="px-4 py-3 font-mono text-emerald-300 font-bold">${ped.nfSaida ? `NF ${escapeHtml(ped.nfSaida.numeroNfe)} • Lote ${escapeHtml(ped.nfSaida.lote || '—')}` : '—'}</td><td class="px-4 py-3 text-slate-400">${escapeHtml(getNomeUsuario(ped.expedidoPorId))}</td></tr>`).join('')}</tbody>
+                <thead class="bg-slate-950 text-slate-400 uppercase font-mono border-b border-slate-800"><tr><th class="px-4 py-3">Pedido</th><th class="px-4 py-3">Produto</th><th class="px-4 py-3">Placa</th><th class="px-4 py-3">Motorista</th><th class="px-4 py-3">NF / Lote</th><th class="px-4 py-3">Liberado Por</th></tr></thead>
+                <tbody class="divide-y divide-slate-800/80">${expedidos.map(ped => `<tr><td class="px-4 py-3 font-mono font-bold text-amber-400">${escapeHtml(ped.codigo)}</td><td class="px-4 py-3 text-slate-200">${escapeHtml(ped.produto || '—')}</td><td class="px-4 py-3 font-mono font-bold text-white">${escapeHtml(ped.placa)}</td><td class="px-4 py-3 text-slate-200">${escapeHtml(ped.motorista)}</td><td class="px-4 py-3 font-mono text-emerald-300 font-bold">${ped.nfSaida ? `NF ${escapeHtml(ped.nfSaida.numeroNfe)}${ped.nfSaida.lote ? ` • Lote ${escapeHtml(ped.nfSaida.lote)}` : ''}` : '—'}</td><td class="px-4 py-3 text-slate-400">${escapeHtml(getNomeUsuario(ped.expedidoPorId))}</td></tr>`).join('')}</tbody>
               </table>
             </div>
           `}
@@ -2576,7 +2621,9 @@
                   <input type="text" name="matricula" required value="${escapeHtml(form.matricula)}" placeholder="Matrícula" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white" />
                   <select name="turno" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white">${['T1', 'T2', 'T3', 'ADM'].map(t => `<option value="${t}" ${form.turno === t ? 'selected' : ''}>${t}</option>`).join('')}</select>
                 </div>
+                <input type="email" name="email" value="${escapeHtml(form.email || '')}" placeholder="E-mail do funcionário" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
                 <input type="password" name="senha" placeholder="Senha (opcional)" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white" />
+                <input type="password" name="senhaAdmin" autocomplete="off" placeholder="Senha de envio de e-mail (admin)" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
                 <input type="text" name="cargo" value="${escapeHtml(form.cargo)}" placeholder="Cargo" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
                 <select name="perfil" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"><option value="Operador">Operador</option><option value="Administrador">Administrador</option></select>
                 <label class="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" name="ativo" ${form.ativo ? 'checked' : ''} /><span>Ativo</span></label>
@@ -2585,8 +2632,8 @@
             </div>
             <div class="lg:col-span-8 p-4 sm:p-5 rounded-2xl bg-slate-900 border border-slate-800 overflow-x-auto">
               <table class="w-full text-left text-xs">
-                <thead class="bg-slate-950 text-slate-400 uppercase font-mono border-b border-slate-800"><tr><th class="px-3 py-2.5">Matrícula</th><th class="px-3 py-2.5">Nome</th><th class="px-3 py-2.5">Turno</th><th class="px-3 py-2.5">Perfil</th><th class="px-3 py-2.5 text-right">Ações</th></tr></thead>
-                <tbody class="divide-y divide-slate-800/80">${state.usuarios.map(u => `<tr><td class="px-3 py-2.5 font-mono text-amber-400">${escapeHtml(u.matricula)}</td><td class="px-3 py-2.5 text-white font-semibold">${escapeHtml(u.nome)}</td><td class="px-3 py-2.5 font-mono">${escapeHtml(u.turno)}</td><td class="px-3 py-2.5">${escapeHtml(u.perfil)}</td><td class="px-3 py-2.5 text-right space-x-1"><button onclick="editarUsuario('${u.id}')" class="p-1.5 rounded bg-slate-800 text-sky-300">${iconSvg('edit', 'w-3.5 h-3.5')}</button>${u.matricula !== '0000' ? `<button onclick="excluirUsuario('${u.id}')" class="p-1.5 rounded bg-slate-800 text-rose-400">${iconSvg('trash', 'w-3.5 h-3.5')}</button>` : ''}</td></tr>`).join('')}</tbody>
+                <thead class="bg-slate-950 text-slate-400 uppercase font-mono border-b border-slate-800"><tr><th class="px-3 py-2.5">Matrícula</th><th class="px-3 py-2.5">Nome</th><th class="px-3 py-2.5">Turno</th><th class="px-3 py-2.5">Perfil</th><th class="px-3 py-2.5">E-mail</th><th class="px-3 py-2.5">Agora</th><th class="px-3 py-2.5 text-right">Ações</th></tr></thead>
+                <tbody class="divide-y divide-slate-800/80">${state.usuarios.map(u => `<tr><td class="px-3 py-2.5 font-mono text-amber-400">${escapeHtml(u.matricula)}</td><td class="px-3 py-2.5 text-white font-semibold">${escapeHtml(u.nome)}</td><td class="px-3 py-2.5 font-mono">${escapeHtml(u.turno)}</td><td class="px-3 py-2.5">${escapeHtml(u.perfil)}</td><td class="px-3 py-2.5 text-slate-300">${escapeHtml(u.email || '—')}</td><td class="px-3 py-2.5 whitespace-nowrap" data-online="${escapeHtml(u.id)}">${statusOnline(u)}</td><td class="px-3 py-2.5 text-right space-x-1"><button onclick="editarUsuario('${u.id}')" class="p-1.5 rounded bg-slate-800 text-sky-300">${iconSvg('edit', 'w-3.5 h-3.5')}</button>${u.matricula !== '0000' ? `<button onclick="excluirUsuario('${u.id}')" class="p-1.5 rounded bg-slate-800 text-rose-400">${iconSvg('trash', 'w-3.5 h-3.5')}</button>` : ''}</td></tr>`).join('')}</tbody>
               </table>
             </div>
           </div>
@@ -2647,9 +2694,9 @@
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
-                  <input type="text" name="codigo" required placeholder="${isRecModal ? 'Nome do Produto' : 'Código (ex.: PED-8801)'}" class="${isRecModal ? 'sm:col-span-6' : 'sm:col-span-8'} bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
+                  ${isRecModal ? `<input type="text" name="produto" required placeholder="Nome do Produto" class="sm:col-span-6 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />` : ''}
                   ${isRecModal ? `<input type="number" min="0" step="any" name="quantidade" required placeholder="Quantidade" class="sm:col-span-3 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white" />` : ''}
-                  <input type="text" name="placa" required placeholder="PLACA" class="${isRecModal ? 'sm:col-span-3' : 'sm:col-span-4'} bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono uppercase text-white" />
+                  <input type="text" name="placa" required placeholder="PLACA" class="${isRecModal ? 'sm:col-span-3' : 'sm:col-span-12'} bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono uppercase text-white" />
                 </div>
 
                 <div class="grid grid-cols-3 gap-3">
@@ -2659,8 +2706,8 @@
                 </div>
 
                 <div class="grid grid-cols-2 gap-3">
-                  <input type="text" name="nf" placeholder="NF" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white" />
-                  <input type="text" name="lote" placeholder="Lote" class="bg-slate-950 border border-amber-500/40 rounded-xl px-3 py-2 text-xs font-mono text-amber-300" />
+                  ${isRecModal ? `<input type="text" name="nf" placeholder="NF" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white" />` : ''}
+                  ${isRecModal ? `<input type="text" name="lote" placeholder="Lote" class="bg-slate-950 border border-amber-500/40 rounded-xl px-3 py-2 text-xs font-mono text-amber-300" />` : ''}
                 </div>
 
                 <div class="flex justify-end gap-2 pt-2">
@@ -2682,7 +2729,7 @@
               <form onsubmit="adicionarAguardandoRua(event)" class="space-y-3">
                 <div class="grid grid-cols-2 gap-3"><input type="text" name="placa" required placeholder="Placa" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono uppercase text-white" /><select name="patioDestino" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"><option value="Patio 1 - Recebimento">Patio 1 - Recebimento</option><option value="Patio 2 - Expedicao">Patio 2 - Expedicao</option></select></div>
                 <div class="grid grid-cols-2 gap-3"><input type="text" name="motorista" required placeholder="Motorista" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" /><input type="text" name="transportadora" placeholder="Transportadora" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" /></div>
-                <div class="grid grid-cols-2 gap-3"><input type="text" name="numeroPedido" placeholder="Pedido" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white" /><select name="prioridade" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white">${opcoesPrioridade('P3')}</select></div>
+                <div class="grid grid-cols-2 gap-3"><select name="prioridade" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white">${opcoesPrioridade('P3')}</select></div>
                 <div class="flex justify-end gap-2"><button type="button" onclick="state.ui.modalNovaRuaOpen = false; render();" class="px-4 py-2 rounded-xl text-xs bg-slate-800 text-slate-300">Cancelar</button><button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 text-slate-950">Adicionar</button></div>
               </form>
             </div>
@@ -2711,11 +2758,10 @@
           html += `
             <div class="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
               <div class="w-full max-w-lg bg-slate-900 border border-amber-500/40 rounded-2xl p-5 space-y-4">
-                <h3 class="text-base font-bold text-white">Emitir NF de Saída • ${escapeHtml(ped.codigo)}</h3>
+                <h3 class="text-base font-bold text-white">Incluir NF de Saída • ${escapeHtml(ped.codigo)}</h3>
                 <form onsubmit="salvarNfSaida(event)" class="space-y-3">
-                  <div class="grid grid-cols-3 gap-2"><input type="text" name="numeroNfe" required placeholder="NF-e" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white" /><input type="text" name="lote" placeholder="Lote" class="bg-slate-950 border border-amber-500/40 rounded-xl px-3 py-2 text-xs font-mono text-amber-300" /><input type="text" name="serie" value="1" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white" /></div>
-                  <div class="grid grid-cols-2 gap-2"><input type="text" name="pesoBruto" placeholder="Peso Bruto" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" /><input type="text" name="valorNota" placeholder="Valor Total" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" /></div>
-                  <div class="flex justify-end gap-2"><button type="button" onclick="state.ui.modalNfSaidaPedidoId = null; render();" class="px-4 py-2 rounded-xl text-xs bg-slate-800 text-slate-300">Cancelar</button><button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 text-slate-950">Confirmar NF-e</button></div>
+                  <input type="text" name="numeroNfe" required placeholder="Número da nota fiscal" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white" /><input type="text" name="produto" required value="${escapeHtml(ped.produto || '')}" placeholder="Produto" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" /><input type="text" name="lote" required value="${escapeHtml((ped.nfSaida && ped.nfSaida.lote) || '')}" placeholder="Lote" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
+                  <div class="flex justify-end gap-2"><button type="button" onclick="state.ui.modalNfSaidaPedidoId = null; render();" class="px-4 py-2 rounded-xl text-xs bg-slate-800 text-slate-300">Cancelar</button><button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 text-slate-950">Incluir NF</button></div>
                 </form>
               </div>
             </div>
@@ -2805,6 +2851,7 @@
       saveState(true);
       render();
       if (getDriveApiUrl()) sincronizarDoDrive(true);
+      atualizarPresenca();
     });
   </script>
   <script>
