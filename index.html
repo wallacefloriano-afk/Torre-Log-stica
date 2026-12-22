@@ -176,6 +176,19 @@
     #app .cartao-login button[type="submit"] { padding-top: .55rem; padding-bottom: .55rem; font-size: .8rem; }
     #app .cartao-login label, #app .cartao-login button, #app .cartao-login span { font-size: .72rem; }
     #app .cartao-login.sem-atalho button[onclick*="acessoRapidoLoginAdmin"] { display: none; }
+    /* ===== Acabamento visual ===== */
+    html { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; scroll-behavior: smooth; }
+    body { font-feature-settings: "cv11", "ss01"; }
+    h1, h2, h3 { letter-spacing: -.015em; text-wrap: balance; }
+    #app dd, #app table { font-variant-numeric: tabular-nums; }
+    ::selection { background: #f59e0b; color: #0f172a; }
+    * { scrollbar-width: thin; scrollbar-color: #334155 transparent; }
+    #app :is(button, a, input, select, textarea):focus-visible { outline: 2px solid #38bdf8; outline-offset: 2px; }
+    #app :is(input, select, textarea) { transition: border-color .2s, box-shadow .2s; }
+    #app :is(input, select, textarea):focus { box-shadow: 0 0 0 3px rgba(56,189,248,.22); }
+    #app button:disabled { opacity: .55; cursor: not-allowed; }
+    #app tbody tr { transition: background-color .15s; }
+    #app tbody tr:hover { background-color: rgba(148,163,184,.08); }
   </style>
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen antialiased selection:bg-amber-500/30 selection:text-amber-200">
@@ -1102,8 +1115,8 @@
 
       return `
         <div class="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4 sm:p-6 relative overflow-hidden">
-          <img src="https://images.unsplash.com/photo-1726895546262-6acf948975e4?auto=format&fit=crop&q=75&w=1920" srcset="https://images.unsplash.com/photo-1726895546262-6acf948975e4?auto=format&fit=crop&q=75&w=828 828w, https://images.unsplash.com/photo-1726895546262-6acf948975e4?auto=format&fit=crop&q=75&w=1280 1280w, https://images.unsplash.com/photo-1726895546262-6acf948975e4?auto=format&fit=crop&q=75&w=1920 1920w, https://images.unsplash.com/photo-1726895546262-6acf948975e4?auto=format&fit=crop&q=75&w=2560 2560w" sizes="100vw" alt="Vista aérea de rodovia com várias faixas, carros e caminhões" onerror="this.onerror=null; this.removeAttribute('srcset'); this.src='${bgUrl}';" class="pointer-events-none fixed inset-0 w-full h-full object-cover object-center select-none scale-[1.02]" />
-          <div class="pointer-events-none fixed inset-0 bg-gradient-to-b from-slate-950/75 via-slate-950/65 to-slate-950/90"></div>
+          <img src="https://images.unsplash.com/photo-1726895546262-6acf948975e4?auto=format&fit=crop&q=90&w=1920" srcset="https://images.unsplash.com/photo-1726895546262-6acf948975e4?auto=format&fit=crop&q=90&w=828 828w, https://images.unsplash.com/photo-1726895546262-6acf948975e4?auto=format&fit=crop&q=90&w=1280 1280w, https://images.unsplash.com/photo-1726895546262-6acf948975e4?auto=format&fit=crop&q=90&w=1920 1920w, https://images.unsplash.com/photo-1726895546262-6acf948975e4?auto=format&fit=crop&q=90&w=2560 2560w, https://images.unsplash.com/photo-1726895546262-6acf948975e4?auto=format&fit=crop&q=90&w=3840 3840w" sizes="100vw" alt="Vista aérea de rodovia com várias faixas, carros e caminhões" onerror="this.onerror=null; this.removeAttribute('srcset'); this.src='${bgUrl}';" class="pointer-events-none fixed inset-0 w-full h-full object-cover object-center select-none" />
+          <div class="pointer-events-none fixed inset-0 bg-gradient-to-b from-slate-950/55 via-slate-950/45 to-slate-950/80"></div>
           <div class="pointer-events-none absolute -top-32 -left-32 w-96 h-96 rounded-full bg-amber-500/10 blur-3xl z-10"></div>
           <div class="pointer-events-none absolute -bottom-32 -right-32 w-96 h-96 rounded-full bg-sky-500/10 blur-3xl z-10"></div>
 
