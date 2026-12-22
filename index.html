@@ -510,6 +510,7 @@
         return {
           ...u,
           matricula,
+          perfil: matricula === '0000' ? 'Administrador' : 'Operador',
           senhaHash: u.senhaHash || hashSenha(u.senha || matricula || '0000'),
           ativo: u.ativo !== false
         };
@@ -782,7 +783,8 @@
           const base = getInitialState();
           state.usuarios = Array.isArray(dadosNuvem.usuarios) && dadosNuvem.usuarios.length > 0 ? normalizarUsuarios(dadosNuvem.usuarios) : state.usuarios;
           state.funcionarios = Array.isArray(dadosNuvem.funcionarios) ? dadosNuvem.funcionarios : state.funcionarios;
-          state.sessao = { ...base.sessao, ...(dadosNuvem.sessao || {}) };
+          const usuarioDesteAparelho = state.sessao.usuarioLogadoId;
+          state.sessao = { ...base.sessao, ...(dadosNuvem.sessao || {}), usuarioLogadoId: usuarioDesteAparelho };
           if (!state.usuarios.some(u => u.id === state.sessao.usuarioLogadoId)) state.sessao.usuarioLogadoId = state.usuarios[0].id;
           state.docas = completarDocas(dadosNuvem.docas, base.docas);
           state.pedidos = Array.isArray(dadosNuvem.pedidos) ? dadosNuvem.pedidos : [];
@@ -864,7 +866,7 @@
 
     function isAdmin() {
       const u = getUsuarioLogado();
-      return Boolean(u && (u.perfil === 'Administrador' || u.matricula === '0000'));
+      return Boolean(u && u.matricula === '0000');
     }
 
     function getUsuariosAtivos() { return state.usuarios.filter(u => u.ativo); }
@@ -938,7 +940,7 @@
         'funcionarios',
         'admin-usuarios'
       ];
-      state.ui.rotaAtiva = rotasValidas.includes(rota) ? rota : 'visao-geral';
+      state.ui.rotaAtiva = rotasValidas.includes(rota) && (rota !== 'admin-usuarios' || isAdmin()) ? rota : 'visao-geral';
       state.ui.mobileMenuOpen = false;
       state.ui.confirmarZerarBaseStep = 0;
       state.ui.confirmarRestaurarUsuarios = false;
@@ -947,6 +949,7 @@
     }
 
     function acessoRapidoAdmin() {
+      if (!isAdmin()) return;
       if (URL_2FA) return showToast('Com 2 etapas ativa, o acesso rápido está desabilitado.', 'info');
       const adminUser = state.usuarios.find(u => u.matricula === '0000' && u.ativo) || state.usuarios.find(u => u.perfil === 'Administrador' && u.ativo);
       if (adminUser) state.sessao.usuarioLogadoId = adminUser.id;
@@ -959,7 +962,7 @@
 
     function trocarUsuarioSessao(userId) {
       const u = state.usuarios.find(item => item.id === userId);
-      if (!u) return;
+      if (!u || !isAdmin()) return;
       state.sessao.usuarioLogadoId = u.id;
       if (u.turno && ['T1', 'T2', 'T3'].includes(u.turno)) state.sessao.turnoAtivo = u.turno;
       saveState();
@@ -1205,7 +1208,7 @@
 
     function confirmarPassagem() {
       const d = state.ui.passagem;
-      const destino = state.usuarios.find(u => u.id === d.operadorId && u.ativo);
+      const destino = state.usuarios.find(u => u.id === d.operadorId && u.ativo && u.matricula !== '0000');
       if (!destino) return showToast('Selecione para quem vai passar o turno.', 'error');
       if (!d.ciente) return showToast('Marque que o operador está ciente das obrigações.', 'error');
 
@@ -1225,7 +1228,7 @@
     function renderModalPassagem() {
       const d = state.ui.passagem;
       if (!d) return '';
-      const operadores = getUsuariosAtivos().filter(u => u.id !== getUsuarioLogado().id);
+      const operadores = getUsuariosAtivos().filter(u => u.id !== getUsuarioLogado().id && u.matricula !== '0000');
       const obrigacoes = listarObrigacoes();
       const ultima = (state.passagens || [])[0];
       return `
@@ -1966,7 +1969,9 @@
       if (!isAdmin()) return showToast('Apenas Administrador pode gerenciar usuários.', 'error');
       const fd = new FormData(e.target);
       const nome = (fd.get('nome') || '').trim();
-      const matricula = (fd.get('matricula') || '').trim();
+      const editado = state.usuarios.find(u => u.id === state.ui.usuarioEditandoId);
+      // a matrícula do administrador não muda
+      const matricula = editado && editado.matricula === '0000' ? '0000' : (fd.get('matricula') || '').trim();
       if (!nome || !matricula) return showToast('Nome e Matrícula obrigatórios.', 'error');
       const email = (fd.get('email') || '').trim().toLowerCase();
       const editId = state.ui.usuarioEditandoId;
@@ -1979,11 +1984,11 @@
           if (senha) alvo.senhaHash = hashSenha(senha);
           alvo.nome = nome; alvo.email = email; alvo.matricula = matricula; alvo.turno = fd.get('turno') || 'T1';
           alvo.cargo = (fd.get('cargo') || '').trim() || 'Operador Logístico';
-          alvo.perfil = fd.get('perfil') || 'Operador'; alvo.ativo = fd.get('ativo') === 'on';
+          alvo.perfil = matricula === '0000' ? 'Administrador' : 'Operador'; alvo.ativo = matricula === '0000' || fd.get('ativo') === 'on';
         }
       } else {
         const senha = (fd.get('senha') || '').trim();
-        state.usuarios.push({ id: uid('usr'), nome, email, matricula, senhaHash: hashSenha(senha || matricula), turno: fd.get('turno') || 'T1', cargo: (fd.get('cargo') || '').trim() || 'Operador Logístico', perfil: fd.get('perfil') || 'Operador', ativo: fd.get('ativo') === 'on' });
+        state.usuarios.push({ id: uid('usr'), nome, email, matricula, senhaHash: hashSenha(senha || matricula), turno: fd.get('turno') || 'T1', cargo: (fd.get('cargo') || '').trim() || 'Operador Logístico', perfil: matricula === '0000' ? 'Administrador' : 'Operador', ativo: fd.get('ativo') === 'on' });
       }
       const senhaNova = (fd.get('senha') || '').trim() || (editId ? '' : matricula);
       const senhaAdmin = fd.get('senhaAdmin') || '';
@@ -2094,7 +2099,7 @@
 
             <div class="flex items-center gap-2">
               <select onchange="trocarUsuarioSessao(this.value)" aria-label="Selecionar Operador Ativo" class="min-w-0 flex-1 bg-emerald-950/40 border border-emerald-500/35 rounded-lg px-2.5 py-2 text-xs text-emerald-300 font-semibold focus:outline-none focus:border-emerald-400 transition">
-                ${usuariosAtivos.map(u => `<option value="${escapeHtml(u.id)}" class="bg-slate-950 text-emerald-300" ${u.id === usuarioLogado.id ? 'selected' : ''}>${escapeHtml(u.nome)}</option>`).join('')}
+                ${usuariosAtivos.filter(u => isAdmin() || u.id === usuarioLogado.id).map(u => `<option value="${escapeHtml(u.id)}" class="bg-slate-950 text-emerald-300" ${u.id === usuarioLogado.id ? 'selected' : ''}>${escapeHtml(u.nome)}</option>`).join('')}
               </select>
               <span class="shrink-0 px-2.5 py-2 rounded-lg text-xs font-mono font-bold bg-blue-500/15 text-blue-300 border border-blue-500/40">Turno ${escapeHtml(state.sessao.turnoAtivo)}</span>
             </div>
@@ -2115,7 +2120,7 @@
           </div>
 
           <nav class="flex-1 overflow-y-auto px-3 py-4 space-y-1.5">
-            ${navItems.map(item => {
+            ${navItems.filter(item => item.id !== 'admin-usuarios' || isAdmin()).map(item => {
               const active = state.ui.rotaAtiva === item.id;
               return `
                 <button onclick="setRota('${item.id}')" class="w-full flex items-center justify-between px-2.5 py-2 rounded-xl border text-xs sm:text-sm transition ${active ? item.activeRow + ' font-semibold' : 'text-slate-300 hover:text-white hover:bg-slate-900/80 border-transparent'}">
@@ -2132,10 +2137,10 @@
           </nav>
 
           <div class="p-3 border-t border-slate-800/80 space-y-1.5">
-            <button onclick="acessoRapidoAdmin()" class="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-xs text-slate-300 transition">
+            ${isAdmin() ? `<button onclick="acessoRapidoAdmin()" class="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-xs text-slate-300 transition">
               <span class="flex items-center gap-2"><span class="w-2 h-2 rounded-full ${isAdmin() ? 'bg-emerald-400 shadow-sm shadow-emerald-400' : 'bg-amber-400'}"></span><span>Acesso Admin (0000)</span></span>
               <span class="font-mono text-[11px] text-amber-400 font-semibold">${isAdmin() ? 'ATIVO' : 'ENTRAR'}</span>
-            </button>
+            </button>` : ''}
             <button onclick="sairParaLogin()" class="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-950 hover:bg-rose-950/50 border border-slate-800 hover:border-rose-500/40 text-xs font-semibold text-slate-400 hover:text-rose-200 transition">
               <span>Sair / Tela de Login</span>
             </button>
@@ -2625,7 +2630,6 @@
                 <input type="password" name="senha" placeholder="Senha (opcional)" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white" />
                 <input type="password" name="senhaAdmin" autocomplete="off" placeholder="Senha de envio de e-mail (admin)" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
                 <input type="text" name="cargo" value="${escapeHtml(form.cargo)}" placeholder="Cargo" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
-                <select name="perfil" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"><option value="Operador">Operador</option><option value="Administrador">Administrador</option></select>
                 <label class="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" name="ativo" ${form.ativo ? 'checked' : ''} /><span>Ativo</span></label>
                 <button type="submit" class="w-full py-2.5 rounded-xl bg-amber-500 text-slate-950 font-bold text-xs">Salvar Usuário</button>
               </form>
@@ -2818,6 +2822,7 @@
         return;
       }
 
+      if (state.ui.rotaAtiva === 'admin-usuarios' && !isAdmin()) state.ui.rotaAtiva = 'visao-geral';
       let conteudoPagina = '';
       switch (state.ui.rotaAtiva) {
         case 'visao-geral': conteudoPagina = renderVisaoGeral(); break;
