@@ -11,6 +11,7 @@
   <meta name="format-detection" content="telephone=no" />
   <title>Torre de Controle Logística</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
@@ -1345,7 +1346,7 @@
         docaId: docaSelecionada ? docaSelecionada.id : null,
         etapa: isRec
           ? 'Recebimento'
-          : (temDadosNf && nfValor ? 'NF-e Emitida — Pronto p/ Expedir' : 'Adentrar Cavalo na Doca'),
+          : (temDadosNf && nfValor ? 'NF-e Emitida — Pronto p/ Expedir' : 'Em Carregamento'),
         status: 'Em Operacao',
         turno: state.sessao.turnoAtivo,
         responsavelRecebimentoId: isRec ? (fd.get('responsavelRecebimentoId') || '') : '',
@@ -1459,7 +1460,7 @@
     function avancarEtapaExpedicao(pedidoId, proximaEtapa) {
       const ped = state.pedidos.find(p => p.id === pedidoId);
       if (!ped) return;
-      if (proximaEtapa === 'Emitir NF de Saída') { state.ui.modalNfSaidaPedidoId = pedidoId; render(); return; }
+      if (proximaEtapa === 'Nota Fiscal Emitida') { state.ui.modalNfSaidaPedidoId = pedidoId; render(); return; }
       ped.etapa = proximaEtapa;
       saveState(); render();
       showToast(`Expedição ${ped.codigo} atualizada: ${proximaEtapa}`, 'info');
@@ -1517,55 +1518,134 @@
     }
 
     function limparBuscaEstoque() {
-      state.ui.filtros.estoqueBusca = '';
+      Object.assign(state.ui.filtros, { estoqueBusca: '', estoqueAno: '', estoqueMes: '', estoqueDia: '', estoqueDe: '', estoqueAte: '' });
       render();
+    }
+
+    // data local (AAAA-MM-DD) em que o pedido foi recebido
+    function dataRecebimento(ped) {
+      const m = String(ped.concluidoEm || '').match(/(\d{2})\/(\d{2})\/(\d{4})/);
+      return m ? `${m[3]}-${m[2]}-${m[1]}` : String(ped.concluidoEmIso || '');
+    }
+
+    function filtrarRecebidos() {
+      const f = state.ui.filtros;
+      const busca = (f.estoqueBusca || '').trim().toLowerCase();
+      return getPedidosRecebidos().filter(ped => {
+        const data = dataRecebimento(ped);
+        const [ano, mes, dia] = data.split('-');
+        if (f.estoqueAno && ano !== f.estoqueAno) return false;
+        if (f.estoqueMes && mes !== f.estoqueMes) return false;
+        if (f.estoqueDia && dia !== f.estoqueDia) return false;
+        if (f.estoqueDe && !(data >= f.estoqueDe)) return false;
+        if (f.estoqueAte && !(data && data <= f.estoqueAte)) return false;
+        if (!busca) return true;
+        return [ped.concluidoEm, data, ped.nfSaida && ped.nfSaida.numeroNfe, ped.codigo, ped.produto, ped.empresa, ped.placa]
+          .filter(Boolean).join(' ').toLowerCase().includes(busca);
+      });
+    }
+
+    // atualiza só a lista, para os campos de filtro não perderem o foco
+    function filtrarEstoque(campo, valor) {
+      state.ui.filtros[campo] = valor;
+      const tmp = document.createElement('div');
+      tmp.innerHTML = renderEstoque();
+      ['estoque-contagem', 'estoque-resultado'].forEach(id => {
+        document.getElementById(id).innerHTML = tmp.querySelector('#' + id).innerHTML;
+      });
+    }
+
+    function exportarRecebidos() {
+      const lista = filtrarRecebidos();
+      if (!lista.length) return showToast('Nenhum pedido no filtro selecionado.', 'error');
+      const formato = document.getElementById('estoque-formato').value;
+      const cab = ['Data', 'Pedido / Produto', 'Nota (NF)', 'Lote', 'Qtd.', 'Empresa', 'Placa', 'Responsável'];
+      const linhas = lista.map(p => [
+        p.concluidoEm || '',
+        p.produto || p.codigo || '',
+        (p.nfSaida && p.nfSaida.numeroNfe) || '',
+        (p.nfSaida && p.nfSaida.lote) || '',
+        /^\d+$/.test(p.quantidade || '') ? Number(p.quantidade) : (p.quantidade || ''),
+        p.empresa || '',
+        p.placa || '',
+        getNomeUsuario(p.responsavelConferenciaId || p.responsavelRecebimentoId)
+      ]);
+      const nome = `pedidos-recebidos-${new Date().toLocaleDateString('sv-SE')}.${formato}`;
+      if (formato === 'csv') {
+        const csv = [cab, ...linhas].map(l => l.map(v => {
+          let t = String(v);
+          if (/^[=+\-@]/.test(t)) t = "'" + t;
+          return `"${t.replace(/"/g, '""')}"`;
+        }).join(';')).join('\r\n');
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }));
+        a.download = nome;
+        document.body.appendChild(a); a.click(); a.remove();
+        return;
+      }
+      if (!window.XLSX) return showToast('Biblioteca do Excel não carregou. Use CSV.', 'error');
+      const ws = XLSX.utils.aoa_to_sheet([cab, ...linhas]);
+      ws['!cols'] = [22, 28, 14, 14, 10, 20, 12, 26].map(wch => ({ wch }));
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Recebidos');
+      XLSX.writeFile(wb, nome, { bookType: formato });
     }
 
     function renderEstoque() {
       const recebidos = getPedidosRecebidos();
-      const busca = (state.ui.filtros.estoqueBusca || '').trim().toLowerCase();
-
-      const filtrados = recebidos.filter(ped => {
-        if (!busca) return true;
-        const dataTxt = String(ped.concluidoEm || '').toLowerCase();
-        const dataIso = String(ped.concluidoEmIso || '').toLowerCase();
-        const notaTxt = String((ped.nfSaida && ped.nfSaida.numeroNfe) || '').toLowerCase();
-        const pedidoTxt = [ped.codigo, ped.produto, ped.empresa, ped.placa]
-          .filter(Boolean)
-          .join(' ')
-          .toLowerCase();
-        return (
-          dataTxt.includes(busca) ||
-          dataIso.includes(busca) ||
-          notaTxt.includes(busca) ||
-          pedidoTxt.includes(busca)
-        );
-      });
+      const f = state.ui.filtros;
+      const filtrados = filtrarRecebidos();
+      const temFiltro = [f.estoqueBusca, f.estoqueAno, f.estoqueMes, f.estoqueDia, f.estoqueDe, f.estoqueAte].some(Boolean);
+      const campo = 'bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-teal-400';
+      const dois = n => String(n).padStart(2, '0');
+      const select = (chave, rotulo, valores) => `
+        <select aria-label="${rotulo}" onchange="filtrarEstoque('${chave}', this.value)" class="${campo}">
+          <option value="">${rotulo}: todos</option>
+          ${valores.map(v => `<option value="${v}" ${f[chave] === v ? 'selected' : ''}>${v}</option>`).join('')}
+        </select>`;
+      const anos = [...new Set(recebidos.map(p => dataRecebimento(p).slice(0, 4)).filter(Boolean))].sort().reverse();
 
       return `
         <div class="space-y-5">
           <div class="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-slate-900 border border-slate-800">
             <div class="flex items-center gap-3">
               <span class="px-3.5 py-2 rounded-xl bg-teal-400 text-slate-950 text-xs font-extrabold">Pedidos recebidos</span>
-              <span class="text-xs font-mono text-slate-400">${filtrados.length} de ${recebidos.length}</span>
+              <span id="estoque-contagem" class="text-xs font-mono text-slate-400">${filtrados.length} de ${recebidos.length}</span>
             </div>
 
             <div class="flex flex-wrap items-center gap-2 flex-1 sm:flex-initial justify-end">
               <input
                 type="text"
                 value="${escapeHtml(state.ui.filtros.estoqueBusca || '')}"
-                oninput="state.ui.filtros.estoqueBusca = this.value; render();"
+                oninput="filtrarEstoque('estoqueBusca', this.value)"
                 placeholder="Buscar por data, nota ou pedido..."
                 class="w-full sm:w-72 bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-teal-400"
               />
-              ${busca ? `<button onclick="limparBuscaEstoque()" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200">Limpar</button>` : ''}
+              <button onclick="limparBuscaEstoque()" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200">Limpar</button>
+            </div>
+
+            <div class="w-full flex flex-wrap items-center gap-2 text-xs text-slate-400">
+              ${select('estoqueAno', 'Ano', anos)}
+              ${select('estoqueMes', 'Mês', Array.from({ length: 12 }, (_, i) => dois(i + 1)))}
+              ${select('estoqueDia', 'Dia', Array.from({ length: 31 }, (_, i) => dois(i + 1)))}
+              <label>De <input type="date" value="${escapeHtml(f.estoqueDe || '')}" onchange="filtrarEstoque('estoqueDe', this.value)" class="${campo}" /></label>
+              <label>Até <input type="date" value="${escapeHtml(f.estoqueAte || '')}" onchange="filtrarEstoque('estoqueAte', this.value)" class="${campo}" /></label>
+              <div class="flex items-center gap-2 ml-auto">
+                <select id="estoque-formato" aria-label="Formato do arquivo" class="${campo}">
+                  <option value="xlsx">Excel (.xlsx)</option>
+                  <option value="xls">Excel antigo (.xls)</option>
+                  <option value="csv">CSV (.csv)</option>
+                </select>
+                <button type="button" onclick="exportarRecebidos()" class="px-4 py-2 rounded-xl bg-teal-400 hover:bg-teal-300 text-slate-950 text-xs font-extrabold">Exportar</button>
+              </div>
             </div>
           </div>
 
+          <div id="estoque-resultado">
           ${filtrados.length === 0 ? `
             <div class="p-10 rounded-2xl bg-slate-900/60 border border-dashed border-slate-800 text-center space-y-2">
               <div class="text-sm font-semibold text-slate-300">Nenhum pedido recebido encontrado</div>
-              <p class="text-xs text-slate-500">${busca ? 'Tente outro termo de data, nota ou pedido.' : 'Conclua um recebimento para listar aqui.'}</p>
+              <p class="text-xs text-slate-500">${temFiltro ? 'Tente outro período ou termo de busca.' : 'Conclua um recebimento para listar aqui.'}</p>
             </div>
           ` : `
             <div class="overflow-x-auto rounded-2xl bg-slate-900 border border-slate-800">
@@ -1604,6 +1684,7 @@
               </table>
             </div>
           `}
+          </div>
         </div>
       `;
     }
@@ -2192,12 +2273,15 @@
       ];
 
       const etapasExpedicao = [
-        'Adentrar Cavalo na Doca',
-        'Em Separação / Picking',
-        'Em Carregamento',
-        'Liberar Carregamento',
-        'Emitir NF de Saída'
+        { key: 'Em Carregamento', label: 'Em Carregamento', desc: 'Carregando o veículo' },
+        { key: 'Carregamento Concluído', label: 'Carregamento Concluído', desc: 'Carga finalizada' },
+        { key: 'Nota Fiscal Emitida', label: 'Nota Fiscal Emitida', desc: 'Informar a NF de saída' }
       ];
+      // converte as etapas antigas de pedidos já abertos
+      const etapaExpNorm = ['NF-e Emitida — Pronto p/ Expedir', 'Nota Fiscal Emitida'].includes(ped.etapa)
+        ? 'Nota Fiscal Emitida'
+        : (['Liberar Carregamento', 'Carregamento Concluído'].includes(ped.etapa) ? 'Carregamento Concluído' : 'Em Carregamento');
+      const idxAtualExp = etapasExpedicao.findIndex(e => e.key === etapaExpNorm);
 
       const etapaAtualNorm = isRec
         ? (
@@ -2278,18 +2362,20 @@
               </div>
             </div>
           ` : `
-            <div class="flex flex-wrap gap-1.5">
-              ${etapasExpedicao.map(et => {
-                const isCurrent = ped.etapa === et;
+            <div class="relative flex items-start">
+              ${etapasExpedicao.map((et, i) => {
+                const isDone = idxAtualExp > i || (i === 2 && idxAtualExp === 2);
+                const isCurrent = idxAtualExp === i && !isDone;
+                const bola = isDone ? 'bg-emerald-400 border-emerald-400 text-slate-950' : isCurrent ? 'bg-amber-400 border-amber-300 text-slate-950 ring-4 ring-amber-400/25' : 'bg-slate-900 border-slate-600 text-slate-400';
                 return `
-                  <button
-                    type="button"
-                    onclick="avancarEtapaExpedicao('${ped.id}', '${et}')"
-                    class="px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${isCurrent ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300' : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700'}"
-                  >
-                    ${escapeHtml(et)}
-                  </button>
-                `;
+                  <div class="relative flex-1 min-w-0">
+                    ${i ? `<span class="absolute top-4 right-1/2 w-full h-0.5 ${idxAtualExp >= i ? 'bg-emerald-400' : 'bg-slate-700'}"></span>` : ''}
+                    <button type="button" onclick="avancarEtapaExpedicao('${ped.id}', '${et.key}')" ${isCurrent ? 'aria-current="step"' : ''} class="relative z-10 w-full flex flex-col items-center text-center gap-1.5 rounded-lg pb-1 hover:bg-white/5 transition">
+                      <span class="w-8 h-8 rounded-full border-2 flex items-center justify-center text-xs font-extrabold ${bola}">${isDone ? '✓' : i + 1}</span>
+                      <span class="text-xs font-bold leading-tight ${isCurrent ? 'text-white' : 'text-slate-300'}">${et.label}</span>
+                      <span class="text-[11px] text-slate-500 leading-tight">${et.desc}</span>
+                    </button>
+                  </div>`;
               }).join('')}
             </div>
 
