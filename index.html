@@ -605,7 +605,7 @@
           usuarios,
           funcionarios: Array.isArray(parsed.funcionarios) ? parsed.funcionarios : getDefaultFuncionarios(),
           sessao: { ...base.sessao, ...(parsed.sessao || {}) },
-          docas: Array.isArray(parsed.docas) && parsed.docas.length === 4 ? parsed.docas : base.docas,
+          docas: completarDocas(parsed.docas, base.docas),
           pedidos: Array.isArray(parsed.pedidos) ? parsed.pedidos : [],
           aguardandoRua: Array.isArray(parsed.aguardandoRua) ? parsed.aguardandoRua : [],
           pendencias: Array.isArray(parsed.pendencias) ? parsed.pendencias : [],
@@ -770,7 +770,7 @@
           state.funcionarios = Array.isArray(dadosNuvem.funcionarios) ? dadosNuvem.funcionarios : state.funcionarios;
           state.sessao = { ...base.sessao, ...(dadosNuvem.sessao || {}) };
           if (!state.usuarios.some(u => u.id === state.sessao.usuarioLogadoId)) state.sessao.usuarioLogadoId = state.usuarios[0].id;
-          state.docas = dadosNuvem.docas.length === 4 ? dadosNuvem.docas : base.docas;
+          state.docas = completarDocas(dadosNuvem.docas, base.docas);
           state.pedidos = Array.isArray(dadosNuvem.pedidos) ? dadosNuvem.pedidos : [];
           state.aguardandoRua = Array.isArray(dadosNuvem.aguardandoRua) ? dadosNuvem.aguardandoRua : [];
           state.pendencias = Array.isArray(dadosNuvem.pendencias) ? dadosNuvem.pendencias : [];
@@ -1002,13 +1002,38 @@
       const d = document.createElement('div');
       d.id = 'tela-2fa';
       d.className = 'fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4';
-      d.innerHTML = `<form class="w-full max-w-xs bg-slate-900 border border-slate-700 rounded-2xl p-5 space-y-3 text-center">
-        <h2 class="text-base font-bold text-white">Verificação em 2 etapas</h2>
-        <p role="status" class="text-xs text-slate-300">Enviando código...</p>
-        <input name="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required aria-label="Código de 6 dígitos" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-center text-lg tracking-widest text-white" />
-        <button type="submit" class="w-full py-2 rounded-xl bg-amber-500 text-slate-950 text-sm font-bold">Confirmar código</button>
-        <button type="button" class="text-xs text-slate-400">Cancelar</button></form>`;
+      d.innerHTML = `<form class="w-full max-w-sm bg-gradient-to-b from-slate-800 to-slate-950 border border-white/10 rounded-3xl overflow-hidden text-center shadow-2xl shadow-black">
+        <div class="h-1.5 bg-amber-500"></div>
+        <div class="p-6 space-y-4">
+          <div class="mx-auto w-16 h-16 rounded-2xl bg-amber-500/15 border border-amber-500/40 text-amber-400 flex items-center justify-center">
+            <svg viewBox="0 0 24 24" class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>
+          </div>
+          <div class="space-y-1">
+            <h2 class="text-xl font-extrabold text-white">Verificação em 2 etapas</h2>
+            <p role="status" class="text-sm text-slate-300">Enviando código...</p>
+          </div>
+          <div class="relative">
+            <div class="grid grid-cols-6 gap-2" aria-hidden="true">
+              ${'<span data-casa class="h-14 rounded-xl border-2 border-slate-700 bg-slate-950 flex items-center justify-center text-2xl font-extrabold text-white"></span>'.repeat(6)}
+            </div>
+            <input name="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required aria-label="Código de 6 dígitos" class="absolute inset-0 w-full h-full opacity-0 cursor-text" />
+          </div>
+          <button type="submit" class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-extrabold">Confirmar código</button>
+          <button type="button" class="text-sm text-slate-400 hover:text-white px-4 py-2">Cancelar</button>
+        </div></form>`;
       document.body.appendChild(d);
+      const campo = d.querySelector('input');
+      const casas = d.querySelectorAll('[data-casa]');
+      const pintar = () => {
+        campo.value = campo.value.replace(/\D/g, '');
+        const atual = Math.min(campo.value.length, 5);
+        casas.forEach((c, n) => {
+          c.textContent = campo.value[n] || '';
+          c.style.borderColor = document.activeElement === campo && n === atual ? '#f59e0b' : '';
+        });
+      };
+      campo.oninput = campo.onfocus = campo.onblur = pintar;
+      campo.focus();
       const aviso = d.querySelector('p');
       d.querySelector('button[type="button"]').onclick = () => d.remove();
       d.querySelector('form').onsubmit = async (ev) => {
@@ -1286,7 +1311,7 @@
       const docaId = fd.get('docaId');
       if (docaId) {
         const d = state.docas.find(item => item.id === docaId);
-        if (!d || d.status !== 'Livre') return showToast('Doca inválida ou ocupada.', 'error');
+        if (!d || (isRec ? d.status === 'Manutencao' : d.status !== 'Livre')) return showToast('Doca inválida ou ocupada.', 'error');
         docaSelecionada = d;
       }
 
@@ -1331,9 +1356,16 @@
         docaSelecionada.pedidoId = novoPedido.id;
         docaSelecionada.observacao = `${tipo}: ${placa}`;
       }
-      state.ui.modalNovoPedidoOpen = false;
+      const outro = e.submitter?.value === 'outro';
+      state.ui.modalNovoPedidoOpen = outro;
       saveState();
       render();
+      if (outro) {
+        // mantém os dados do caminhão para o próximo pedido
+        const form = document.querySelector('form[onsubmit="criarPedidoDireto(event)"]');
+        ['placa', 'motorista', 'transportadora', 'docaId'].forEach(n => { form.elements[n].value = fd.get(n) || ''; });
+        form.elements.codigo.focus();
+      }
       showToast(`Pedido ${codigo} criado em Operação.`, 'success');
     }
 
@@ -1385,7 +1417,7 @@
         ped.concluidoEmIso = agora.toISOString().slice(0, 10);
         if (ped.docaId) {
           const doca = state.docas.find(d => d.id === ped.docaId);
-          if (doca) { doca.status = 'Livre'; doca.pedidoId = null; doca.observacao = ''; }
+          if (doca) liberarDoca(doca, ped.id);
           ped.docaId = null;
         }
         state.ui.destaqueResponsavelPedido = null;
@@ -1451,7 +1483,7 @@
       ped.expedidoNoTurno = state.sessao.turnoAtivo;
       if (ped.docaId) {
         const doca = state.docas.find(d => d.id === ped.docaId);
-        if (doca) { doca.status = 'Livre'; doca.pedidoId = null; doca.observacao = ''; }
+        if (doca) liberarDoca(doca, ped.id);
         ped.docaId = null;
       }
       saveState(); render();
@@ -1858,7 +1890,7 @@
           const data = JSON.parse(ev.target.result);
           if (Array.isArray(data.usuarios) && data.usuarios.length > 0) state.usuarios = normalizarUsuarios(data.usuarios);
           if (Array.isArray(data.funcionarios)) state.funcionarios = data.funcionarios;
-          if (Array.isArray(data.docas) && data.docas.length === 4) state.docas = data.docas;
+          if (Array.isArray(data.docas)) state.docas = completarDocas(data.docas, getInitialState().docas);
           if (Array.isArray(data.pedidos)) state.pedidos = data.pedidos;
           if (Array.isArray(data.aguardandoRua)) state.aguardandoRua = data.aguardandoRua;
           if (Array.isArray(data.pendencias)) state.pendencias = data.pendencias;
@@ -2264,6 +2296,17 @@
       `;
     }
 
+    function liberarDoca(doca, pedidoId) {
+      const outro = state.pedidos.find(p => p.id !== pedidoId && p.docaId === doca.id && p.status === 'Em Operacao');
+      doca.status = outro ? 'Ocupada' : 'Livre';
+      doca.pedidoId = outro ? outro.id : null;
+      doca.observacao = outro ? `${outro.tipo}: ${outro.placa}` : '';
+    }
+
+    function completarDocas(salvas, base) {
+      return base.map(b => (Array.isArray(salvas) && salvas.find(d => d.id === b.id)) || b);
+    }
+
     function renderPainelPatio(filtro) {
       const docas = state.docas.filter(d => d.patio.includes(filtro));
       const ocupante = d => state.pedidos.find(p => p.docaId === d.id && p.status === 'Em Operacao');
@@ -2279,11 +2322,11 @@
             </div>
             <div class="space-y-2">
               ${docas.map(d => {
-                const p = ocupante(d);
+                const lista = state.pedidos.filter(p => p.docaId === d.id && p.status === 'Em Operacao');
                 return `
-                  <div class="flex items-center gap-3 rounded-xl p-3 border ${p ? 'bg-amber-400/10 border-amber-400/40' : 'bg-emerald-400/10 border-emerald-400/30'}">
-                    <span class="text-base font-extrabold ${p ? 'text-amber-300' : 'text-emerald-300'}">${escapeHtml(d.codigo)}</span>
-                    <span class="text-xs text-slate-200 truncate">${p ? `${escapeHtml(p.codigo)}, ${escapeHtml(p.placa)}` : 'Livre'}</span>
+                  <div class="flex items-start gap-3 rounded-xl p-3 border ${lista.length ? 'bg-amber-400/10 border-amber-400/40' : 'bg-emerald-400/10 border-emerald-400/30'}">
+                    <span class="text-base font-extrabold ${lista.length ? 'text-amber-300' : 'text-emerald-300'}">${escapeHtml(d.codigo)}</span>
+                    <div class="min-w-0 text-xs text-slate-200 space-y-1 pt-1">${lista.length ? lista.map(p => `<div class="truncate">${escapeHtml(p.codigo)}, ${escapeHtml(p.placa)}</div>`).join('') : 'Livre'}</div>
                   </div>`;
               }).join('')}
             </div>
@@ -2309,9 +2352,9 @@
       const filtrados = pedidosEmOp.filter(p => p.tipo === filtro);
 
       return `
-        <div class="space-y-5">
-          <div class="flex flex-wrap items-center justify-between gap-3">
-            <span class="text-xs text-slate-400">Exibindo ${filtrados.length} operação(ões) ativa(s)</span>
+        <div class="space-y-5 mx-auto w-full ${filtrados.length < 2 ? 'max-w-[976px]' : ''}">
+          <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-white/10">
+            <h2 class="text-base font-bold text-white">Operações ativas (${filtrados.length})</h2>
             <button onclick="abrirModalNovoPedido('${filtro}')" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition">${iconSvg('plus', 'w-4 h-4')}<span>Inserir Pedido</span></button>
           </div>
           <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-4 items-start">
@@ -2321,7 +2364,7 @@
               <div class="text-sm font-semibold text-slate-300">Nenhum pedido em operação nesta visão</div>
               <p class="text-xs text-slate-500">Clique em "Inserir Pedido" para iniciar uma operação.</p>
             </div>
-          ` : `<div class="grid grid-cols-1 2xl:grid-cols-2 gap-4">${filtrados.map(renderCardPedidoOperacao).join('')}</div>`}
+          ` : `<div class="grid grid-cols-1 ${filtrados.length > 1 ? '2xl:grid-cols-2' : ''} gap-4 items-start">${filtrados.map(renderCardPedidoOperacao).join('')}</div>`}
           </div>
           ${renderPainelPatio(filtro)}
           </div>
@@ -2500,7 +2543,7 @@
                   </select>
                   <select name="docaId" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white">
                     <option value="">-- Sem Doca --</option>
-                    ${docasLivres.map(d => `<option value="${escapeHtml(d.id)}">${escapeHtml(d.codigo)}</option>`).join('')}
+                    ${state.docas.filter(d => isRecModal ? d.patio.includes('Recebimento') && d.status !== 'Manutencao' : d.patio.includes('Expedicao') && d.status === 'Livre').map(d => `<option value="${escapeHtml(d.id)}" ${isRecModal ? 'selected' : ''}>${escapeHtml(d.codigo)}</option>`).join('')}
                   </select>
                 </div>
 
@@ -2524,6 +2567,7 @@
                 <div class="flex justify-end gap-2 pt-2">
                   <button type="button" onclick="state.ui.modalNovoPedidoOpen = false; render();" class="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300">Cancelar</button>
                   <button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 text-slate-950">Criar Pedido</button>
+                  ${isRecModal ? '<button type="submit" value="outro" class="px-4 py-2 rounded-xl text-xs font-bold border border-amber-500 text-amber-300">Criar e incluir outro</button>' : ''}
                 </div>
               </form>
             </div>
