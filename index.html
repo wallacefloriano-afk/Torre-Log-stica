@@ -210,6 +210,8 @@
       `);
 
     let loginBgCanvasRef = null;
+    let driveDebounceTimer = null;
+    let driveSyncEmAndamento = false;
 
     function gerarRodoviaRealistaDataUrl() {
       const canvas = document.createElement('canvas');
@@ -573,6 +575,8 @@
           modalNovaPendenciaOpen: false,
           modalNovaProgramacaoOpen: false,
           modalNfSaidaPedidoId: null,
+          modalConfirmarConclusaoPedidoId: null,
+          destaqueResponsavelPedido: null,
           confirmarZerarBaseStep: 0,
           confirmarRestaurarUsuarios: false,
           usuarioEditandoId: null,
@@ -625,6 +629,8 @@
             filtros: { ...base.ui.filtros, ...((parsed.ui && parsed.ui.filtros) || {}) },
             toast: null,
             passagem: null,
+            modalConfirmarConclusaoPedidoId: null,
+            destaqueResponsavelPedido: null,
             confirmarZerarBaseStep: 0,
             confirmarRestaurarUsuarios: false
           }
@@ -669,16 +675,31 @@
 
       const driveUrl = getDriveApiUrl();
       if (!skipCloud && driveUrl && driveUrl.startsWith('https://')) {
-        enviarParaDrive(driveUrl, toPersist, true);
+        agendarEnvioDrive(driveUrl, toPersist);
       }
+    }
+
+    function agendarEnvioDrive(driveUrl, payloadObj) {
+      if (driveDebounceTimer) clearTimeout(driveDebounceTimer);
+      driveDebounceTimer = setTimeout(() => {
+        enviarParaDrive(driveUrl, payloadObj, true);
+      }, 2500);
     }
 
     async function enviarParaDrive(driveUrl, payloadObj, silencioso = false) {
       if (!driveUrl || !driveUrl.startsWith('https://')) return;
+      if (driveSyncEmAndamento && silencioso) return;
+
+      driveSyncEmAndamento = true;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 8000);
+
       try {
-        state.ui.driveSync.status = 'sincronizando';
-        state.ui.driveSync.ultimoErro = '';
-        if (!silencioso) render();
+        if (!silencioso) {
+          state.ui.driveSync.status = 'sincronizando';
+          state.ui.driveSync.ultimoErro = '';
+          render();
+        }
 
         const dados = payloadObj || {
           usuarios: state.usuarios,
@@ -695,20 +716,32 @@
         await fetch(driveUrl, {
           method: 'POST',
           mode: 'no-cors',
+          signal: controller.signal,
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify(dados)
         });
 
         state.ui.driveSync.status = 'conectado';
-        state.ui.driveSync.ultimaSincronizacao = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-        render();
-        if (!silencioso) showToast('Base atual enviada para o Google Drive com sucesso!', 'success');
+        state.ui.driveSync.ultimaSincronizacao = new Date().toLocaleTimeString('pt-BR', {
+          hour: '2-digit', minute: '2-digit', second: '2-digit'
+        });
+        if (!silencioso) {
+          render();
+          showToast('Base atual enviada para o Google Drive com sucesso!', 'success');
+        }
       } catch (err) {
         console.error(err);
         state.ui.driveSync.status = 'erro';
-        state.ui.driveSync.ultimoErro = (err && err.message) ? err.message : 'Falha ao enviar dados para o Google Drive.';
-        render();
-        if (!silencioso) showToast('Falha ao enviar dados para o Google Drive.', 'error');
+        state.ui.driveSync.ultimoErro = err && err.name === 'AbortError'
+          ? 'Tempo limite excedido (8s) no Apps Script.'
+          : ((err && err.message) ? err.message : 'Falha ao enviar dados para o Google Drive.');
+        if (!silencioso) {
+          render();
+          showToast('Falha ao enviar dados para o Google Drive.', 'error');
+        }
+      } finally {
+        clearTimeout(timer);
+        driveSyncEmAndamento = false;
       }
     }
 
@@ -719,12 +752,15 @@
         return;
       }
 
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 8000);
+
       try {
         state.ui.driveSync.status = 'sincronizando';
         state.ui.driveSync.ultimoErro = '';
         render();
 
-        const resp = await fetch(driveUrl, { method: 'GET', cache: 'no-store' });
+        const resp = await fetch(driveUrl, { method: 'GET', cache: 'no-store', signal: controller.signal });
         if (!resp.ok) throw new Error('HTTP ' + resp.status);
         const dadosNuvem = await resp.json();
 
@@ -755,9 +791,13 @@
       } catch (err) {
         console.error(err);
         state.ui.driveSync.status = 'erro';
-        state.ui.driveSync.ultimoErro = (err && err.message) ? err.message : 'Não foi possível ler o Google Drive.';
+        state.ui.driveSync.ultimoErro = err && err.name === 'AbortError'
+          ? 'Tempo limite excedido (8s) ao ler o Drive.'
+          : ((err && err.message) ? err.message : 'Não foi possível ler o Google Drive.');
         render();
         if (!silencioso) showToast('Não foi possível ler o Google Drive.', 'error');
+      } finally {
+        clearTimeout(timer);
       }
     }
 
@@ -780,6 +820,7 @@
 
     function desconectarGoogleDrive() {
       if (!isAdmin()) return showToast('Apenas Administradores podem desconectar.', 'error');
+      if (driveDebounceTimer) clearTimeout(driveDebounceTimer);
       try { localStorage.removeItem(DRIVE_URL_KEY); } catch (_) {}
       const fallbackUrl = String(URL_DRIVE_PADRAO || '').trim();
       state.ui.driveSync.url = fallbackUrl;
@@ -887,7 +928,7 @@
       state.ui.mobileMenuOpen = false;
       state.ui.confirmarZerarBaseStep = 0;
       state.ui.confirmarRestaurarUsuarios = false;
-      saveState();
+      saveState(true);
       render();
     }
 
@@ -990,7 +1031,7 @@
       state.ui.loginErro = '';
       state.ui.autenticado = true;
       saveAuthSession(true);
-      saveState();
+      saveState(true);
       render();
       showToast(`Bem-vindo, ${usuario.nome} • Turno ${state.sessao.turnoAtivo}.`, 'success');
     }
@@ -1006,7 +1047,7 @@
       state.ui.loginErro = '';
       state.ui.autenticado = true;
       saveAuthSession(true);
-      saveState();
+      saveState(true);
       render();
       showToast(`Acesso administrativo (${adminUser.nome}) liberado!`, 'success');
     }
@@ -1300,9 +1341,37 @@
       const ped = state.pedidos.find(p => p.id === pedidoId);
       if (!ped) return;
       ped[campo] = userId;
+      state.ui.destaqueResponsavelPedido = null;
       saveState();
       render();
       showToast('Responsável atualizado.', 'info');
+    }
+
+    function focarSeletorResponsavel(pedidoId, campo) {
+      state.ui.destaqueResponsavelPedido = { pedidoId, campo };
+      render();
+      requestAnimationFrame(() => {
+        const el = document.getElementById(`resp-${campo}-${pedidoId}`);
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          el.focus();
+          if (typeof el.showPicker === 'function') {
+            try { el.showPicker(); } catch (_) {}
+          }
+        }
+      });
+    }
+
+    function abrirConfirmacaoConclusaoRecebimento(pedidoId) {
+      state.ui.modalConfirmarConclusaoPedidoId = pedidoId;
+      render();
+    }
+
+    function confirmarConclusaoRecebimento() {
+      const pedidoId = state.ui.modalConfirmarConclusaoPedidoId;
+      state.ui.modalConfirmarConclusaoPedidoId = null;
+      if (!pedidoId) return;
+      avancarEtapaRecebimento(pedidoId, 'Concluir Recebimento');
     }
 
     function avancarEtapaRecebimento(pedidoId, proximaEtapa) {
@@ -1319,11 +1388,26 @@
           if (doca) { doca.status = 'Livre'; doca.pedidoId = null; doca.observacao = ''; }
           ped.docaId = null;
         }
+        state.ui.destaqueResponsavelPedido = null;
         saveState(); render();
         return showToast(`Recebimento do pedido ${ped.codigo} concluído!`, 'success');
       }
       ped.etapa = proximaEtapa;
-      saveState(); render();
+      saveState();
+
+      if (proximaEtapa === 'Recebimento') {
+        focarSeletorResponsavel(pedidoId, 'responsavelRecebimentoId');
+        showToast('Etapa Recebimento ativa — indique o recebedor.', 'info');
+        return;
+      }
+
+      if (proximaEtapa === 'Conferência') {
+        focarSeletorResponsavel(pedidoId, 'responsavelConferenciaId');
+        showToast('Etapa Conferência ativa — indique o conferente.', 'info');
+        return;
+      }
+
+      render();
       showToast(`Pedido ${ped.codigo} avançou para: ${proximaEtapa}`, 'info');
     }
 
@@ -1534,7 +1618,7 @@
     function toggleTvMode() {
       state.ui.tvMode.enabled = !state.ui.tvMode.enabled;
       if (!state.ui.tvMode.enabled) { state.ui.tvMode.autoScroll = false; gerenciarAutoScrollTv(); }
-      saveState(); render();
+      saveState(true); render();
     }
 
     function gerenciarAutoScrollTv() {
@@ -1991,7 +2075,10 @@
               <div class="min-h-[72px] p-3 rounded-xl bg-slate-950/90 border border-slate-800 space-y-1.5 text-xs">
                 <div class="flex items-center justify-between"><span class="font-mono font-bold text-amber-400">${escapeHtml(pedido.codigo)}</span><span class="font-mono font-bold text-white bg-slate-800 px-2 py-0.5 rounded">${escapeHtml(pedido.placa)}</span></div>
                 <div class="text-slate-300 truncate">Motorista: <strong>${escapeHtml(pedido.motorista)}</strong></div>
-                <div class="text-slate-400">Etapa: <span class="text-sky-300 font-semibold">${escapeHtml(pedido.etapa)}</span></div>
+                <div class="flex items-center justify-between gap-2 pt-0.5">
+                  <span class="text-slate-400">Etapa:</span>
+                  <span class="px-2 py-0.5 rounded-md bg-sky-500/15 border border-sky-400/40 text-sky-300 font-bold">${escapeHtml(pedido.etapa)}</span>
+                </div>
               </div>
             ` : `<div class="min-h-[72px] p-3 rounded-xl bg-slate-950/60 border border-dashed border-slate-800 text-xs text-slate-500 flex items-center justify-center text-center">Doca disponível — sem veículo acoplado</div>`}
             <div class="flex items-center justify-between gap-2 pt-1">
@@ -2054,9 +2141,9 @@
       const isRec = ped.tipo === 'Recebimento';
 
       const etapasRecebimento = [
-        { key: 'Recebimento', label: 'Recebimento', desc: 'Entrada & descarga' },
-        { key: 'Conferência', label: 'Conferência', desc: 'Física & lote' },
-        { key: 'Concluir Recebimento', label: 'Concluir Recebimento', desc: 'Liberar doca' }
+        { key: 'Recebimento', label: 'Recebimento', desc: 'Indicar recebedor' },
+        { key: 'Conferência', label: 'Conferência', desc: 'Indicar conferente' },
+        { key: 'Concluir Recebimento', label: 'Concluir Recebimento', desc: 'Confirmar & liberar doca' }
       ];
 
       const etapasExpedicao = [
@@ -2078,104 +2165,72 @@
         : ped.etapa;
 
       const idxAtualRec = etapasRecebimento.findIndex(e => e.key === etapaAtualNorm);
+      const destaque = state.ui.destaqueResponsavelPedido;
+      const destRec = destaque && destaque.pedidoId === ped.id && destaque.campo === 'responsavelRecebimentoId';
+      const destConf = destaque && destaque.pedidoId === ped.id && destaque.campo === 'responsavelConferenciaId';
 
       return `
         <div class="group relative overflow-hidden rounded-2xl bg-gradient-to-b from-slate-900 via-slate-900/95 to-slate-950 border ${isRec ? 'border-sky-500/25 hover:border-sky-400/45' : 'border-amber-500/25 hover:border-amber-400/45'} p-5 shadow-xl shadow-black/30 transition space-y-4">
           <div class="pointer-events-none absolute -top-20 -right-20 w-44 h-44 rounded-full blur-3xl opacity-20 ${isRec ? 'bg-sky-500' : 'bg-amber-500'}"></div>
 
           <div class="relative flex flex-wrap items-start justify-between gap-3">
-            <div class="space-y-1.5 min-w-0">
-              <div class="flex items-center gap-2 flex-wrap">
-                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold tracking-wide uppercase border ${isRec ? 'bg-sky-500/15 text-sky-300 border-sky-500/35' : 'bg-amber-500/15 text-amber-300 border-amber-500/35'}">
-                  ${isRec ? 'Recebimento' : 'Expedição'}
-                </span>
-                <span class="text-base sm:text-lg font-extrabold text-white tracking-tight truncate">${escapeHtml(ped.codigo)}</span>
-                <span class="px-2 py-0.5 rounded-md bg-slate-800/90 border border-slate-700/80 font-mono text-[11px] font-semibold text-slate-200">${escapeHtml(ped.placa)}</span>
+            <div class="min-w-0">
+              <div class="text-xs font-semibold ${isRec ? 'text-sky-300' : 'text-amber-300'}">${isRec ? 'Recebimento' : 'Expedição'}, turno ${escapeHtml(ped.turno)}</div>
+              <div class="flex items-center gap-3 flex-wrap mt-1">
+                <span class="text-2xl font-extrabold text-white tracking-tight">${escapeHtml(ped.codigo)}</span>
+                <span class="px-2.5 py-0.5 rounded-md bg-slate-100 text-slate-900 border-t-4 border-blue-700 font-mono text-xs font-bold tracking-widest">${escapeHtml(ped.placa)}</span>
               </div>
-
-              <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400">
-                <span>Motorista: <strong class="text-slate-200 font-semibold">${escapeHtml(ped.motorista)}</strong></span>
-                <span class="text-slate-600">•</span>
-                <span>Transp.: <span class="text-slate-300">${escapeHtml(ped.transportadora)}</span></span>
-              </div>
-
-              ${(ped.empresa || ped.quantidade) ? `
-                <div class="flex flex-wrap items-center gap-2 pt-0.5 text-xs">
-                  ${ped.empresa ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-950/70 border border-sky-500/25 text-sky-200">Empresa: <strong>${escapeHtml(ped.empresa)}</strong></span>` : ''}
-                  ${ped.quantidade ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-800/80 border border-slate-700/70 text-slate-200 font-mono">Qtd: <strong>${escapeHtml(ped.quantidade)}</strong></span>` : ''}
-                </div>
-              ` : ''}
             </div>
-
-            <div class="text-right shrink-0">
-              <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-slate-950/90 border border-slate-800 font-mono text-xs text-amber-400 font-bold">
-                <span class="w-1.5 h-1.5 rounded-full ${doca ? 'bg-emerald-400' : 'bg-slate-600'}"></span>
-                Doca: ${doca ? escapeHtml(doca.codigo) : 'Sem Doca'}
-              </span>
-              <div class="text-[11px] font-mono text-slate-500 mt-1">Turno ${escapeHtml(ped.turno)}</div>
+            <div class="shrink-0 rounded-xl border px-4 py-2 text-center ${doca ? 'bg-amber-400 border-amber-300 text-slate-950' : 'bg-slate-800 border-slate-700 text-slate-300'}">
+              <div class="text-[11px] font-semibold">Doca</div>
+              <div class="text-lg font-extrabold leading-tight">${doca ? escapeHtml(doca.codigo) : '—'}</div>
             </div>
           </div>
 
-          <div class="relative p-3 rounded-xl bg-slate-950/85 border border-slate-800/90 flex flex-wrap items-center justify-between gap-2">
-            <div class="flex items-center gap-2 text-xs">
-              <span class="text-slate-400">Etapa atual:</span>
-              <span class="px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 font-bold">${escapeHtml(etapaAtualNorm)}</span>
-            </div>
-            ${ped.nfSaida ? `
-              <span class="px-2.5 py-1 rounded-lg bg-emerald-950/70 border border-emerald-500/35 text-emerald-300 font-mono text-[11px] font-bold">
-                NF ${escapeHtml(ped.nfSaida.numeroNfe)} • Lote ${escapeHtml(ped.nfSaida.lote || '—')}
-              </span>
-            ` : ''}
-          </div>
+          <dl class="relative grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-3 py-3 border-y border-white/10">
+            ${[['Motorista', ped.motorista], ['Transportadora', ped.transportadora], ['Empresa', ped.empresa], ['Quantidade', ped.quantidade]].map(([rotulo, valor]) => `
+              <div class="min-w-0">
+                <dt class="text-[11px] text-slate-400">${rotulo}</dt>
+                <dd class="text-sm font-bold text-slate-100 truncate">${escapeHtml(valor || '—')}</dd>
+              </div>`).join('')}
+          </dl>
+
+          ${ped.nfSaida ? `<div class="relative text-xs text-emerald-300 font-semibold">NF ${escapeHtml(ped.nfSaida.numeroNfe)}, lote ${escapeHtml(ped.nfSaida.lote || '—')}</div>` : ''}
 
           ${isRec ? `
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="relative flex items-start">
+              ${etapasRecebimento.map((et, i) => {
+                const isCurrent = et.key === etapaAtualNorm;
+                const isDone = idxAtualRec > i;
+                const acao = et.key === 'Concluir Recebimento' ? `abrirConfirmacaoConclusaoRecebimento('${ped.id}')` : `avancarEtapaRecebimento('${ped.id}', '${et.key}')`;
+                const bola = isDone ? 'bg-emerald-400 border-emerald-400 text-slate-950' : isCurrent ? 'bg-sky-400 border-sky-300 text-slate-950 ring-4 ring-sky-400/25' : 'bg-slate-900 border-slate-600 text-slate-400';
+                return `
+                  <div class="relative flex-1 min-w-0">
+                    ${i ? `<span class="absolute top-4 right-1/2 w-full h-0.5 ${idxAtualRec >= i ? 'bg-emerald-400' : 'bg-slate-700'}"></span>` : ''}
+                    <button type="button" onclick="${acao}" ${isCurrent ? 'aria-current="step"' : ''} class="relative z-10 w-full flex flex-col items-center text-center gap-1.5 rounded-lg pb-1 hover:bg-white/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400 transition">
+                      <span class="w-8 h-8 rounded-full border-2 flex items-center justify-center text-xs font-extrabold ${bola}">${isDone ? '✓' : i + 1}</span>
+                      <span class="text-xs font-bold leading-tight ${isCurrent ? 'text-white' : 'text-slate-300'}">${escapeHtml(et.label)}</span>
+                      <span class="text-[11px] text-slate-500 leading-tight">${escapeHtml(et.desc)}</span>
+                    </button>
+                  </div>`;
+              }).join('')}
+            </div>
+
+            <div class="relative grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Responsável Recebimento</label>
-                <select onchange="atualizarResponsavelPedido('${ped.id}', 'responsavelRecebimentoId', this.value)" class="w-full bg-slate-950/90 border border-slate-800 focus:border-sky-500 rounded-xl px-3 py-2.5 text-xs text-slate-100 outline-none transition">
-                  <option value="">-- Selecionar --</option>
+                <label for="resp-responsavelRecebimentoId-${ped.id}" class="block text-xs font-semibold mb-1.5 ${destRec ? 'text-sky-300' : 'text-slate-300'}">Responsável pelo recebimento</label>
+                <select id="resp-responsavelRecebimentoId-${ped.id}" onchange="atualizarResponsavelPedido('${ped.id}', 'responsavelRecebimentoId', this.value)" class="w-full bg-slate-950/70 border ${destRec ? 'border-sky-400 ring-2 ring-sky-400/40' : 'border-white/10 focus:border-sky-400'} rounded-xl px-3 py-2.5 text-sm text-slate-100 outline-none transition">
+                  <option value="">Selecionar</option>
                   ${usuariosAtivos.map(u => `<option value="${escapeHtml(u.id)}" ${u.id === ped.responsavelRecebimentoId ? 'selected' : ''}>${escapeHtml(u.nome)}</option>`).join('')}
                 </select>
               </div>
               <div>
-                <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Responsável Conferência</label>
-                <select onchange="atualizarResponsavelPedido('${ped.id}', 'responsavelConferenciaId', this.value)" class="w-full bg-slate-950/90 border border-slate-800 focus:border-sky-500 rounded-xl px-3 py-2.5 text-xs text-slate-100 outline-none transition">
-                  <option value="">-- Selecionar --</option>
+                <label for="resp-responsavelConferenciaId-${ped.id}" class="block text-xs font-semibold mb-1.5 ${destConf ? 'text-amber-300' : 'text-slate-300'}">Responsável pela conferência</label>
+                <select id="resp-responsavelConferenciaId-${ped.id}" onchange="atualizarResponsavelPedido('${ped.id}', 'responsavelConferenciaId', this.value)" class="w-full bg-slate-950/70 border ${destConf ? 'border-amber-400 ring-2 ring-amber-400/40' : 'border-white/10 focus:border-sky-400'} rounded-xl px-3 py-2.5 text-sm text-slate-100 outline-none transition">
+                  <option value="">Selecionar</option>
                   ${usuariosAtivos.map(u => `<option value="${escapeHtml(u.id)}" ${u.id === ped.responsavelConferenciaId ? 'selected' : ''}>${escapeHtml(u.nome)}</option>`).join('')}
                 </select>
               </div>
-            </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
-              ${etapasRecebimento.map((et, i) => {
-                const isCurrent = et.key === etapaAtualNorm;
-                const isDone = idxAtualRec > i;
-                const isConcluir = et.key === 'Concluir Recebimento';
-
-                let cls = 'bg-slate-950/70 border-slate-800 text-slate-300 hover:border-slate-600 hover:text-white';
-                if (isCurrent) {
-                  cls = isConcluir
-                    ? 'bg-gradient-to-r from-emerald-500 to-teal-500 border-emerald-400 text-slate-950 shadow-lg shadow-emerald-500/20'
-                    : 'bg-sky-500/20 border-sky-400/70 text-sky-200 shadow-sm shadow-sky-500/15';
-                } else if (isDone) {
-                  cls = 'bg-emerald-950/40 border-emerald-500/35 text-emerald-300 hover:bg-emerald-950/60';
-                }
-
-                return `
-                  <button
-                    type="button"
-                    onclick="avancarEtapaRecebimento('${ped.id}', '${et.key}')"
-                    class="flex flex-col items-start justify-between p-3 rounded-xl border text-left transition ${cls}"
-                  >
-                    <div class="flex items-center justify-between w-full gap-2">
-                      <span class="text-[10px] font-mono uppercase tracking-wider opacity-75">0${i + 1}</span>
-                      <span class="w-2 h-2 rounded-full ${isCurrent ? (isConcluir ? 'bg-slate-950' : 'bg-sky-300') : isDone ? 'bg-emerald-400' : 'bg-slate-700'}"></span>
-                    </div>
-                    <div class="mt-1.5 text-xs font-extrabold leading-tight">${escapeHtml(et.label)}</div>
-                    <div class="text-[10px] opacity-75 mt-0.5">${escapeHtml(et.desc)}</div>
-                  </button>
-                `;
-              }).join('')}
             </div>
           ` : `
             <div class="flex flex-wrap gap-1.5">
@@ -2209,6 +2264,45 @@
       `;
     }
 
+    function renderPainelPatio(filtro) {
+      const docas = state.docas.filter(d => d.patio.includes(filtro));
+      const ocupante = d => state.pedidos.find(p => p.docaId === d.id && p.status === 'Em Operacao');
+      const livres = docas.filter(d => !ocupante(d)).length;
+      const fila = state.programacoes.filter(p => p.status !== 'Convertido em Operação');
+
+      return `
+        <aside class="space-y-4">
+          <section class="rounded-2xl bg-slate-900 border border-white/10 p-4">
+            <div class="flex items-baseline justify-between gap-2 mb-3">
+              <h3 class="text-sm font-bold text-white">Docas do pátio</h3>
+              <span class="text-xs text-slate-400">${livres} de ${docas.length} livre(s)</span>
+            </div>
+            <div class="space-y-2">
+              ${docas.map(d => {
+                const p = ocupante(d);
+                return `
+                  <div class="flex items-center gap-3 rounded-xl p-3 border ${p ? 'bg-amber-400/10 border-amber-400/40' : 'bg-emerald-400/10 border-emerald-400/30'}">
+                    <span class="text-base font-extrabold ${p ? 'text-amber-300' : 'text-emerald-300'}">${escapeHtml(d.codigo)}</span>
+                    <span class="text-xs text-slate-200 truncate">${p ? `${escapeHtml(p.codigo)}, ${escapeHtml(p.placa)}` : 'Livre'}</span>
+                  </div>`;
+              }).join('')}
+            </div>
+          </section>
+          ${filtro === 'Recebimento' ? `
+            <section class="rounded-2xl bg-slate-900 border border-white/10 p-4">
+              <h3 class="text-sm font-bold text-white mb-3">Próximas chegadas</h3>
+              ${fila.length === 0 ? '<p class="text-xs text-slate-400">Nenhuma programação na fila.</p>' : `
+                <ul class="divide-y divide-white/10">
+                  ${fila.slice(0, 5).map(p => `
+                    <li class="flex justify-between gap-3 py-2 text-xs">
+                      <span class="text-slate-100 font-semibold truncate">${escapeHtml(p.fornecedor)}</span>
+                      <span class="text-sky-300 shrink-0">${escapeHtml(p.janela || 'Sem janela')}</span>
+                    </li>`).join('')}
+                </ul>`}
+            </section>` : ''}
+        </aside>`;
+    }
+
     function renderPedidosOperacao(filtroForcado = 'Expedicao') {
       const pedidosEmOp = state.pedidos.filter(p => p.status === 'Em Operacao');
       const filtro = filtroForcado || 'Expedicao';
@@ -2220,12 +2314,17 @@
             <span class="text-xs text-slate-400">Exibindo ${filtrados.length} operação(ões) ativa(s)</span>
             <button onclick="abrirModalNovoPedido('${filtro}')" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition">${iconSvg('plus', 'w-4 h-4')}<span>Inserir Pedido</span></button>
           </div>
+          <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-4 items-start">
+          <div class="min-w-0">
           ${filtrados.length === 0 ? `
             <div class="p-10 rounded-2xl bg-slate-900/60 border border-dashed border-slate-800 text-center space-y-2">
               <div class="text-sm font-semibold text-slate-300">Nenhum pedido em operação nesta visão</div>
               <p class="text-xs text-slate-500">Clique em "Inserir Pedido" para iniciar uma operação.</p>
             </div>
-          ` : `<div class="grid grid-cols-1 xl:grid-cols-2 gap-4">${filtrados.map(renderCardPedidoOperacao).join('')}</div>`}
+          ` : `<div class="grid grid-cols-1 2xl:grid-cols-2 gap-4">${filtrados.map(renderCardPedidoOperacao).join('')}</div>`}
+          </div>
+          ${renderPainelPatio(filtro)}
+          </div>
         </div>
       `;
     }
@@ -2313,7 +2412,10 @@
           <div class="p-4 sm:p-5 rounded-2xl bg-slate-900 border border-sky-500/30 space-y-3">
             <div class="flex items-center justify-between gap-2 flex-wrap">
               <div class="flex items-center gap-2">${iconSvg('cloud', 'w-5 h-5 text-sky-400')}<h3 class="text-sm font-bold text-white">Integração com Google Drive</h3></div>
-              ${URL_DRIVE_PADRAO ? '<span class="px-2 py-0.5 rounded-md text-[11px] font-mono bg-emerald-500/15 text-emerald-300 border border-emerald-500/35">URL fixa no código</span>' : ''}
+              <div class="flex items-center gap-2">
+                ${drive.url ? `<button type="button" onclick="enviarParaDrive(getDriveApiUrl(), null, false)" class="px-3 py-1 rounded-lg text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">Enviar agora</button>` : ''}
+                ${URL_DRIVE_PADRAO ? '<span class="px-2 py-0.5 rounded-md text-[11px] font-mono bg-emerald-500/15 text-emerald-300 border border-emerald-500/35">URL fixa no código</span>' : ''}
+              </div>
             </div>
             <form onsubmit="salvarUrlGoogleDrive(event)" class="flex flex-wrap gap-2">
               <input type="url" name="driveUrl" value="${escapeHtml(drive.url)}" placeholder="https://script.google.com/macros/s/..." class="flex-1 min-w-[240px] px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs font-mono text-sky-300" />
@@ -2353,6 +2455,32 @@
     function renderModals() {
       const docasLivres = state.docas.filter(d => d.status === 'Livre');
       let html = '';
+
+      if (state.ui.modalConfirmarConclusaoPedidoId) {
+        const ped = state.pedidos.find(p => p.id === state.ui.modalConfirmarConclusaoPedidoId);
+        if (ped) {
+          const recNome = getNomeUsuario(ped.responsavelRecebimentoId);
+          const confNome = getNomeUsuario(ped.responsavelConferenciaId);
+          html += `
+            <div class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+              <div class="w-full max-w-md bg-slate-900 border border-emerald-500/40 rounded-2xl p-5 space-y-4 shadow-2xl">
+                <h3 class="text-base font-bold text-white">Confirmar Conclusão do Recebimento</h3>
+                <div class="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-1.5 text-xs text-slate-300">
+                  <div>Produto/Código: <strong class="text-white">${escapeHtml(ped.produto || ped.codigo)}</strong></div>
+                  <div>Placa: <strong class="font-mono text-amber-300">${escapeHtml(ped.placa)}</strong></div>
+                  <div>Recebedor: <strong class="text-sky-300">${escapeHtml(recNome)}</strong></div>
+                  <div>Conferente: <strong class="text-emerald-300">${escapeHtml(confNome)}</strong></div>
+                </div>
+                <p class="text-xs text-slate-400">Isso moverá o pedido para <strong>Estoque</strong> e liberará a doca vinculada.</p>
+                <div class="flex justify-end gap-2 pt-1">
+                  <button type="button" onclick="state.ui.modalConfirmarConclusaoPedidoId = null; render();" class="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300">Cancelar</button>
+                  <button type="button" onclick="confirmarConclusaoRecebimento()" class="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-500 hover:bg-emerald-400 text-slate-950">Confirmar e Concluir</button>
+                </div>
+              </div>
+            </div>
+          `;
+        }
+      }
 
       if (state.ui.modalNovoPedidoOpen) {
         const tipoAtual = state.ui.novoPedidoTipoForm || 'Expedicao';
