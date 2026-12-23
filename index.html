@@ -2432,9 +2432,7 @@
       `;
 
       if (temDrive) {
-        if (drive.status === 'sincronizando') {
-          badgeNuvem = `<span class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/40">${iconSvg('refresh', 'w-3.5 h-3.5 animate-spin')}<span>Sincronizando...</span></span>`;
-        } else if (drive.status === 'erro') {
+        if (drive.status === 'erro') {
           const erroAttr = escapeHtml(drive.ultimoErro || 'Falha na conexão com o Google Drive');
           badgeNuvem = `<button onclick="sincronizarDoDrive(false)" title="${erroAttr}" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-rose-500/15 text-rose-300 border border-rose-500/40">${iconSvg('cloud', 'w-3.5 h-3.5')}<span>Erro Drive • Tentar</span></button>`;
         } else {
