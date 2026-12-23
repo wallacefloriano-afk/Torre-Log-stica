@@ -735,13 +735,28 @@
           passagens: state.passagens || []
         };
 
-        await fetch(driveUrl, {
-          method: 'POST',
-          mode: 'no-cors',
-          signal: controller.signal,
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify(dados)
-        });
+        let gravado = false;
+        try {
+          const resp = await fetch(driveUrl, {
+            method: 'POST',
+            signal: controller.signal,
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify(dados)
+          });
+          if (!resp.ok) throw new Error('HTTP ' + resp.status);
+          gravado = true;
+        } catch (corsErr) {
+          if (corsErr && corsErr.name === 'AbortError') throw corsErr;
+          await fetch(driveUrl, {
+            method: 'POST',
+            mode: 'no-cors',
+            signal: controller.signal,
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify(dados)
+          });
+          gravado = true;
+        }
+        if (!gravado) throw new Error('Falha ao gravar no Apps Script.');
         envioPendente = false;
 
         state.ui.driveSync.status = 'conectado';
@@ -1780,6 +1795,7 @@
                     <th class="px-4 py-3">Empresa</th>
                     <th class="px-4 py-3">Placa</th>
                     <th class="px-4 py-3">Responsável</th>
+                    <th class="px-4 py-3 text-right">Ações</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-800/80">
@@ -1797,6 +1813,7 @@
                         <td class="px-4 py-3 text-slate-300">${escapeHtml(ped.empresa || '—')}</td>
                         <td class="px-4 py-3 font-mono text-slate-300">${escapeHtml(ped.placa || '—')}</td>
                         <td class="px-4 py-3 text-slate-300">${escapeHtml(resp)}</td>
+                        <td class="px-4 py-3 text-right"><button type="button" onclick="excluirPedido('${ped.id}')" title="Excluir pedido" class="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-950 text-rose-400">${iconSvg('trash', 'w-3.5 h-3.5')}</button></td>
                       </tr>
                     `;
                   }).join('')}
@@ -2110,8 +2127,12 @@
         const alvo = state.usuarios.find(u => u.id === editId);
         if (alvo) {
           if (alvo.email !== email) alvo.acessoEnviado = false;
-          // quem nunca recebeu o acesso ganha uma senha nova (o admin mantém a dele)
-          if (matricula !== '0000' && !alvo.acessoEnviado) senhaNova = gerarSenha();
+          // quem nunca recebeu o acesso ou trocou o e-mail ganha uma nova senha (o admin mantém a dele)
+          if (matricula !== '0000' && (!alvo.acessoEnviado || alvo.email !== email)) {
+            senhaNova = gerarSenha();
+            alvo.senhaHash = hashSenha(senhaNova);
+            alvo.senhaTrocada = false;
+          }
           alvo.nome = nome; alvo.email = email; alvo.matricula = matricula; alvo.turno = turno;
           alvo.cargo = cargo; alvo.perfil = perfil; alvo.ativo = ativo;
         }
@@ -2489,9 +2510,12 @@
                 <span class="px-2.5 py-0.5 rounded-md bg-slate-100 text-slate-900 border-t-4 border-blue-700 font-mono text-xs font-bold tracking-widest">${escapeHtml(ped.placa)}</span>
               </div>
             </div>
-            <div class="shrink-0 rounded-xl border px-4 py-2 text-center ${doca ? 'bg-amber-400 border-amber-300 text-slate-950' : 'bg-slate-800 border-slate-700 text-slate-300'}">
-              <div class="text-[11px] font-semibold">Doca</div>
-              <div class="text-lg font-extrabold leading-tight">${doca ? escapeHtml(doca.codigo) : '—'}</div>
+            <div class="flex items-start gap-2 shrink-0">
+              <button type="button" onclick="excluirPedido('${ped.id}')" title="Excluir pedido" class="p-2 rounded-xl bg-slate-950/80 hover:bg-rose-950 border border-slate-700 hover:border-rose-500/50 text-slate-400 hover:text-rose-300 transition">${iconSvg('trash', 'w-4 h-4')}</button>
+              <div class="rounded-xl border px-4 py-2 text-center ${doca ? 'bg-amber-400 border-amber-300 text-slate-950' : 'bg-slate-800 border-slate-700 text-slate-300'}">
+                <div class="text-[11px] font-semibold">Doca</div>
+                <div class="text-lg font-extrabold leading-tight">${doca ? escapeHtml(doca.codigo) : '—'}</div>
+              </div>
             </div>
           </div>
 
@@ -2574,6 +2598,57 @@
       `;
     }
 
+
+    function excluirPedido(pedidoId) {
+      const ped = state.pedidos.find(p => p.id === pedidoId);
+      if (!ped) return;
+      state.ui.modalConfirmarExcluirPedidoId = pedidoId;
+      render();
+    }
+
+    function confirmarExclusaoPedido() {
+      const pedidoId = state.ui.modalConfirmarExcluirPedidoId;
+      state.ui.modalConfirmarExcluirPedidoId = null;
+      if (!pedidoId) return;
+      const ped = state.pedidos.find(p => p.id === pedidoId);
+      if (!ped) return;
+      if (ped.docaId) {
+        const doca = state.docas.find(d => d.id === ped.docaId);
+        if (doca) liberarDoca(doca, ped.id);
+      }
+      state.pedidos = state.pedidos.filter(p => p.id !== pedidoId);
+      saveState();
+      render();
+      showToast(`Pedido ${ped.codigo} excluído.`, 'info');
+    }
+
+    function removerAguardandoRua(ruaId) {
+      const item = state.aguardandoRua.find(r => r.id === ruaId);
+      if (!item) return;
+      if (!confirm(`Remover veículo ${item.placa} da fila?`)) return;
+      state.aguardandoRua = state.aguardandoRua.filter(r => r.id !== ruaId);
+      saveState();
+      render();
+      showToast(`Veículo ${item.placa} removido da fila.`, 'info');
+    }
+
+    function reenviarCredenciaisUsuario(userId) {
+      if (!isAdmin()) return showToast('Apenas Administrador pode reenviar credenciais.', 'error');
+      const u = state.usuarios.find(item => item.id === userId);
+      if (!u) return;
+      if (!u.email) return showToast('Cadastre um e-mail para este usuário antes de reenviar.', 'error');
+      const gerarSenha = () => Math.random().toString(36).slice(2, 10);
+      let senhaNova = '';
+      if (u.matricula !== '0000') {
+        senhaNova = gerarSenha();
+        u.senhaHash = hashSenha(senhaNova);
+        u.senhaTrocada = false;
+        saveState();
+      }
+      showToast(`Enviando credenciais para ${u.email}...`, 'info');
+      enviarCredenciais({ nome: u.nome, matricula: u.matricula, email: u.email, senha: senhaNova });
+    }
+
     function liberarDoca(doca, pedidoId) {
       const outro = state.pedidos.find(p => p.id !== pedidoId && p.docaId === doca.id && p.status === 'Em Operacao');
       doca.status = outro ? 'Ocupada' : 'Livre';
@@ -2621,6 +2696,23 @@
                     </li>`).join('')}
                 </ul>`}
             </section>` : ''}
+          <section class="rounded-2xl bg-slate-900 border border-white/10 p-4">
+            <div class="flex items-center justify-between gap-2 mb-3">
+              <h3 class="text-sm font-bold text-white">Fila na rua (${state.aguardandoRua.length})</h3>
+              <button type="button" onclick="state.ui.modalNovaRuaOpen = true; render();" class="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-[11px] font-bold text-amber-300">+ Fila</button>
+            </div>
+            ${state.aguardandoRua.length === 0 ? '<p class="text-xs text-slate-400">Nenhum veículo aguardando.</p>' : `
+              <ul class="space-y-2">
+                ${filaPorPrioridade().map(v => `
+                  <li class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs">
+                    <div class="min-w-0">
+                      <div class="font-mono font-bold text-white">${escapeHtml(v.placa)} <span class="ml-1 px-1.5 py-0.5 rounded text-[10px] border ${PRIORIDADES[getPrioridade(v)].cor}">${escapeHtml(getPrioridade(v))}</span></div>
+                      <div class="text-slate-400 truncate">${escapeHtml(v.motorista)}</div>
+                    </div>
+                    <button type="button" onclick="removerAguardandoRua('${v.id}')" title="Remover da fila" class="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-950 text-rose-400 shrink-0">${iconSvg('trash', 'w-3.5 h-3.5')}</button>
+                  </li>`).join('')}
+              </ul>`}
+          </section>
         </aside>`;
     }
 
@@ -2658,8 +2750,8 @@
           ${expedidos.length === 0 ? `<div class="p-10 rounded-2xl bg-slate-900/60 border border-dashed border-slate-800 text-center text-sm text-slate-400">Nenhum veículo expedido ainda.</div>` : `
             <div class="overflow-x-auto rounded-2xl bg-slate-900 border border-slate-800">
               <table class="w-full text-left text-xs">
-                <thead class="bg-slate-950 text-slate-400 uppercase font-mono border-b border-slate-800"><tr><th class="px-4 py-3">Pedido</th><th class="px-4 py-3">Produto</th><th class="px-4 py-3">Placa</th><th class="px-4 py-3">Motorista</th><th class="px-4 py-3">NF / Lote</th><th class="px-4 py-3">Liberado Por</th></tr></thead>
-                <tbody class="divide-y divide-slate-800/80">${expedidos.map(ped => `<tr><td class="px-4 py-3 font-mono font-bold text-amber-400">${escapeHtml(ped.codigo)}</td><td class="px-4 py-3 text-slate-200">${escapeHtml(ped.produto || '—')}</td><td class="px-4 py-3 font-mono font-bold text-white">${escapeHtml(ped.placa)}</td><td class="px-4 py-3 text-slate-200">${escapeHtml(ped.motorista)}</td><td class="px-4 py-3 font-mono text-emerald-300 font-bold">${ped.nfSaida ? `NF ${escapeHtml(ped.nfSaida.numeroNfe)}${ped.nfSaida.lote ? ` • Lote ${escapeHtml(ped.nfSaida.lote)}` : ''}` : '—'}</td><td class="px-4 py-3 text-slate-400">${escapeHtml(getNomeUsuario(ped.expedidoPorId))}</td></tr>`).join('')}</tbody>
+                <thead class="bg-slate-950 text-slate-400 uppercase font-mono border-b border-slate-800"><tr><th class="px-4 py-3">Pedido</th><th class="px-4 py-3">Produto</th><th class="px-4 py-3">Placa</th><th class="px-4 py-3">Motorista</th><th class="px-4 py-3">NF / Lote</th><th class="px-4 py-3">Liberado Por</th><th class="px-4 py-3 text-right">Ações</th></tr></thead>
+                <tbody class="divide-y divide-slate-800/80">${expedidos.map(ped => `<tr><td class="px-4 py-3 font-mono font-bold text-amber-400">${escapeHtml(ped.codigo)}</td><td class="px-4 py-3 text-slate-200">${escapeHtml(ped.produto || '—')}</td><td class="px-4 py-3 font-mono font-bold text-white">${escapeHtml(ped.placa)}</td><td class="px-4 py-3 text-slate-200">${escapeHtml(ped.motorista)}</td><td class="px-4 py-3 font-mono text-emerald-300 font-bold">${ped.nfSaida ? `NF ${escapeHtml(ped.nfSaida.numeroNfe)}${ped.nfSaida.lote ? ` • Lote ${escapeHtml(ped.nfSaida.lote)}` : ''}` : '—'}</td><td class="px-4 py-3 text-slate-400">${escapeHtml(getNomeUsuario(ped.expedidoPorId))}</td><td class="px-4 py-3 text-right"><button type="button" onclick="excluirPedido('${ped.id}')" title="Excluir pedido" class="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-950 text-rose-400">${iconSvg('trash', 'w-3.5 h-3.5')}</button></td></tr>`).join('')}</tbody>
               </table>
             </div>
           `}
@@ -2764,7 +2856,7 @@
             <div class="lg:col-span-8 p-4 sm:p-5 rounded-2xl bg-slate-900 border border-slate-800 overflow-x-auto">
               <table class="w-full text-left text-xs">
                 <thead class="bg-slate-950 text-slate-400 uppercase font-mono border-b border-slate-800"><tr><th class="px-3 py-2.5">Matrícula</th><th class="px-3 py-2.5">Nome</th><th class="px-3 py-2.5">Turno</th><th class="px-3 py-2.5">Perfil</th><th class="px-3 py-2.5">E-mail</th><th class="px-3 py-2.5">Agora</th><th class="px-3 py-2.5 text-right">Ações</th></tr></thead>
-                <tbody class="divide-y divide-slate-800/80">${state.usuarios.map(u => `<tr><td class="px-3 py-2.5 font-mono text-amber-400">${escapeHtml(u.matricula)}</td><td class="px-3 py-2.5 text-white font-semibold">${escapeHtml(u.nome)}</td><td class="px-3 py-2.5 font-mono">${escapeHtml(u.turno)}</td><td class="px-3 py-2.5">${escapeHtml(u.perfil)}</td><td class="px-3 py-2.5 text-slate-300">${escapeHtml(u.email || '—')}</td><td class="px-3 py-2.5 whitespace-nowrap" data-online="${escapeHtml(u.id)}">${statusOnline(u)}</td><td class="px-3 py-2.5 text-right space-x-1"><button onclick="editarUsuario('${u.id}')" class="p-1.5 rounded bg-slate-800 text-sky-300">${iconSvg('edit', 'w-3.5 h-3.5')}</button>${u.matricula !== '0000' ? `<button onclick="excluirUsuario('${u.id}')" class="p-1.5 rounded bg-slate-800 text-rose-400">${iconSvg('trash', 'w-3.5 h-3.5')}</button>` : ''}</td></tr>`).join('')}</tbody>
+                <tbody class="divide-y divide-slate-800/80">${state.usuarios.map(u => `<tr><td class="px-3 py-2.5 font-mono text-amber-400">${escapeHtml(u.matricula)}</td><td class="px-3 py-2.5 text-white font-semibold">${escapeHtml(u.nome)}</td><td class="px-3 py-2.5 font-mono">${escapeHtml(u.turno)}</td><td class="px-3 py-2.5">${escapeHtml(u.perfil)}</td><td class="px-3 py-2.5 text-slate-300">${escapeHtml(u.email || '—')}</td><td class="px-3 py-2.5 whitespace-nowrap" data-online="${escapeHtml(u.id)}">${statusOnline(u)}</td><td class="px-3 py-2.5 text-right space-x-1">${u.email ? `<button type="button" onclick="reenviarCredenciaisUsuario('${u.id}')" title="Reenviar credenciais por e-mail" class="px-2 py-1 rounded bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold">Reenviar</button>` : ''}<button onclick="editarUsuario('${u.id}')" title="Editar usuário" class="p-1.5 rounded bg-slate-800 text-sky-300">${iconSvg('edit', 'w-3.5 h-3.5')}</button>${u.matricula !== '0000' ? `<button onclick="excluirUsuario('${u.id}')" title="Excluir usuário" class="p-1.5 rounded bg-slate-800 text-rose-400">${iconSvg('trash', 'w-3.5 h-3.5')}</button>` : ''}</td></tr>`).join('')}</tbody>
               </table>
             </div>
           </div>
@@ -2775,6 +2867,29 @@
     function renderModals() {
       const docasLivres = state.docas.filter(d => d.status === 'Livre');
       let html = '';
+
+      if (state.ui.modalConfirmarExcluirPedidoId) {
+        const ped = state.pedidos.find(p => p.id === state.ui.modalConfirmarExcluirPedidoId);
+        if (ped) {
+          html += `
+            <div class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+              <div class="w-full max-w-md bg-slate-900 border border-rose-500/40 rounded-2xl p-5 space-y-4 shadow-2xl">
+                <h3 class="text-base font-bold text-white">Confirmar Exclusão do Pedido</h3>
+                <div class="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-1 text-xs text-slate-300">
+                  <div>Código: <strong class="font-mono text-amber-300">${escapeHtml(ped.codigo)}</strong></div>
+                  <div>Tipo / Status: <strong>${escapeHtml(ped.tipo)} • ${escapeHtml(ped.status)}</strong></div>
+                  <div>Placa: <strong class="font-mono text-white">${escapeHtml(ped.placa)}</strong></div>
+                </div>
+                <p class="text-xs text-rose-200">Esta ação remove o pedido para todos os usuários e libera a doca vinculada.</p>
+                <div class="flex justify-end gap-2 pt-1">
+                  <button type="button" onclick="state.ui.modalConfirmarExcluirPedidoId = null; render();" class="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300">Cancelar</button>
+                  <button type="button" onclick="confirmarExclusaoPedido()" class="px-4 py-2 rounded-xl text-xs font-bold bg-rose-500 hover:bg-rose-400 text-white">Excluir Pedido</button>
+                </div>
+              </div>
+            </div>
+          `;
+        }
+      }
 
       if (state.ui.modalConfirmarConclusaoPedidoId) {
         const ped = state.pedidos.find(p => p.id === state.ui.modalConfirmarConclusaoPedidoId);
