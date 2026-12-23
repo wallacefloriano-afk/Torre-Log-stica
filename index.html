@@ -748,8 +748,32 @@
       return admin ? String(admin.email || '').trim().toLowerCase() : '';
     }
 
-    async function notificarErroIntegracaoDrive(motivo, origem = 'sincronizacao') {
+    function explicarErroDrive(motivo) {
+      const m = String(motivo || '').toLowerCase();
+      if (m.includes('tempo limite') || m.includes('abort')) {
+        return 'O Google Apps Script demorou mais de 8 segundos para responder (pode estar iniciando ou sobrecarregado). Tente novamente em alguns segundos.';
+      }
+      if (m.includes('http 401') || m.includes('http 403')) {
+        return 'Acesso negado ao Apps Script. Verifique se a implantação está publicada com acesso para "Qualquer pessoa".';
+      }
+      if (m.includes('http 404')) {
+        return 'URL do Apps Script não encontrada (404). Confirme se a URL da implantação está correta.';
+      }
+      if (m.includes('http 5')) {
+        return 'Erro interno nos servidores do Google (HTTP 5xx). Geralmente é temporário.';
+      }
+      if (m.includes('failed to fetch') || m.includes('networkerror') || m.includes('sem conexão')) {
+        return 'Sem conexão com a internet ou bloqueio de rede/CORS ao tentar acessar o Google Drive.';
+      }
+      if (m.includes('json') || m.includes('unexpected token')) {
+        return 'O Apps Script não retornou um JSON válido (pode ter retornado uma página de login ou erro em HTML).';
+      }
+      return 'Verifique a conexão com a internet e se o Google Apps Script da planilha está publicado corretamente.';
+    }
+
+    async function notificarErroIntegracaoDrive(motivo, origem = 'sincronizacao', detalhes = null) {
       const mensagem = String(motivo || 'Falha desconhecida na integração com o Google Drive.').trim();
+      const explicacao = explicarErroDrive(mensagem);
       const emailDestino = obterEmailAdminAlerta();
       if (!emailDestino || !URL_2FA) return;
 
@@ -762,6 +786,15 @@
       ultimoAlertaErroDriveTs = agora;
 
       const operador = getUsuarioLogado();
+      const logCompleto = [
+        `[${new Date().toLocaleString('pt-BR')}] Erro de ${origem.toUpperCase()} no Google Drive`,
+        `Motivo técnico: ${mensagem}`,
+        `Explicação: ${explicacao}`,
+        detalhes ? `Stack/Detalhe: ${detalhes}` : '',
+        `Operador: ${(operador && operador.nome) || 'Administrador de Sistema'} (${(operador && operador.matricula) || '0000'}) | Turno: ${(state.sessao && state.sessao.turnoAtivo) || 'T1'}`,
+        `Navegador online: ${navigator.onLine ? 'Sim' : 'Não'}`
+      ].filter(Boolean).join('\n');
+
       try {
         await chamar2FA({
           acao: 'alerta_erro_integracao',
@@ -771,7 +804,9 @@
           operador: (operador && operador.nome) || 'Administrador de Sistema',
           turno: (state.sessao && state.sessao.turnoAtivo) || 'T1',
           origem,
-          motivo: mensagem,
+          motivo: `${mensagem}\n\nExplicação: ${explicacao}`,
+          explicacao,
+          logCompleto,
           urlDrive: getDriveApiUrl(),
           dataHora: new Date().toLocaleString('pt-BR')
         });
@@ -846,7 +881,7 @@
         state.ui.driveSync.ultimoErro = err && err.name === 'AbortError'
           ? 'Tempo limite excedido (8s) no Apps Script.'
           : ((err && err.message) ? err.message : 'Falha ao enviar dados para o Google Drive.');
-        notificarErroIntegracaoDrive(state.ui.driveSync.ultimoErro, 'envio');
+        notificarErroIntegracaoDrive(state.ui.driveSync.ultimoErro, 'envio', err && (err.stack || err.name));
         if (!silencioso) {
           render();
           showToast('Falha ao enviar dados para o Google Drive.', 'error');
@@ -896,6 +931,8 @@
         render();
       } catch (err) {
         console.warn('Atualização automática falhou:', err);
+        const msgAuto = (err && err.message) ? err.message : 'Falha na leitura automática do Google Drive.';
+        notificarErroIntegracaoDrive(msgAuto, 'leitura-automatica', err && (err.stack || err.name));
       } finally {
         buscandoNuvem = false;
       }
@@ -953,7 +990,7 @@
         state.ui.driveSync.ultimoErro = err && err.name === 'AbortError'
           ? 'Tempo limite excedido (8s) ao ler o Drive.'
           : ((err && err.message) ? err.message : 'Não foi possível ler o Google Drive.');
-        notificarErroIntegracaoDrive(state.ui.driveSync.ultimoErro, 'leitura');
+        notificarErroIntegracaoDrive(state.ui.driveSync.ultimoErro, 'leitura', err && (err.stack || err.name));
         render();
         if (!silencioso) showToast('Não foi possível ler o Google Drive.', 'error');
       } finally {
@@ -2477,7 +2514,6 @@
       const pedidosEmOp = state.pedidos.filter(p => p.status === 'Em Operacao');
       const expedidos = state.pedidos.filter(p => p.status === 'Expedido');
       const pendAbertas = state.pendencias.filter(p => p.status === 'Aberta');
-      const recebidos = getPedidosRecebidos();
       const docaPatio1 = state.docas.filter(d => d.patio === 'Patio 1 - Recebimento');
       const docasPatio2 = state.docas.filter(d => d.patio === 'Patio 2 - Expedicao');
 
@@ -2485,7 +2521,7 @@
         { label: 'Recebimento (P1)', valor: pedidosEmOp.filter(p => p.tipo === 'Recebimento').length, sub: 'Descarga & conferência ativas', cor: 'border-sky-500/30', icon: 'orders', iconColor: 'text-sky-400 bg-sky-500/15 border-sky-500/30', acao: "setRota('recebimento')" },
         { label: 'Expedição (P2)', valor: pedidosEmOp.filter(p => p.tipo === 'Expedicao').length, sub: 'Separação & carregamento ativos', cor: 'border-amber-500/35', icon: 'truck', iconColor: 'text-amber-400 bg-amber-500/15 border-amber-500/30', acao: "setRota('expedicao')" },
         { label: 'Expedidos no Dia', valor: expedidos.length, sub: 'Veículos liberados com NF-e', cor: 'border-emerald-500/35', icon: 'expedited', iconColor: 'text-emerald-400 bg-emerald-500/15 border-emerald-500/30', acao: "setRota('expedidos')" },
-        { label: 'Pendências Abertas', valor: pendAbertas.length || recebidos.length, sub: pendAbertas.length ? 'Ocorrências para tratar' : `${recebidos.length} pedido(s) recebido(s)`, cor: 'border-rose-500/35', icon: 'alert', iconColor: 'text-rose-400 bg-rose-500/15 border-rose-500/30', acao: "setRota('pendencias')" }
+        { label: 'Pendências Abertas', valor: pendAbertas.length, sub: pendAbertas.length ? 'Ocorrências para tratar' : 'Nenhuma pendência aberta', cor: 'border-rose-500/35', icon: 'alert', iconColor: 'text-rose-400 bg-rose-500/15 border-rose-500/30', acao: "setRota('pendencias')" }
       ];
 
       function renderCardDoca(doca) {
@@ -3168,57 +3204,45 @@
       }
 
       if (state.ui.rotaAtiva === 'admin-usuarios' && !isAdmin()) state.ui.rotaAtiva = 'visao-geral';
-      let conteudoPagina = '';
+
+      let mainContent = '';
       switch (state.ui.rotaAtiva) {
-        case 'visao-geral': conteudoPagina = renderVisaoGeral(); break;
-        case 'recebimento': conteudoPagina = renderPedidosOperacao('Recebimento'); break;
-        case 'expedicao': conteudoPagina = renderPedidosOperacao('Expedicao'); break;
-        case 'estoque': conteudoPagina = renderEstoque(); break;
-        case 'expedidos': conteudoPagina = renderExpedidos(); break;
-        case 'pendencias': conteudoPagina = renderPendencias(); break;
-        case 'programacoes': conteudoPagina = renderProgramacoes(); break;
-        case 'funcionarios': conteudoPagina = renderFuncionarios(); break;
-        case 'admin-usuarios': conteudoPagina = renderAdminUsuarios(); break;
-        default: conteudoPagina = renderVisaoGeral();
+        case 'visao-geral': mainContent = renderVisaoGeral(); break;
+        case 'recebimento': mainContent = renderPedidosOperacao('Recebimento'); break;
+        case 'expedicao': mainContent = renderPedidosOperacao('Expedicao'); break;
+        case 'estoque': mainContent = renderEstoque(); break;
+        case 'expedidos': mainContent = renderExpedidos(); break;
+        case 'pendencias': mainContent = renderPendencias(); break;
+        case 'programacoes': mainContent = renderProgramacoes(); break;
+        case 'funcionarios': mainContent = renderFuncionarios(); break;
+        case 'admin-usuarios': mainContent = renderAdminUsuarios(); break;
+        default: mainContent = renderVisaoGeral();
       }
 
       app.innerHTML = `
         <div class="min-h-screen flex bg-slate-950 text-slate-100">
-          <aside class="hidden lg:block w-72 shrink-0 sticky top-0 h-screen">${renderSidebarContent()}</aside>
-          ${state.ui.mobileMenuOpen ? `<div class="fixed inset-0 z-40 lg:hidden flex"><div onclick="state.ui.mobileMenuOpen = false; render();" class="fixed inset-0 bg-black/70"></div><div class="relative w-72 max-w-[85vw] h-full z-50">${renderSidebarContent()}</div></div>` : ''}
-          <div class="flex-1 flex flex-col min-w-0">
-            ${renderTopbar()}
-            <main class="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto">${conteudoPagina}</main>
-          </div>
+          <aside class="hidden lg:block lg:w-72 xl:w-80 shrink-0 sticky top-0 h-screen">${renderSidebarContent()}</aside>
+          ${state.ui.mobileMenuOpen ? `<div class="fixed inset-0 z-40 lg:hidden flex"><div onclick="state.ui.mobileMenuOpen = false; render();" class="fixed inset-0 bg-black/70 backdrop-blur-sm"></div><div class="relative w-80 max-w-[85vw] h-full z-50 shadow-2xl">${renderSidebarContent()}</div></div>` : ''}
+          <div class="flex-1 flex flex-col min-w-0">${renderTopbar()}<main class="flex-1 p-4 sm:p-6 max-w-[1600px] w-full mx-auto">${mainContent}</main></div>
         </div>
         ${renderModals()}
         ${renderToast()}
       `;
-      gerenciarAutoScrollTv();
     }
 
-    window.addEventListener('DOMContentLoaded', () => {
-      // sessão já aberta de quem ainda não trocou a senha volta para o login
-      const logado = state.usuarios.find(u => u.id === state.sessao.usuarioLogadoId);
-      if (state.ui.autenticado && (!logado || !logado.senhaTrocada)) {
-        state.ui.autenticado = false;
-        saveAuthSession(false);
-      }
-      saveState(true);
-      render();
-      if (getDriveApiUrl()) sincronizarDoDrive(true);
-      atualizarPresenca();
-    });
-  </script>
-  <script>
     document.addEventListener('pointermove', (e) => {
-      if (e.pointerType !== 'mouse') return;
-      const c = e.target.closest('main .rounded-2xl');
+      const c = e.target.closest?.('#app main .rounded-2xl');
       if (!c) return;
       const r = c.getBoundingClientRect();
       c.style.setProperty('--x', (e.clientX - r.left) + 'px');
       c.style.setProperty('--y', (e.clientY - r.top) + 'px');
     }, { passive: true });
+
+    render();
+    atualizarPresenca();
+    if (getDriveApiUrl()) {
+      sincronizarDoDrive(true);
+    }
   </script>
 </body>
 </html>
