@@ -2438,7 +2438,7 @@
           const erroAttr = escapeHtml(drive.ultimoErro || 'Falha na conexão com o Google Drive');
           badgeNuvem = `<button onclick="sincronizarDoDrive(false)" title="${erroAttr}" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-rose-500/15 text-rose-300 border border-rose-500/40">${iconSvg('cloud', 'w-3.5 h-3.5')}<span>Erro Drive • Tentar</span></button>`;
         } else {
-          badgeNuvem = `<button onclick="sincronizarDoDrive(false)" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/40">${iconSvg('cloud', 'w-3.5 h-3.5 text-emerald-400')}<span>Online${drive.ultimaSincronizacao ? ` (${escapeHtml(drive.ultimaSincronizacao)})` : ''}</span></button>`;
+          badgeNuvem = `<button onclick="sincronizarDoDrive(false)" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/40">${iconSvg('cloud', 'w-3.5 h-3.5 text-emerald-400')}<span>Online</span></button>`;
         }
       }
 
