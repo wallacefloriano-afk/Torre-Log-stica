@@ -1105,11 +1105,48 @@
             <input name="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required aria-label="Código de 6 dígitos" class="absolute inset-0 w-full h-full opacity-0 cursor-text" />
           </div>
           <button type="submit" class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-extrabold">Confirmar código</button>
-          <button type="button" class="text-sm text-slate-400 hover:text-white px-4 py-2">Cancelar</button>
+          <div class="flex flex-col items-center gap-1 pt-1">
+            <button type="button" data-reenviar disabled class="text-xs font-bold text-amber-400 hover:text-amber-300 disabled:text-slate-500 disabled:cursor-not-allowed px-3 py-1.5 transition">Aguarde 60s para reenviar</button>
+            <button type="button" data-cancelar class="text-sm text-slate-400 hover:text-white px-4 py-1.5">Cancelar</button>
+          </div>
         </div></form>`;
       document.body.appendChild(d);
       const campo = d.querySelector('input');
       const casas = d.querySelectorAll('[data-casa]');
+      const btnReenviar = d.querySelector('[data-reenviar]');
+      const btnCancelar = d.querySelector('[data-cancelar]');
+      const aviso = d.querySelector('p');
+      let timerId = null;
+
+      const limparTimer = () => {
+        if (timerId) { clearInterval(timerId); timerId = null; }
+      };
+
+      const iniciarTemporizador = (segundos = 60) => {
+        limparTimer();
+        let restante = segundos;
+        const atualizarBtn = () => {
+          if (restante > 0) {
+            btnReenviar.disabled = true;
+            btnReenviar.textContent = `Reenviar código em ${restante}s`;
+          } else {
+            btnReenviar.disabled = false;
+            btnReenviar.textContent = 'Reenviar código';
+            limparTimer();
+          }
+        };
+        atualizarBtn();
+        timerId = setInterval(() => {
+          restante--;
+          atualizarBtn();
+        }, 1000);
+      };
+
+      const fechar = () => {
+        limparTimer();
+        d.remove();
+      };
+
       const pintar = () => {
         campo.value = campo.value.replace(/\D/g, '');
         const atual = Math.min(campo.value.length, 5);
@@ -1118,10 +1155,24 @@
           c.style.borderColor = document.activeElement === campo && n === atual ? '#f59e0b' : '';
         });
       };
+
       campo.oninput = campo.onfocus = campo.onblur = pintar;
       campo.focus();
-      const aviso = d.querySelector('p');
-      d.querySelector('button[type="button"]').onclick = () => d.remove();
+      btnCancelar.onclick = fechar;
+
+      btnReenviar.onclick = async () => {
+        btnReenviar.disabled = true;
+        btnReenviar.textContent = 'Reenviando...';
+        aviso.textContent = 'Enviando novo código...';
+        campo.value = '';
+        pintar();
+        const r = await chamar2FA({ acao: 'enviar', matricula: usuario.matricula });
+        if (!d.isConnected) return;
+        aviso.textContent = r.ok ? 'Novo código enviado! Digite o código recebido no seu e-mail.' : r.msg;
+        iniciarTemporizador(60);
+        campo.focus();
+      };
+
       d.querySelector('form').onsubmit = async (ev) => {
         ev.preventDefault();
         aviso.textContent = 'Conferindo...';
@@ -1129,11 +1180,14 @@
         if (!d.isConnected) return;
         if (r.ok) {
           try { if (r.token) localStorage.setItem(TOKEN_KEY, r.token); } catch (_) {}
-          d.remove(); concluirLogin(usuario);
+          fechar(); concluirLogin(usuario);
         } else aviso.textContent = r.msg;
       };
+
       const r = await chamar2FA({ acao: 'enviar', matricula: usuario.matricula });
+      if (!d.isConnected) return;
       aviso.textContent = r.ok ? 'Digite o código enviado ao seu e-mail.' : r.msg;
+      iniciarTemporizador(60);
     }
 
     // Primeiro acesso: só entra depois de criar a própria senha
