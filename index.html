@@ -206,7 +206,7 @@
     const SESSION_AUTH_KEY = 'TCL_AUTH_SESSION_V1';
     const TOKEN_KEY = 'TCL_ADMIN_TOKEN';
 
-    const URL_DRIVE_PADRAO = '';
+    const URL_DRIVE_PADRAO = 'https://script.google.com/macros/s/AKfycbzaXGtvljnNriCXDXqX3eCraJPSDIJ-qgcFJ01QwKm7KRJrloo-Ep0UIw41T7z6ESwztA/exec';
 
     const RODOVIA_ILUSTRACAO_SVG =
       'data:image/svg+xml;utf8,' +
@@ -486,6 +486,7 @@
     }
 
     function getDriveApiUrl() {
+      if (URL_DRIVE_PADRAO) return URL_DRIVE_PADRAO;
       try {
         const salvo = (localStorage.getItem(DRIVE_URL_KEY) || '').trim();
         if (salvo) return salvo;
@@ -506,13 +507,13 @@
     function normalizarUsuarios(lista) {
       const padrao = getDefaultUsers();
       if (!Array.isArray(lista) || lista.length === 0) return padrao;
-      const normalizados = lista.map(u => {
+      const normalizados = lista.map(({ senha, ...u }) => {
         const matricula = String(u.matricula || '').trim();
         return {
           ...u,
           matricula,
           perfil: matricula === '0000' ? 'Administrador' : 'Operador',
-          senhaHash: u.senhaHash || hashSenha(u.senha || matricula || '0000'),
+          senhaHash: u.senhaHash || hashSenha(senha || matricula || '0000'),
           ativo: u.ativo !== false
         };
       });
@@ -531,6 +532,7 @@
       const adminHash = hashSenha('0000');
       if (idx >= 0) {
         state.usuarios[idx].senhaHash = adminHash;
+        state.usuarios[idx].senhaTrocada = false;
         state.usuarios[idx].ativo = true;
       } else {
         state.usuarios.unshift(getDefaultUsers()[0]);
@@ -698,13 +700,17 @@
     function agendarEnvioDrive(driveUrl, payloadObj) {
       if (driveDebounceTimer) clearTimeout(driveDebounceTimer);
       driveDebounceTimer = setTimeout(() => {
+        driveDebounceTimer = null;
         enviarParaDrive(driveUrl, payloadObj, true);
       }, 2500);
     }
 
     async function enviarParaDrive(driveUrl, payloadObj, silencioso = false) {
       if (!driveUrl || !driveUrl.startsWith('https://')) return;
-      if (driveSyncEmAndamento && silencioso) return;
+      envioPendente = true;
+      versaoLocal++;
+      // outro envio em curso: tenta de novo em vez de descartar a alteração
+      if (driveSyncEmAndamento && silencioso) return agendarEnvioDrive(driveUrl, payloadObj);
 
       driveSyncEmAndamento = true;
       const controller = new AbortController();
@@ -736,6 +742,7 @@
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify(dados)
         });
+        envioPendente = false;
 
         state.ui.driveSync.status = 'conectado';
         state.ui.driveSync.ultimaSincronizacao = new Date().toLocaleTimeString('pt-BR', {
@@ -760,6 +767,52 @@
         driveSyncEmAndamento = false;
       }
     }
+
+    // Atualização automática: traz o que os outros aparelhos gravaram
+    let envioPendente = false;
+    let versaoLocal = 0;
+    let buscandoNuvem = false;
+    const CHAVES_COMPARTILHADAS = ['usuarios', 'funcionarios', 'docas', 'pedidos', 'aguardandoRua', 'pendencias', 'programacoes', 'passagens'];
+
+    function telaEmUso() {
+      if (document.getElementById('tela-2fa') || document.getElementById('tela-nova-senha')) return true;
+      if (state.ui.passagem || state.ui.modalConfirmarConclusaoPedidoId) return true;
+      if (document.activeElement && document.activeElement.matches('input, textarea, select')) return true;
+      return [...document.querySelectorAll('#app input:not([type="checkbox"]):not([type="radio"]), #app textarea')].some(c => c.value !== c.defaultValue);
+    }
+
+    async function atualizarDaNuvem() {
+      const url = getDriveApiUrl();
+      if (!url.startsWith('https://') || buscandoNuvem || document.hidden) return;
+      if (envioPendente) {
+        // envio que falhou: reenvia antes de buscar, para não perder a alteração local
+        if (!driveDebounceTimer && !driveSyncEmAndamento) enviarParaDrive(url, null, true);
+        return;
+      }
+      if (driveDebounceTimer || telaEmUso()) return;
+      buscandoNuvem = true;
+      const versao = versaoLocal;
+      try {
+        const resp = await fetch(url, { method: 'GET', cache: 'no-store' });
+        const nuvem = await resp.json();
+        if (versao !== versaoLocal || driveDebounceTimer || telaEmUso() || !nuvem || !Array.isArray(nuvem.docas)) return;
+        const novo = {};
+        CHAVES_COMPARTILHADAS.forEach(k => { if (Array.isArray(nuvem[k])) novo[k] = nuvem[k]; });
+        if (novo.usuarios) { if (novo.usuarios.length) novo.usuarios = normalizarUsuarios(novo.usuarios); else delete novo.usuarios; }
+        novo.docas = completarDocas(novo.docas, getInitialState().docas);
+        const mudou = Object.keys(novo).some(k => JSON.stringify(novo[k]) !== JSON.stringify(state[k]));
+        if (!mudou) return;
+        Object.assign(state, novo);
+        saveState(true);
+        render();
+      } catch (err) {
+        console.warn('Atualização automática falhou:', err);
+      } finally {
+        buscandoNuvem = false;
+      }
+    }
+    setInterval(atualizarDaNuvem, 10000);
+    document.addEventListener('visibilitychange', atualizarDaNuvem);
 
     async function sincronizarDoDrive(silencioso = false) {
       const driveUrl = getDriveApiUrl();
@@ -1068,7 +1121,49 @@
       aviso.textContent = r.ok ? 'Digite o código enviado ao seu e-mail.' : r.msg;
     }
 
+    // Primeiro acesso: só entra depois de criar a própria senha
+    function pedirNovaSenha(usuario) {
+      if (document.getElementById('tela-nova-senha')) return;
+      const d = document.createElement('div');
+      d.id = 'tela-nova-senha';
+      d.className = 'fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4';
+      const campo = (nome, rotulo) => `<label class="block text-left text-xs font-semibold text-slate-300">${rotulo}
+        <input type="password" name="${nome}" required autocomplete="new-password" class="mt-1 w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500" /></label>`;
+      d.innerHTML = `<form role="dialog" aria-modal="true" aria-labelledby="titulo-nova-senha" class="w-full max-w-sm bg-slate-900 border border-slate-700 rounded-2xl p-5 space-y-3 shadow-2xl">
+        <h2 id="titulo-nova-senha" class="text-lg font-extrabold text-white">Crie sua nova senha</h2>
+        <p class="text-sm text-slate-300">É seu primeiro acesso. Use pelo menos 6 caracteres, diferente da senha atual e da matrícula.</p>
+        ${campo('nova', 'Nova senha')}
+        ${campo('confirma', 'Repita a nova senha')}
+        <p role="alert" class="text-xs text-rose-300"></p>
+        <button type="submit" class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-extrabold">Salvar senha e entrar</button>
+        <button type="button" class="w-full text-sm text-slate-400 hover:text-white py-1">Cancelar</button>
+      </form>`;
+      document.body.appendChild(d);
+      const form = d.querySelector('form');
+      const aviso = d.querySelector('[role="alert"]');
+      form.nova.focus();
+      d.querySelector('button[type="button"]').onclick = () => d.remove();
+      form.onsubmit = (ev) => {
+        ev.preventDefault();
+        const alvo = state.usuarios.find(u => u.id === usuario.id);
+        if (!alvo) return d.remove();
+        // mesmo corte de espaços usado no login
+        const nova = form.nova.value.trim();
+        if (nova.length < 6) aviso.textContent = 'A senha precisa ter pelo menos 6 caracteres.';
+        else if (hashSenha(nova) === alvo.senhaHash || nova === alvo.matricula) aviso.textContent = 'Escolha uma senha diferente da atual e da matrícula.';
+        else if (nova !== form.confirma.value.trim()) aviso.textContent = 'As duas senhas não são iguais.';
+        else {
+          alvo.senhaHash = hashSenha(nova);
+          alvo.senhaTrocada = true;
+          saveState();
+          d.remove();
+          concluirLogin(alvo);
+        }
+      };
+    }
+
     function concluirLogin(usuario) {
+      if (!usuario.senhaTrocada) return pedirNovaSenha(usuario);
       state.sessao.usuarioLogadoId = usuario.id;
       if (usuario.turno && ['T1', 'T2', 'T3'].includes(usuario.turno)) state.sessao.turnoAtivo = usuario.turno;
       state.ui.loginUsuario = '';
@@ -1087,6 +1182,7 @@
       if (URL_2FA) return;
       const adminUser = state.usuarios.find(u => u.matricula === '0000' && u.ativo) || state.usuarios.find(u => u.perfil === 'Administrador' && u.ativo) || state.usuarios[0];
       if (!adminUser) return;
+      if (!adminUser.senhaTrocada) return showToast('No primeiro acesso, entre com usuário e senha.', 'info');
       state.sessao.usuarioLogadoId = adminUser.id;
       if (!['T1', 'T2', 'T3'].includes(state.sessao.turnoAtivo)) state.sessao.turnoAtivo = 'T1';
       state.ui.loginUsuario = '';
@@ -1960,7 +2056,7 @@
       if (r.ok) {
         const alvo = state.usuarios.find(u => u.matricula === dados.matricula);
         if (alvo) {
-          if (dados.senha) alvo.senhaHash = hashSenha(dados.senha);
+          if (dados.senha) { alvo.senhaHash = hashSenha(dados.senha); alvo.senhaTrocada = false; }
           alvo.acessoEnviado = true;
           saveState();
         }
@@ -2884,6 +2980,12 @@
     }
 
     window.addEventListener('DOMContentLoaded', () => {
+      // sessão já aberta de quem ainda não trocou a senha volta para o login
+      const logado = state.usuarios.find(u => u.id === state.sessao.usuarioLogadoId);
+      if (state.ui.autenticado && (!logado || !logado.senhaTrocada)) {
+        state.ui.autenticado = false;
+        saveAuthSession(false);
+      }
       saveState(true);
       render();
       if (getDriveApiUrl()) sincronizarDoDrive(true);
