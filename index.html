@@ -738,6 +738,46 @@
       }, 2500);
     }
 
+    let ultimoAlertaErroDriveChave = '';
+    let ultimoAlertaErroDriveTs = 0;
+
+    function obterEmailAdminAlerta() {
+      const admin = (state.usuarios || []).find(u => u.matricula === '0000' && u.email)
+        || (state.usuarios || []).find(u => u.perfil === 'Administrador' && u.email)
+        || (state.usuarios || []).find(u => u.email);
+      return admin ? String(admin.email || '').trim().toLowerCase() : '';
+    }
+
+    async function notificarErroIntegracaoDrive(motivo, origem = 'sincronizacao') {
+      const mensagem = String(motivo || 'Falha desconhecida na integração com o Google Drive.').trim();
+      const emailDestino = obterEmailAdminAlerta();
+      if (!emailDestino || !URL_2FA) return;
+
+      const chave = `${origem}:${mensagem}`;
+      const agora = Date.now();
+      if (chave === ultimoAlertaErroDriveChave && (agora - ultimoAlertaErroDriveTs) < 15 * 60 * 1000) {
+        return;
+      }
+      ultimoAlertaErroDriveChave = chave;
+      ultimoAlertaErroDriveTs = agora;
+
+      const operador = getUsuarioLogado();
+      try {
+        await chamar2FA({
+          acao: 'alerta_erro_integracao',
+          token: lerToken(),
+          email: emailDestino,
+          matricula: (operador && operador.matricula) || '0000',
+          operador: (operador && operador.nome) || 'Administrador de Sistema',
+          turno: (state.sessao && state.sessao.turnoAtivo) || 'T1',
+          origem,
+          motivo: mensagem,
+          urlDrive: getDriveApiUrl(),
+          dataHora: new Date().toLocaleString('pt-BR')
+        });
+      } catch (_) {}
+    }
+
     async function enviarParaDrive(driveUrl, payloadObj, silencioso = false) {
       if (!driveUrl || !driveUrl.startsWith('https://')) return;
       envioPendente = true;
@@ -806,6 +846,7 @@
         state.ui.driveSync.ultimoErro = err && err.name === 'AbortError'
           ? 'Tempo limite excedido (8s) no Apps Script.'
           : ((err && err.message) ? err.message : 'Falha ao enviar dados para o Google Drive.');
+        notificarErroIntegracaoDrive(state.ui.driveSync.ultimoErro, 'envio');
         if (!silencioso) {
           render();
           showToast('Falha ao enviar dados para o Google Drive.', 'error');
@@ -912,6 +953,7 @@
         state.ui.driveSync.ultimoErro = err && err.name === 'AbortError'
           ? 'Tempo limite excedido (8s) ao ler o Drive.'
           : ((err && err.message) ? err.message : 'Não foi possível ler o Google Drive.');
+        notificarErroIntegracaoDrive(state.ui.driveSync.ultimoErro, 'leitura');
         render();
         if (!silencioso) showToast('Não foi possível ler o Google Drive.', 'error');
       } finally {
@@ -2890,19 +2932,14 @@
             </div>
           </div>
 
-          <div class="p-4 sm:p-5 rounded-2xl bg-slate-900 border border-sky-500/30 space-y-3">
+          <div class="p-4 sm:p-5 rounded-2xl bg-slate-900 border border-sky-500/30 space-y-2">
             <div class="flex items-center justify-between gap-2 flex-wrap">
-              <div class="flex items-center gap-2">${iconSvg('cloud', 'w-5 h-5 text-sky-400')}<h3 class="text-sm font-bold text-white">Integração com Google Drive</h3></div>
+              <div class="flex items-center gap-2">${iconSvg('cloud', 'w-5 h-5 text-sky-400')}<h3 class="text-sm font-bold text-white">Integração Cloud</h3></div>
               <div class="flex items-center gap-2">
-                ${drive.url ? `<button type="button" onclick="enviarParaDrive(getDriveApiUrl(), null, false)" class="px-3 py-1 rounded-lg text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">Enviar agora</button>` : ''}
-                ${URL_DRIVE_PADRAO ? '<span class="px-2 py-0.5 rounded-md text-[11px] font-mono bg-emerald-500/15 text-emerald-300 border border-emerald-500/35">URL fixa no código</span>' : ''}
+                ${drive.url ? `<button type="button" onclick="enviarParaDrive(getDriveApiUrl(), null, false)" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 transition">Enviar agora</button>` : ''}
+                ${URL_DRIVE_PADRAO ? '<span class="px-2.5 py-1 rounded-md text-[11px] font-mono bg-emerald-500/15 text-emerald-300 border border-emerald-500/35">URL fixa no código</span>' : ''}
               </div>
             </div>
-            <form onsubmit="salvarUrlGoogleDrive(event)" class="flex flex-wrap gap-2">
-              <input type="url" name="driveUrl" value="${escapeHtml(drive.url)}" placeholder="https://script.google.com/macros/s/..." class="flex-1 min-w-[240px] px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs font-mono text-sky-300" />
-              <button type="submit" class="px-4 py-2.5 rounded-xl text-xs font-bold bg-sky-500 text-slate-950">Salvar URL</button>
-              ${drive.url ? `<button type="button" onclick="desconectarGoogleDrive()" class="px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300 border border-slate-700">Limpar</button>` : ''}
-            </form>
             ${drive.ultimoErro ? `<p class="text-xs text-rose-300 font-mono">Erro: ${escapeHtml(drive.ultimoErro)}</p>` : ''}
           </div>
 
