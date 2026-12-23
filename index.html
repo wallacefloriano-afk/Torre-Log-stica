@@ -169,14 +169,47 @@
       #app header.sticky, #app aside > *, #app .fixed.inset-0 > * { background-color: #0f172a; -webkit-backdrop-filter: none; backdrop-filter: none; }
     }
 
-    /* Login compacto */
-    #app .cartao-login { max-width: 19rem; padding: 1rem; }
-    #app .cartao-login > * + * { margin-top: .65rem; }
-    #app .cartao-login h1, #app .cartao-login h2 { font-size: 1.05rem; line-height: 1.3; }
-    #app .cartao-login input { padding-top: .45rem; padding-bottom: .45rem; font-size: .75rem; }
-    #app .cartao-login button[type="submit"] { padding-top: .55rem; padding-bottom: .55rem; font-size: .8rem; }
+    /* Login compacto com Liquid Glass */
+    #app .cartao-login {
+      max-width: 20.5rem;
+      padding: 1rem 1.15rem;
+      background-color: rgba(15, 23, 42, 0.34);
+      background-image:
+        linear-gradient(135deg, rgba(255,255,255,.22) 0%, rgba(255,255,255,.06) 35%, rgba(255,255,255,.02) 65%, rgba(255,255,255,.10) 100%);
+      -webkit-backdrop-filter: blur(28px) saturate(195%);
+      backdrop-filter: blur(28px) saturate(195%);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      box-shadow:
+        inset 0 1.5px 0 rgba(255,255,255,.35),
+        inset 0 -1px 0 rgba(255,255,255,.10),
+        inset 0 0 28px rgba(255,255,255,.06),
+        0 24px 48px -18px rgba(0,0,0,.78);
+    }
+    #app .cartao-login > * + * { margin-top: .55rem; }
+    #app .cartao-login h1, #app .cartao-login h2 { font-size: 1rem; line-height: 1.25; }
+    #app .cartao-login input { padding-top: .4rem; padding-bottom: .4rem; font-size: .75rem; background-color: rgba(2,6,23,.42); border-color: rgba(255,255,255,.16); }
+    #app .cartao-login button[type="submit"] { padding-top: .5rem; padding-bottom: .5rem; font-size: .78rem; }
     #app .cartao-login label, #app .cartao-login button, #app .cartao-login span { font-size: .72rem; }
     #app .cartao-login.sem-atalho button[onclick*="acessoRapidoLoginAdmin"] { display: none; }
+
+    /* Modal 2FA com Liquid Glass */
+    #tela-2fa .cartao-2fa {
+      background-color: rgba(15, 23, 42, 0.34);
+      background-image:
+        linear-gradient(135deg, rgba(255,255,255,.22) 0%, rgba(255,255,255,.06) 35%, rgba(255,255,255,.02) 65%, rgba(255,255,255,.10) 100%);
+      -webkit-backdrop-filter: blur(28px) saturate(195%);
+      backdrop-filter: blur(28px) saturate(195%);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      box-shadow:
+        inset 0 1.5px 0 rgba(255,255,255,.35),
+        inset 0 -1px 0 rgba(255,255,255,.10),
+        inset 0 0 28px rgba(255,255,255,.06),
+        0 24px 48px -18px rgba(0,0,0,.78);
+    }
+    #tela-2fa [data-casa] {
+      background-color: rgba(2, 6, 23, 0.42);
+      border-color: rgba(255, 255, 255, 0.18);
+    }
     /* ===== Acabamento visual ===== */
     html { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; scroll-behavior: smooth; }
     body { font-feature-settings: "cv11", "ss01"; }
@@ -577,7 +610,7 @@
           loginUsuario: '',
           loginSenha: '',
           mostrarSenhaLogin: false,
-          mostrarSegurancaLogin: false,
+          mostrarSegurancaLogin: true,
           loginErro: '',
           rotaAtiva: 'visao-geral',
           funcionariosTab: 'presenca',
@@ -1087,20 +1120,20 @@
       if (document.getElementById('tela-2fa')) return;
       const d = document.createElement('div');
       d.id = 'tela-2fa';
-      d.className = 'fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4';
-      d.innerHTML = `<form class="w-full max-w-sm bg-gradient-to-b from-slate-800 to-slate-950 border border-white/10 rounded-3xl overflow-hidden text-center shadow-2xl shadow-black">
+      d.className = 'fixed inset-0 z-50 bg-black/45 backdrop-blur-sm flex items-center justify-center p-4';
+      d.innerHTML = `<form class="cartao-2fa w-full max-w-xs rounded-3xl overflow-hidden text-center shadow-2xl shadow-black">
         <div class="h-1.5 bg-amber-500"></div>
-        <div class="p-6 space-y-4">
-          <div class="mx-auto w-16 h-16 rounded-2xl bg-amber-500/15 border border-amber-500/40 text-amber-400 flex items-center justify-center">
-            <svg viewBox="0 0 24 24" class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>
+        <div class="p-5 space-y-3.5">
+          <div class="mx-auto w-14 h-14 rounded-2xl bg-amber-500/15 border border-amber-500/40 text-amber-400 flex items-center justify-center">
+            <svg viewBox="0 0 24 24" class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>
           </div>
           <div class="space-y-1">
-            <h2 class="text-xl font-extrabold text-white">Verificação em 2 etapas</h2>
-            <p role="status" class="text-sm text-slate-300">Enviando código...</p>
+            <h2 class="text-lg font-extrabold text-white">Verificação em 2 etapas</h2>
+            <p role="status" class="text-xs text-slate-200">Enviando código...</p>
           </div>
           <div class="relative">
-            <div class="grid grid-cols-6 gap-2" aria-hidden="true">
-              ${'<span data-casa class="h-14 rounded-xl border-2 border-slate-700 bg-slate-950 flex items-center justify-center text-2xl font-extrabold text-white"></span>'.repeat(6)}
+            <div class="grid grid-cols-6 gap-1.5" aria-hidden="true">
+              ${'<span data-casa class="h-12 rounded-xl border-2 flex items-center justify-center text-xl font-extrabold text-white"></span>'.repeat(6)}
             </div>
             <input name="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required aria-label="Código de 6 dígitos" class="absolute inset-0 w-full h-full opacity-0 cursor-text" />
           </div>
@@ -1286,7 +1319,7 @@
         { label: 'Monitoramento de IP', ok: false },
         { label: 'Conformidade LGPD / ISO 27001', ok: false }
       ];
-      const mostrarSeguranca = Boolean(state.ui.mostrarSegurancaLogin);
+      const mostrarSeguranca = true;
       const bgUrl = getRodoviaRealistaUrl();
 
       return `
@@ -1296,18 +1329,18 @@
           <div class="pointer-events-none absolute -top-32 -left-32 w-96 h-96 rounded-full bg-amber-500/10 blur-3xl z-10"></div>
           <div class="pointer-events-none absolute -bottom-32 -right-32 w-96 h-96 rounded-full bg-sky-500/10 blur-3xl z-10"></div>
 
-          <div class="cartao-login ${URL_2FA ? 'sem-atalho' : ''} w-full max-w-xs sm:max-w-sm rounded-2xl bg-slate-900/90 backdrop-blur-md border border-slate-700/80 shadow-2xl p-4 sm:p-5 space-y-3 relative z-20">
-            <div class="flex items-center justify-between gap-2 pb-4 border-b border-slate-800">
+          <div class="cartao-login ${URL_2FA ? 'sem-atalho' : ''} w-full max-w-xs rounded-2xl backdrop-blur-xl border shadow-2xl p-4 space-y-2.5 relative z-20">
+            <div class="flex flex-col gap-2.5 pb-4 border-b border-slate-800">
               <div class="flex items-center gap-3 min-w-0">
                 <div class="w-11 h-11 rounded-xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400 shrink-0">${iconSvg('truck', 'w-6 h-6')}</div>
-                <div class="min-w-0">
-                  <div class="text-[11px] font-mono uppercase tracking-wider text-amber-400 font-bold">CONTROLE OPERACIONAL</div>
-                  <h1 class="text-lg font-extrabold text-white tracking-tight truncate">Torre Logística</h1>
+                <div class="min-w-0 flex-1">
+                  <div class="text-[10px] font-mono uppercase tracking-wider text-amber-400 font-bold whitespace-nowrap">CONTROLE OPERACIONAL</div>
+                  <h1 class="text-lg font-extrabold text-white tracking-tight leading-tight">Torre Logística</h1>
                 </div>
               </div>
-              <span aria-hidden="${mostrarSeguranca ? 'false' : 'true'}" class="${mostrarSeguranca ? 'inline-flex' : 'hidden'} items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-mono font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/40 shrink-0">
-                ${iconSvg('lock', 'w-3.5 h-3.5')}<span>CONEXÃO SEGURA (SSL/TLS)</span>
-              </span>
+              <div aria-hidden="${mostrarSeguranca ? 'false' : 'true'}" class="${mostrarSeguranca ? 'inline-flex' : 'hidden'} items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-mono font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/40 w-full">
+                <span class="whitespace-nowrap">BEM-VINDO</span>
+              </div>
             </div>
 
             <form onsubmit="realizarLogin(event)" class="space-y-4">
@@ -1324,13 +1357,7 @@
                     ${iconSvg(state.ui.mostrarSenhaLogin ? 'eyeOff' : 'eye', 'w-4 h-4')}
                   </button>
                 </div>
-                <div class="mt-1.5 flex items-center justify-between gap-2">
-                  <button type="button" onclick="toggleSegurancaLogin()" class="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-amber-400 transition">
-                    ${iconSvg('shield', 'w-3.5 h-3.5 text-emerald-400')}<span>${mostrarSeguranca ? 'Ocultar segurança' : 'Mostrar segurança'}</span>
-                  </button>
-                  <button type="button" onclick="resetarSenhaAdminPadrao()" class="text-xs text-slate-400 hover:text-amber-400 transition">Resetar Admin (0000)</button>
-                </div>
-              </div>
+</div>
 
               ${state.ui.loginErro ? `<div class="p-3 rounded-xl bg-rose-950/80 border border-rose-500/40 text-xs text-rose-200 font-medium">${escapeHtml(state.ui.loginErro)}</div>` : ''}
 
@@ -1338,20 +1365,7 @@
                 Entrar na Torre de Controle
               </button>
             </form>
-
-            <div aria-hidden="${mostrarSeguranca ? 'false' : 'true'}" class="${mostrarSeguranca ? 'block' : 'hidden'} p-3.5 rounded-xl bg-slate-950/85 border border-slate-800 space-y-2.5">
-              <div class="flex items-center gap-1.5 text-[11px] font-mono font-bold uppercase tracking-wider text-amber-400">${iconSvg('shield', 'w-3.5 h-3.5')}<span>Protocolos de Segurança Ativos</span></div>
-              <div class="flex flex-wrap gap-1.5">
-                ${protocolos.map(p => `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium border ${p.ok ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300' : 'bg-slate-900 border-slate-700/80 text-slate-300'}">${p.ok ? '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>' : ''}${escapeHtml(p.label)}</span>`).join('')}
-              </div>
-              <p class="text-[11px] text-slate-400 leading-snug">Acesso restrito e monitorado de acordo com as diretrizes de segurança corporativa.</p>
-            </div>
-
-            <div class="pt-3 border-t border-slate-800 flex items-center justify-between gap-2">
-              <span class="text-xs text-slate-400">Acesso rápido de manutenção:</span>
-              <button type="button" onclick="acessoRapidoLoginAdmin()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-amber-500/35 text-xs font-mono font-bold text-amber-400 transition">Admin • Matrícula 0000</button>
-            </div>
-          </div>
+</div>
         </div>
       `;
     }
