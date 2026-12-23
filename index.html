@@ -204,6 +204,7 @@
     const STORAGE_KEY = 'TCL_STATE_V1_ZEROED';
     const DRIVE_URL_KEY = 'TCL_DRIVE_API_URL';
     const SESSION_AUTH_KEY = 'TCL_AUTH_SESSION_V1';
+    const TOKEN_KEY = 'TCL_ADMIN_TOKEN';
 
     const URL_DRIVE_PADRAO = '';
 
@@ -1058,7 +1059,10 @@
         aviso.textContent = 'Conferindo...';
         const r = await chamar2FA({ acao: 'confirmar', matricula: usuario.matricula, codigo: d.querySelector('input').value });
         if (!d.isConnected) return;
-        if (r.ok) { d.remove(); concluirLogin(usuario); } else aviso.textContent = r.msg;
+        if (r.ok) {
+          try { if (r.token) localStorage.setItem(TOKEN_KEY, r.token); } catch (_) {}
+          d.remove(); concluirLogin(usuario);
+        } else aviso.textContent = r.msg;
       };
       const r = await chamar2FA({ acao: 'enviar', matricula: usuario.matricula });
       aviso.textContent = r.ok ? 'Digite o código enviado ao seu e-mail.' : r.msg;
@@ -1096,7 +1100,8 @@
     }
 
     function sairParaLogin() {
-      chamar2FA({ acao: 'sair', matricula: getUsuarioLogado().matricula });
+      chamar2FA({ acao: 'sair', matricula: getUsuarioLogado().matricula, token: lerToken() });
+      try { localStorage.removeItem(TOKEN_KEY); } catch (_) {}
       state.ui.autenticado = false;
       state.ui.mobileMenuOpen = false;
       state.ui.loginUsuario = '';
@@ -1939,9 +1944,30 @@
     }
 
     // Admin & Usuários
+    function lerToken() {
+      try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (_) { return ''; }
+    }
+
     async function enviarCredenciais(dados) {
-      const r = await chamar2FA({ acao: 'credenciais', adminMatricula: getUsuarioLogado().matricula, ...dados });
-      showToast(r.emailEnviado ? `E-mail enviado para ${dados.email}.` : `Usuário salvo, mas o e-mail NÃO foi enviado. ${r.msg || ''}`, r.emailEnviado ? 'success' : 'error');
+      const r = await chamar2FA({
+        acao: 'credenciais',
+        token: lerToken(),
+        nome: dados.nome,
+        matricula: dados.matricula,
+        email: dados.email,
+        senha: dados.senha
+      });
+      if (r.ok) {
+        const alvo = state.usuarios.find(u => u.matricula === dados.matricula);
+        if (alvo) {
+          if (dados.senha) alvo.senhaHash = hashSenha(dados.senha);
+          alvo.acessoEnviado = true;
+          saveState();
+        }
+        showToast(`E-mail enviado para ${dados.email}.`, 'success');
+      } else {
+        showToast(`Usuário salvo, mas o e-mail NÃO foi enviado. ${r.msg || ''}`, 'error');
+      }
     }
 
     let usuariosOnline = null; // matrículas informadas pelo script
@@ -1977,23 +2003,30 @@
       const editId = state.ui.usuarioEditandoId;
       if (state.usuarios.find(u => u.matricula === matricula && u.id !== editId)) return showToast('Matrícula duplicada.', 'error');
 
+      const turno = fd.get('turno') || 'T1';
+      const cargo = (fd.get('cargo') || '').trim() || 'Operador Logístico';
+      const perfil = matricula === '0000' ? 'Administrador' : 'Operador';
+      const ativo = matricula === '0000' || fd.get('ativo') === 'on';
+      const gerarSenha = () => Math.random().toString(36).slice(2, 10);
+      let senhaNova = '';
+
       if (editId) {
         const alvo = state.usuarios.find(u => u.id === editId);
         if (alvo) {
-          const senha = (fd.get('senha') || '').trim();
-          if (senha) alvo.senhaHash = hashSenha(senha);
-          alvo.nome = nome; alvo.email = email; alvo.matricula = matricula; alvo.turno = fd.get('turno') || 'T1';
-          alvo.cargo = (fd.get('cargo') || '').trim() || 'Operador Logístico';
-          alvo.perfil = matricula === '0000' ? 'Administrador' : 'Operador'; alvo.ativo = matricula === '0000' || fd.get('ativo') === 'on';
+          if (alvo.email !== email) alvo.acessoEnviado = false;
+          // quem nunca recebeu o acesso ganha uma senha nova (o admin mantém a dele)
+          if (matricula !== '0000' && !alvo.acessoEnviado) senhaNova = gerarSenha();
+          alvo.nome = nome; alvo.email = email; alvo.matricula = matricula; alvo.turno = turno;
+          alvo.cargo = cargo; alvo.perfil = perfil; alvo.ativo = ativo;
         }
       } else {
-        const senha = (fd.get('senha') || '').trim();
-        state.usuarios.push({ id: uid('usr'), nome, email, matricula, senhaHash: hashSenha(senha || matricula), turno: fd.get('turno') || 'T1', cargo: (fd.get('cargo') || '').trim() || 'Operador Logístico', perfil: matricula === '0000' ? 'Administrador' : 'Operador', ativo: fd.get('ativo') === 'on' });
+        senhaNova = gerarSenha();
+        state.usuarios.push({ id: uid('usr'), nome, email, matricula, senhaHash: hashSenha(senhaNova), turno, cargo, perfil, ativo });
       }
-      const senhaNova = (fd.get('senha') || '').trim() || (editId ? '' : matricula);
-      const senhaAdmin = fd.get('senhaAdmin') || '';
-      limparFormUsuario(); saveState(); render(); showToast('Usuário salvo!', 'success');
-      if (email && (senhaNova || senhaAdmin)) enviarCredenciais({ nome, matricula, email, senha: senhaNova, senhaAdmin });
+      limparFormUsuario(); saveState(); render(); showToast('Usuário salvo! Enviando dados por e-mail...', 'info');
+      if (email && ativo) {
+        enviarCredenciais({ nome, matricula, email, senha: senhaNova });
+      }
     }
 
     function editarUsuario(userId) {
@@ -2626,9 +2659,7 @@
                   <input type="text" name="matricula" required value="${escapeHtml(form.matricula)}" placeholder="Matrícula" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white" />
                   <select name="turno" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white">${['T1', 'T2', 'T3', 'ADM'].map(t => `<option value="${t}" ${form.turno === t ? 'selected' : ''}>${t}</option>`).join('')}</select>
                 </div>
-                <input type="email" name="email" value="${escapeHtml(form.email || '')}" placeholder="E-mail do funcionário" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
-                <input type="password" name="senha" placeholder="Senha (opcional)" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white" />
-                <input type="password" name="senhaAdmin" autocomplete="off" placeholder="Senha de envio de e-mail (admin)" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
+                <input type="email" name="email" required value="${escapeHtml(form.email || '')}" placeholder="E-mail do funcionário (envio automático)" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
                 <input type="text" name="cargo" value="${escapeHtml(form.cargo)}" placeholder="Cargo" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
                 <label class="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" name="ativo" ${form.ativo ? 'checked' : ''} /><span>Ativo</span></label>
                 <button type="submit" class="w-full py-2.5 rounded-xl bg-amber-500 text-slate-950 font-bold text-xs">Salvar Usuário</button>
