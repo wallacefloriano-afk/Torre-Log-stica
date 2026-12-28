@@ -879,7 +879,7 @@
     }
 
     async function enviarParaDrive(driveUrl, payloadObj, silencioso = false) {
-      if (!driveUrl || !driveUrl.startsWith('https://')) return;
+      if (!driveUrl || !driveUrl.startsWith('https://') || !lerChave()) return;
       envioPendente = true;
       versaoLocal++;
       if (driveSyncEmAndamento && silencioso) return agendarEnvioDrive(driveUrl, payloadObj);
@@ -907,34 +907,7 @@
           passagens: state.passagens || []
         };
 
-        let gravado = false;
-        try {
-          const resp = await fetch(driveUrl, {
-            method: 'POST',
-            signal: controller.signal,
-            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-            body: JSON.stringify(dados)
-          });
-          if (!resp.ok) throw new Error('HTTP ' + resp.status);
-          const retorno = await resp.json().catch(() => null);
-          if (retorno && retorno.status === 'erro') {
-            const recusa = new Error(retorno.mensagem || 'O Apps Script recusou a gravação.');
-            recusa.name = 'DriveRecusou';
-            throw recusa;
-          }
-          gravado = true;
-        } catch (corsErr) {
-          if (corsErr && (corsErr.name === 'AbortError' || corsErr.name === 'DriveRecusou')) throw corsErr;
-          await fetch(driveUrl, {
-            method: 'POST',
-            mode: 'no-cors',
-            signal: controller.signal,
-            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-            body: JSON.stringify(dados)
-          });
-          gravado = true;
-        }
-        if (!gravado) throw new Error('Falha ao gravar no Apps Script.');
+        await pedirAoDrive(driveUrl, { acao: 'gravar', dados }, controller.signal);
         envioPendente = false;
 
         state.ui.driveSync.status = 'conectado';
@@ -962,6 +935,32 @@
       }
     }
 
+    // ===== Chave de acesso do Drive (digitada em cada aparelho, nunca fica no código) =====
+    const CHAVE_DRIVE = 'TCL_CHAVE_DRIVE';
+    function lerChave() { try { return localStorage.getItem(CHAVE_DRIVE) || ''; } catch (_) { return ''; } }
+    function pedirChave() {
+      const chave = (prompt('Digite a chave de acesso do Drive (peça ao Administrador):') || '').trim();
+      if (!chave) return false;
+      try { localStorage.setItem(CHAVE_DRIVE, chave); } catch (_) {}
+      envioPendente = false; // com chave nova, primeiro LÊ a nuvem antes de enviar algo
+      return true;
+    }
+    function conferirRetorno(retorno) {
+      if (!retorno || retorno.status !== 'erro') return retorno;
+      if (retorno.mensagem === 'CHAVE_INVALIDA') {
+        try { localStorage.removeItem(CHAVE_DRIVE); } catch (_) {}
+        retorno.mensagem = 'Chave de acesso inválida. Toque no aviso do Drive para digitar de novo.';
+      }
+      const erro = new Error(retorno.mensagem || 'O Apps Script recusou o pedido.');
+      erro.name = 'DriveRecusou';
+      throw erro;
+    }
+    async function pedirAoDrive(url, corpo, signal) {
+      const resp = await fetch(url, { method: 'POST', cache: 'no-store', signal, headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ ...corpo, chave: lerChave() }) });
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      return conferirRetorno(await resp.json());
+    }
+
     let envioPendente = false;
     let versaoLocal = 0;
     let buscandoNuvem = false;
@@ -976,7 +975,7 @@
 
     async function atualizarDaNuvem() {
       const url = getDriveApiUrl();
-      if (!url.startsWith('https://') || buscandoNuvem || document.hidden) return;
+      if (!url.startsWith('https://') || !lerChave() || buscandoNuvem || document.hidden) return;
       if (envioPendente) {
         if (!driveDebounceTimer && !driveSyncEmAndamento) enviarParaDrive(url, null, true);
         return;
@@ -985,8 +984,7 @@
       buscandoNuvem = true;
       const versao = versaoLocal;
       try {
-        const resp = await fetch(url, { method: 'GET', cache: 'no-store' });
-        const nuvem = await resp.json();
+        const nuvem = await pedirAoDrive(url, { acao: 'ler' });
         if (versao !== versaoLocal || driveDebounceTimer || telaEmUso() || !nuvem || !Array.isArray(nuvem.docas)) return;
         const novo = {};
         CHAVES_COMPARTILHADAS.forEach(k => { if (Array.isArray(nuvem[k])) novo[k] = nuvem[k]; });
@@ -1015,6 +1013,8 @@
         return;
       }
 
+      if (!lerChave() && !pedirChave()) return;
+
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 8000);
 
@@ -1023,9 +1023,7 @@
         state.ui.driveSync.ultimoErro = '';
         render();
 
-        const resp = await fetch(driveUrl, { method: 'GET', cache: 'no-store', signal: controller.signal });
-        if (!resp.ok) throw new Error('HTTP ' + resp.status);
-        const dadosNuvem = await resp.json();
+        const dadosNuvem = await pedirAoDrive(driveUrl, { acao: 'ler' }, controller.signal);
 
         if (dadosNuvem && typeof dadosNuvem === 'object' && Array.isArray(dadosNuvem.docas)) {
           const base = getInitialState();
