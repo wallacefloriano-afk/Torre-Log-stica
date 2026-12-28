@@ -1269,8 +1269,31 @@
         return;
       }
 
-      if (URL_2FA) { iniciarSegundaEtapa(usuario); return; }
+      tokenAposCodigo = null;
+      const confiavel = aparelhoConfiavel(usuario);
+      if (URL_2FA && !confiavel) { iniciarSegundaEtapa(usuario); return; }
+      if (confiavel && confiavel.token) { try { localStorage.setItem(TOKEN_KEY, confiavel.token); } catch (_) {} }
       concluirLogin(usuario);
+    }
+
+    // ===== Aparelho confiável: o código por e-mail só volta a ser pedido após DIAS_CONFIANCA =====
+    const DIAS_CONFIANCA = 7;
+    const CONFIAVEL_KEY = 'TCL_APARELHO_CONFIAVEL_7D';
+    var tokenAposCodigo = null; // preenchido quando o código é confirmado
+
+    function lerConfiaveis() {
+      try { return JSON.parse(localStorage.getItem(CONFIAVEL_KEY)) || {}; } catch (_) { return {}; }
+    }
+    function aparelhoConfiavel(usuario) {
+      const c = lerConfiaveis()[usuario.matricula];
+      return c && Date.now() < c.ate && c.senhaHash === usuario.senhaHash ? c : null;
+    }
+    function lembrarAparelho(usuario) {
+      if (tokenAposCodigo === null) return;
+      const todos = lerConfiaveis();
+      todos[usuario.matricula] = { ate: Date.now() + DIAS_CONFIANCA * 86400000, senhaHash: usuario.senhaHash, token: tokenAposCodigo };
+      try { localStorage.setItem(CONFIAVEL_KEY, JSON.stringify(todos)); } catch (_) {}
+      tokenAposCodigo = null;
     }
 
     async function chamar2FA(dados) {
@@ -1377,6 +1400,7 @@
         if (!d.isConnected) return;
         if (r.ok) {
           try { if (r.token) localStorage.setItem(TOKEN_KEY, r.token); } catch (_) {}
+          tokenAposCodigo = r.token || '';
           fechar(); concluirLogin(usuario);
         } else aviso.textContent = r.msg;
       };
@@ -1428,6 +1452,7 @@
 
     function concluirLogin(usuario) {
       if (!usuario.senhaTrocada) return pedirNovaSenha(usuario);
+      lembrarAparelho(usuario);
       state.sessao.usuarioLogadoId = usuario.id;
       if (usuario.turno && ['T1', 'T2', 'T3'].includes(usuario.turno)) state.sessao.turnoAtivo = usuario.turno;
       state.ui.loginUsuario = '';
@@ -1460,7 +1485,9 @@
     }
 
     function sairParaLogin() {
-      chamar2FA({ acao: 'sair', matricula: getUsuarioLogado().matricula, token: lerToken() });
+      // em aparelho confiável não envia o token, para ele continuar válido no próximo login
+      const saindo = getUsuarioLogado();
+      chamar2FA({ acao: 'sair', matricula: saindo.matricula, token: aparelhoConfiavel(saindo) ? '' : lerToken() });
       try { localStorage.removeItem(TOKEN_KEY); } catch (_) {}
       state.ui.autenticado = false;
       state.ui.mobileMenuOpen = false;
