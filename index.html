@@ -260,6 +260,7 @@
     let loginBgCanvasRef = null;
     let driveDebounceTimer = null;
     let driveSyncEmAndamento = false;
+    let tvClockInterval = null;
 
     function gerarRodoviaRealistaDataUrl() {
       const canvas = document.createElement('canvas');
@@ -542,10 +543,11 @@
       if (!Array.isArray(lista) || lista.length === 0) return padrao;
       const normalizados = lista.map(({ senha, ...u }) => {
         const matricula = String(u.matricula || '').trim();
+        const perfilSalvo = u.perfil === 'Visualizador' ? 'Visualizador' : 'Operador';
         return {
           ...u,
           matricula,
-          perfil: matricula === '0000' ? 'Administrador' : 'Operador',
+          perfil: matricula === '0000' ? 'Administrador' : perfilSalvo,
           senhaHash: u.senhaHash || hashSenha(senha || matricula || '0000'),
           ativo: u.ativo !== false
         };
@@ -722,12 +724,75 @@
         }
       };
 
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(toPersist)); } catch (err) { console.error(err); }
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(toPersist));
+        armazenamentoCheio = false;
+      } catch (err) { console.error(err); armazenamentoCheio = true; }
+      verificarEspaco();
 
       const driveUrl = getDriveApiUrl();
       if (!skipCloud && driveUrl && driveUrl.startsWith('https://')) {
         agendarEnvioDrive(driveUrl, toPersist);
       }
+    }
+
+    // ===== Controle de espaço (não há limite de quantidade de cadastros) =====
+    const LIMITE_ARMAZENAMENTO = 5 * 1024 * 1024; // caracteres; limite típico do navegador
+    const ALERTA_ESPACO = 0.8;
+    const CRITICO_ESPACO = 0.95;
+    var armazenamentoCheio = false;
+    var nivelAvisado = 0;
+
+    function usoArmazenamento() {
+      let total = 0;
+      try {
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          total += k.length + (localStorage.getItem(k) || '').length;
+        }
+      } catch (_) {}
+      return armazenamentoCheio ? 1 : total / LIMITE_ARMAZENAMENTO;
+    }
+
+    function verificarEspaco() {
+      const uso = usoArmazenamento();
+      const nivel = armazenamentoCheio ? 3 : uso >= CRITICO_ESPACO ? 2 : uso >= ALERTA_ESPACO ? 1 : 0;
+      if (nivel > nivelAvisado) {
+        const msg = nivel === 3
+          ? 'ATENÇÃO: o armazenamento está CHEIO e o último cadastro NÃO foi salvo neste navegador. Não feche a página: faça o BACKUP agora e depois zere a base.'
+          : 'ATENÇÃO: a base está usando ' + Math.round(uso * 100) + '% do espaço. Faça o BACKUP e zere a base.';
+        setTimeout(() => { alert(msg); render(); }, 100);
+      }
+      nivelAvisado = nivel;
+    }
+
+    function renderAvisoEspaco() {
+      const uso = usoArmazenamento();
+      if (uso < ALERTA_ESPACO) return '';
+      return `<div role="alert" class="mb-4 p-4 rounded-2xl border border-rose-500 bg-rose-950 text-rose-100 flex flex-wrap items-center gap-3">
+        <p class="flex-1 min-w-[220px] text-sm font-semibold">${armazenamentoCheio ? 'Armazenamento cheio: novos dados não estão sendo salvos neste navegador.' : 'Base em ' + Math.round(uso * 100) + '% do espaço.'} Faça o backup e depois zere a base.</p>
+        <button type="button" onclick="exportarJson()" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-sm font-bold">Fazer backup</button>
+        ${isAdmin() ? '<button type="button" onclick="zerarBase()" class="px-4 py-2 rounded-xl bg-rose-600 text-white text-sm font-bold">Zerar base</button>' : '<span class="text-xs">Peça ao Administrador para zerar.</span>'}
+      </div>`;
+    }
+
+    function zerarBase() {
+      if (!isAdmin()) return showToast('Apenas Administradores podem zerar a base.', 'error');
+      if (!confirm('Vou baixar um backup antes de zerar. Continuar?')) return;
+      exportarJson();
+      setTimeout(() => {
+        if (!confirm('O arquivo de backup foi baixado? Confirme para APAGAR pedidos, estoque, expedidos, pendências, programações e passagens. Usuários e funcionários são mantidos.')) return;
+        state.pedidos = [];
+        state.aguardandoRua = [];
+        state.pendencias = [];
+        state.programacoes = [];
+        state.passagens = [];
+        state.docas = getInitialState().docas;
+        nivelAvisado = 0;
+        saveState();
+        render();
+        showToast('Base zerada. Guarde o arquivo de backup.', 'success');
+      }, 800);
     }
 
     function agendarEnvioDrive(driveUrl, payloadObj) {
@@ -817,7 +882,6 @@
       if (!driveUrl || !driveUrl.startsWith('https://')) return;
       envioPendente = true;
       versaoLocal++;
-      // outro envio em curso: tenta de novo em vez de descartar a alteração
       if (driveSyncEmAndamento && silencioso) return agendarEnvioDrive(driveUrl, payloadObj);
 
       driveSyncEmAndamento = true;
@@ -852,9 +916,15 @@
             body: JSON.stringify(dados)
           });
           if (!resp.ok) throw new Error('HTTP ' + resp.status);
+          const retorno = await resp.json().catch(() => null);
+          if (retorno && retorno.status === 'erro') {
+            const recusa = new Error(retorno.mensagem || 'O Apps Script recusou a gravação.');
+            recusa.name = 'DriveRecusou';
+            throw recusa;
+          }
           gravado = true;
         } catch (corsErr) {
-          if (corsErr && corsErr.name === 'AbortError') throw corsErr;
+          if (corsErr && (corsErr.name === 'AbortError' || corsErr.name === 'DriveRecusou')) throw corsErr;
           await fetch(driveUrl, {
             method: 'POST',
             mode: 'no-cors',
@@ -892,7 +962,6 @@
       }
     }
 
-    // Atualização automática: traz o que os outros aparelhos gravaram
     let envioPendente = false;
     let versaoLocal = 0;
     let buscandoNuvem = false;
@@ -900,7 +969,7 @@
 
     function telaEmUso() {
       if (document.getElementById('tela-2fa') || document.getElementById('tela-nova-senha')) return true;
-      if (state.ui.passagem || state.ui.modalConfirmarConclusaoPedidoId) return true;
+      if (state.ui.passagem || state.ui.modalConfirmarConclusaoPedidoId || state.ui.tvMode.enabled) return true;
       if (document.activeElement && document.activeElement.matches('input, textarea, select')) return true;
       return [...document.querySelectorAll('#app input:not([type="checkbox"]):not([type="radio"]), #app textarea')].some(c => c.value !== c.defaultValue);
     }
@@ -909,7 +978,6 @@
       const url = getDriveApiUrl();
       if (!url.startsWith('https://') || buscandoNuvem || document.hidden) return;
       if (envioPendente) {
-        // envio que falhou: reenvia antes de buscar, para não perder a alteração local
         if (!driveDebounceTimer && !driveSyncEmAndamento) enviarParaDrive(url, null, true);
         return;
       }
@@ -1050,6 +1118,17 @@
       return Boolean(u && u.matricula === '0000');
     }
 
+    function isVisualizador() {
+      const u = getUsuarioLogado();
+      return Boolean(u && u.perfil === 'Visualizador' && u.matricula !== '0000');
+    }
+
+    function exigirEscrita(msg = 'Perfil Visualizador: acesso somente leitura.') {
+      if (!isVisualizador()) return true;
+      showToast(msg, 'info');
+      return false;
+    }
+
     function getUsuariosAtivos() { return state.usuarios.filter(u => u.ativo); }
 
     function getNomeUsuario(idOrName) {
@@ -1059,6 +1138,10 @@
     }
 
     function uid(prefix = 'id') { return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`; }
+
+    function escapeJsAttr(str) {
+      return escapeHtml(String(str ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
+    }
 
     function escapeHtml(str) {
       if (str === null || str === undefined) return '';
@@ -1103,6 +1186,7 @@
     // =========================================================================
 
     function abrirModalNovoPedido(tipoPadrao = null) {
+      if (!exigirEscrita()) return;
       if (tipoPadrao) state.ui.novoPedidoTipoForm = tipoPadrao;
       else state.ui.novoPedidoTipoForm = state.ui.rotaAtiva === 'recebimento' ? 'Recebimento' : 'Expedicao';
       state.ui.modalNovoPedidoOpen = true;
@@ -1121,7 +1205,10 @@
         'funcionarios',
         'admin-usuarios'
       ];
-      state.ui.rotaAtiva = rotasValidas.includes(rota) && (rota !== 'admin-usuarios' || isAdmin()) ? rota : 'visao-geral';
+      let destino = rotasValidas.includes(rota) ? rota : 'visao-geral';
+      if (destino === 'admin-usuarios' && !isAdmin()) destino = 'visao-geral';
+      if (destino === 'funcionarios' && isVisualizador()) destino = 'visao-geral';
+      state.ui.rotaAtiva = destino;
       state.ui.mobileMenuOpen = false;
       state.ui.confirmarZerarBaseStep = 0;
       state.ui.confirmarRestaurarUsuarios = false;
@@ -1302,7 +1389,6 @@
       iniciarTemporizador(60);
     }
 
-    // Primeiro acesso: só entra depois de criar a própria senha
     function pedirNovaSenha(usuario) {
       if (document.getElementById('tela-nova-senha')) return;
       const d = document.createElement('div');
@@ -1328,7 +1414,6 @@
         ev.preventDefault();
         const alvo = state.usuarios.find(u => u.id === usuario.id);
         if (!alvo) return d.remove();
-        // mesmo corte de espaços usado no login
         const nova = form.nova.value.trim();
         if (nova.length < 6) aviso.textContent = 'A senha precisa ter pelo menos 6 caracteres.';
         else if (hashSenha(nova) === alvo.senhaHash || nova === alvo.matricula) aviso.textContent = 'Escolha uma senha diferente da atual e da matrícula.';
@@ -1381,6 +1466,9 @@
       try { localStorage.removeItem(TOKEN_KEY); } catch (_) {}
       state.ui.autenticado = false;
       state.ui.mobileMenuOpen = false;
+      state.ui.tvMode.enabled = false;
+      state.ui.tvMode.autoScroll = false;
+      gerenciarAutoScrollTv();
       state.ui.loginUsuario = '';
       state.ui.loginSenha = '';
       state.ui.mostrarSenhaLogin = false;
@@ -1391,19 +1479,11 @@
     }
 
     function renderTelaLogin() {
-      const protocolos = [
-        { label: 'SSL / TLS 1.3', ok: true },
-        { label: 'AES-256 Criptografia', ok: false },
-        { label: 'Autenticação MFA', ok: false },
-        { label: 'Monitoramento de IP', ok: false },
-        { label: 'Conformidade LGPD / ISO 27001', ok: false }
-      ];
       const mostrarSeguranca = true;
-      const bgUrl = getRodoviaRealistaUrl();
 
       return `
         <div class="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4 sm:p-6 relative overflow-hidden">
-          <img src="https://images.unsplash.com/photo-1726895546262-6acf948975e4?auto=format&fit=crop&q=90&w=1920" srcset="https://images.unsplash.com/photo-1726895546262-6acf948975e4?auto=format&fit=crop&q=90&w=828 828w, https://images.unsplash.com/photo-1726895546262-6acf948975e4?auto=format&fit=crop&q=90&w=1280 1280w, https://images.unsplash.com/photo-1726895546262-6acf948975e4?auto=format&fit=crop&q=90&w=1920 1920w, https://images.unsplash.com/photo-1726895546262-6acf948975e4?auto=format&fit=crop&q=90&w=2560 2560w, https://images.unsplash.com/photo-1726895546262-6acf948975e4?auto=format&fit=crop&q=90&w=3840 3840w" sizes="100vw" alt="Vista aérea de rodovia com várias faixas, carros e caminhões" onerror="this.onerror=null; this.removeAttribute('srcset'); this.src='${bgUrl}';" class="pointer-events-none fixed inset-0 w-full h-full object-cover object-center select-none" />
+          <img src="https://images.unsplash.com/photo-1726895546262-6acf948975e4?auto=format&fit=crop&q=90&w=1920" srcset="https://images.unsplash.com/photo-1726895546262-6acf948975e4?auto=format&fit=crop&q=90&w=828 828w, https://images.unsplash.com/photo-1726895546262-6acf948975e4?auto=format&fit=crop&q=90&w=1280 1280w, https://images.unsplash.com/photo-1726895546262-6acf948975e4?auto=format&fit=crop&q=90&w=1920 1920w, https://images.unsplash.com/photo-1726895546262-6acf948975e4?auto=format&fit=crop&q=90&w=2560 2560w, https://images.unsplash.com/photo-1726895546262-6acf948975e4?auto=format&fit=crop&q=90&w=3840 3840w" sizes="100vw" alt="Vista aérea de rodovia com várias faixas, carros e caminhões" onerror="this.onerror=null; this.removeAttribute('srcset'); this.src=getRodoviaRealistaUrl();" class="pointer-events-none fixed inset-0 w-full h-full object-cover object-center select-none" />
           <div class="pointer-events-none fixed inset-0 bg-gradient-to-b from-slate-950/55 via-slate-950/45 to-slate-950/80"></div>
           <div class="pointer-events-none absolute -top-32 -left-32 w-96 h-96 rounded-full bg-amber-500/10 blur-3xl z-10"></div>
           <div class="pointer-events-none absolute -bottom-32 -right-32 w-96 h-96 rounded-full bg-sky-500/10 blur-3xl z-10"></div>
@@ -1436,7 +1516,7 @@
                     ${iconSvg(state.ui.mostrarSenhaLogin ? 'eyeOff' : 'eye', 'w-4 h-4')}
                   </button>
                 </div>
-</div>
+              </div>
 
               ${state.ui.loginErro ? `<div class="p-3 rounded-xl bg-rose-950/80 border border-rose-500/40 text-xs text-rose-200 font-medium">${escapeHtml(state.ui.loginErro)}</div>` : ''}
 
@@ -1444,13 +1524,13 @@
                 Entrar na Torre de Controle
               </button>
             </form>
-</div>
+          </div>
         </div>
       `;
     }
 
-    // Passagem de turno
     function passarTurno() {
+      if (!exigirEscrita('Perfil Visualizador não pode passar turno.')) return;
       const ordem = ['T1', 'T2', 'T3'];
       const proximo = ordem[(ordem.indexOf(state.sessao.turnoAtivo) + 1) % ordem.length];
       state.ui.passagem = { operadorId: '', turno: proximo, obs: '', ciente: false };
@@ -1470,6 +1550,7 @@
     }
 
     function confirmarPassagem() {
+      if (!exigirEscrita()) return;
       const d = state.ui.passagem;
       const destino = state.usuarios.find(u => u.id === d.operadorId && u.ativo && u.matricula !== '0000');
       if (!destino) return showToast('Selecione para quem vai passar o turno.', 'error');
@@ -1526,6 +1607,7 @@
 
     function salvarBriefing(e) {
       e.preventDefault();
+      if (!exigirEscrita()) return;
       const fd = new FormData(e.target);
       state.sessao.turnoAtivo = fd.get('turnoAtivo') || state.sessao.turnoAtivo;
       state.sessao.briefingTurno = (fd.get('briefingTurno') || '').trim();
@@ -1535,7 +1617,6 @@
       showToast('Pendências herdadas atualizadas.', 'success');
     }
 
-    // Prioridades P1..P4
     const PRIORIDADES = {
       P1: { nome: 'P1 • Urgente', cor: 'bg-rose-600 text-white border-rose-400' },
       P2: { nome: 'P2 • Alta', cor: 'bg-amber-500 text-slate-950 border-amber-300' },
@@ -1549,6 +1630,7 @@
 
     function adicionarAguardandoRua(e) {
       e.preventDefault();
+      if (!exigirEscrita()) return;
       const fd = new FormData(e.target);
       const placa = (fd.get('placa') || '').trim().toUpperCase();
       const motorista = (fd.get('motorista') || '').trim();
@@ -1572,7 +1654,6 @@
       showToast(`Veículo ${placa} adicionado em Aguardando Carregamento.`, 'success');
     }
 
-    // próximo código livre (PED-0001, REC-0001...), sem repetir os existentes
     function gerarCodigo(prefixo) {
       const re = new RegExp(`^${prefixo}-(\\d+)$`, 'i');
       const usados = [...state.pedidos.map(p => p.codigo), ...state.aguardandoRua.map(r => r.numeroPedido), ...state.programacoes.map(p => p.numeroPedido)];
@@ -1582,6 +1663,7 @@
 
     function criarPedidoDireto(e) {
       e.preventDefault();
+      if (!exigirEscrita()) return;
       const fd = new FormData(e.target);
       const tipo = fd.get('tipo') || 'Expedicao';
       const isRec = tipo === 'Recebimento';
@@ -1649,15 +1731,20 @@
       saveState();
       render();
       if (outro) {
-        // mantém os dados do caminhão para o próximo pedido
         const form = document.querySelector('form[onsubmit="criarPedidoDireto(event)"]');
-        ['placa', 'motorista', 'transportadora', 'docaId'].forEach(n => { form.elements[n].value = fd.get(n) || ''; });
-        form.elements.produto.focus();
+        if (form) {
+          ['placa', 'motorista', 'transportadora', 'docaId'].forEach(n => {
+            if (form.elements[n]) form.elements[n].value = fd.get(n) || '';
+          });
+          const focoAlvo = form.elements.produto || form.elements.nf || form.elements.placa;
+          if (focoAlvo) focoAlvo.focus();
+        }
       }
       showToast(`Pedido ${codigo} criado em Operação.`, 'success');
     }
 
     function atualizarResponsavelPedido(pedidoId, campo, userId) {
+      if (!exigirEscrita()) return render();
       const ped = state.pedidos.find(p => p.id === pedidoId);
       if (!ped) return;
       ped[campo] = userId;
@@ -1683,11 +1770,13 @@
     }
 
     function abrirConfirmacaoConclusaoRecebimento(pedidoId) {
+      if (!exigirEscrita()) return;
       state.ui.modalConfirmarConclusaoPedidoId = pedidoId;
       render();
     }
 
     function confirmarConclusaoRecebimento() {
+      if (!exigirEscrita()) return;
       const pedidoId = state.ui.modalConfirmarConclusaoPedidoId;
       state.ui.modalConfirmarConclusaoPedidoId = null;
       if (!pedidoId) return;
@@ -1695,6 +1784,7 @@
     }
 
     function avancarEtapaRecebimento(pedidoId, proximaEtapa) {
+      if (!exigirEscrita()) return;
       const ped = state.pedidos.find(p => p.id === pedidoId);
       if (!ped) return;
       if (proximaEtapa === 'Concluir Recebimento' || proximaEtapa === 'Concluir Recebimento / Liberar Doca') {
@@ -1732,6 +1822,7 @@
     }
 
     function avancarEtapaExpedicao(pedidoId, proximaEtapa) {
+      if (!exigirEscrita()) return;
       const ped = state.pedidos.find(p => p.id === pedidoId);
       if (!ped) return;
       if (proximaEtapa === 'Nota Fiscal Emitida') { state.ui.modalNfSaidaPedidoId = pedidoId; render(); return; }
@@ -1742,6 +1833,7 @@
 
     function salvarNfSaida(e) {
       e.preventDefault();
+      if (!exigirEscrita()) return;
       const ped = state.pedidos.find(p => p.id === state.ui.modalNfSaidaPedidoId);
       if (!ped) return;
       const fd = new FormData(e.target);
@@ -1764,6 +1856,7 @@
     }
 
     function expedirELiberarVeiculo(pedidoId) {
+      if (!exigirEscrita()) return;
       const ped = state.pedidos.find(p => p.id === pedidoId);
       if (!ped || !ped.nfSaida) return showToast('Inclua a NF de Saída antes de expedir.', 'error');
       ped.status = 'Expedido';
@@ -1780,6 +1873,7 @@
     }
 
     function alternarManutencaoDoca(docaId) {
+      if (!exigirEscrita()) return;
       const doca = state.docas.find(d => d.id === docaId);
       if (!doca || doca.status === 'Ocupada') return showToast('Doca ocupada.', 'error');
       doca.status = doca.status === 'Manutencao' ? 'Livre' : 'Manutencao';
@@ -1797,7 +1891,6 @@
       render();
     }
 
-    // data local (AAAA-MM-DD) em que o pedido foi recebido
     function dataRecebimento(ped) {
       const m = String(ped.concluidoEm || '').match(/(\d{2})\/(\d{2})\/(\d{4})/);
       return m ? `${m[3]}-${m[2]}-${m[1]}` : String(ped.concluidoEmIso || '');
@@ -1820,17 +1913,19 @@
       });
     }
 
-    // atualiza só a lista, para os campos de filtro não perderem o foco
     function filtrarEstoque(campo, valor) {
       state.ui.filtros[campo] = valor;
       const tmp = document.createElement('div');
       tmp.innerHTML = renderEstoque();
       ['estoque-contagem', 'estoque-resultado'].forEach(id => {
-        document.getElementById(id).innerHTML = tmp.querySelector('#' + id).innerHTML;
+        const alvo = document.getElementById(id);
+        const novo = tmp.querySelector('#' + id);
+        if (alvo && novo) alvo.innerHTML = novo.innerHTML;
       });
     }
 
     function exportarRecebidos() {
+      if (!exigirEscrita('Perfil Visualizador não pode exportar arquivos.')) return;
       const lista = filtrarRecebidos();
       if (!lista.length) return showToast('Nenhum pedido no filtro selecionado.', 'error');
       const formato = document.getElementById('estoque-formato').value;
@@ -1880,6 +1975,7 @@
           ${valores.map(v => `<option value="${v}" ${f[chave] === v ? 'selected' : ''}>${v}</option>`).join('')}
         </select>`;
       const anos = [...new Set(recebidos.map(p => dataRecebimento(p).slice(0, 4)).filter(Boolean))].sort().reverse();
+      const readonly = isVisualizador();
 
       return `
         <div class="space-y-5">
@@ -1887,6 +1983,7 @@
             <div class="flex items-center gap-3">
               <span class="px-3.5 py-2 rounded-xl bg-teal-400 text-slate-950 text-xs font-extrabold">Pedidos recebidos</span>
               <span id="estoque-contagem" class="text-xs font-mono text-slate-400">${filtrados.length} de ${recebidos.length}</span>
+              ${readonly ? '<span class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/35">Somente leitura</span>' : ''}
             </div>
 
             <div class="flex flex-wrap items-center gap-2 flex-1 sm:flex-initial justify-end">
@@ -1912,6 +2009,7 @@
               </details>
               <label>De <input type="date" value="${escapeHtml(f.estoqueDe || '')}" onchange="filtrarEstoque('estoqueDe', this.value)" class="${campo}" /></label>
               <label>Até <input type="date" value="${escapeHtml(f.estoqueAte || '')}" onchange="filtrarEstoque('estoqueAte', this.value)" class="${campo}" /></label>
+              ${readonly ? '' : `
               <div class="flex items-center gap-2 ml-auto">
                 <select id="estoque-formato" aria-label="Formato do arquivo" class="${campo}">
                   <option value="xlsx">Excel (.xlsx)</option>
@@ -1919,7 +2017,7 @@
                   <option value="csv">CSV (.csv)</option>
                 </select>
                 <button type="button" onclick="exportarRecebidos()" class="px-4 py-2 rounded-xl bg-teal-400 hover:bg-teal-300 text-slate-950 text-xs font-extrabold">Exportar</button>
-              </div>
+              </div>`}
             </div>
           </div>
 
@@ -1942,7 +2040,7 @@
                     <th class="px-4 py-3">Empresa</th>
                     <th class="px-4 py-3">Placa</th>
                     <th class="px-4 py-3">Responsável</th>
-                    <th class="px-4 py-3 text-right">Ações</th>
+                    ${readonly ? '' : '<th class="px-4 py-3 text-right">Ações</th>'}
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-800/80">
@@ -1960,7 +2058,7 @@
                         <td class="px-4 py-3 text-slate-300">${escapeHtml(ped.empresa || '—')}</td>
                         <td class="px-4 py-3 font-mono text-slate-300">${escapeHtml(ped.placa || '—')}</td>
                         <td class="px-4 py-3 text-slate-300">${escapeHtml(resp)}</td>
-                        <td class="px-4 py-3 text-right"><button type="button" onclick="excluirPedido('${ped.id}')" title="Excluir pedido" class="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-950 text-rose-400">${iconSvg('trash', 'w-3.5 h-3.5')}</button></td>
+                        ${readonly ? '' : `<td class="px-4 py-3 text-right"><button type="button" onclick="excluirPedido('${escapeJsAttr(ped.id)}')" title="Excluir pedido" class="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-950 text-rose-400">${iconSvg('trash', 'w-3.5 h-3.5')}</button></td>`}
                       </tr>
                     `;
                   }).join('')}
@@ -1975,6 +2073,7 @@
 
     function adicionarPendencia(e) {
       e.preventDefault();
+      if (!exigirEscrita()) return;
       const fd = new FormData(e.target);
       const titulo = (fd.get('titulo') || '').trim();
       if (!titulo) return showToast('Informe o título da pendência.', 'error');
@@ -1990,6 +2089,7 @@
     }
 
     function alternarStatusPendencia(id) {
+      if (!exigirEscrita()) return;
       const p = state.pendencias.find(item => item.id === id);
       if (!p) return;
       p.status = p.status === 'Aberta' ? 'Resolvida' : 'Aberta';
@@ -1997,23 +2097,48 @@
     }
 
     function removerPendencia(id) {
+      if (!exigirEscrita()) return;
       state.pendencias = state.pendencias.filter(item => item.id !== id);
       saveState(); render();
     }
 
+    function formatarDataBr(iso) {
+      const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      return m ? `${m[3]}/${m[2]}/${m[1]}` : '';
+    }
+
     function adicionarProgramacao(e) {
       e.preventDefault();
+      if (!exigirEscrita()) return;
       const fd = new FormData(e.target);
       const fornecedor = (fd.get('fornecedor') || '').trim();
+      const produto = (fd.get('produto') || '').trim();
+      const dataInicio = (fd.get('dataInicio') || '').trim();
+      const dataFim = (fd.get('dataFim') || '').trim();
       if (!fornecedor) return showToast('Informe o Fornecedor / Cliente.', 'error');
+      if (dataInicio && dataFim && dataFim < dataInicio) {
+        return showToast('A data final ("Até") não pode ser menor que a inicial ("De").', 'error');
+      }
+      const dIni = formatarDataBr(dataInicio);
+      const dFim = formatarDataBr(dataFim);
+      const janelaTexto = dIni && dFim
+        ? (dIni === dFim ? dIni : `${dIni} até ${dFim}`)
+        : (dIni || dFim || 'A definir');
       const tipo = fd.get('tipo') || 'Recebimento';
       state.programacoes.push({
-        id: uid('prog'), janela: (fd.get('janela') || '').trim() || 'A definir', tipo,
+        id: uid('prog'),
+        dataInicio,
+        dataFim,
+        janela: janelaTexto,
+        tipo,
         patio: tipo === 'Recebimento' ? 'Patio 1 - Recebimento' : 'Patio 2 - Expedicao',
-        fornecedor, placaPrevista: (fd.get('placaPrevista') || '').trim().toUpperCase() || 'A definir',
+        fornecedor,
+        produto: produto || '—',
+        placaPrevista: (fd.get('placaPrevista') || '').trim().toUpperCase() || 'A definir',
         numeroPedido: gerarCodigo('PROG'),
         docaPrevista: fd.get('docaPrevista') || (tipo === 'Recebimento' ? 'R-01' : 'E-01'),
-        status: 'Programado', turno: state.sessao.turnoAtivo
+        status: 'Programado',
+        turno: state.sessao.turnoAtivo
       });
       state.ui.modalNovaProgramacaoOpen = false;
       saveState(); render();
@@ -2021,18 +2146,48 @@
     }
 
     function removerProgramacao(id) {
+      if (!exigirEscrita()) return;
       state.programacoes = state.programacoes.filter(p => p.id !== id);
       saveState(); render();
     }
 
     function toggleTvMode() {
       state.ui.tvMode.enabled = !state.ui.tvMode.enabled;
-      if (!state.ui.tvMode.enabled) { state.ui.tvMode.autoScroll = false; gerenciarAutoScrollTv(); }
-      saveState(true); render();
+      if (!state.ui.tvMode.enabled) {
+        state.ui.tvMode.autoScroll = false;
+      }
+      saveState(true);
+      render();
+      if (state.ui.tvMode.enabled) {
+        showToast('Modo TV LED ativado.', 'info');
+      }
+    }
+
+    function setTvScale(scale) {
+      state.ui.tvMode.scale = ['normal', 'grande', 'gigante'].includes(scale) ? scale : 'normal';
+      saveState(true);
+      render();
+    }
+
+    function toggleTvAutoScroll() {
+      state.ui.tvMode.autoScroll = !state.ui.tvMode.autoScroll;
+      saveState(true);
+      render();
     }
 
     function gerenciarAutoScrollTv() {
       if (tvScrollInterval) { clearInterval(tvScrollInterval); tvScrollInterval = null; }
+      if (tvClockInterval) { clearInterval(tvClockInterval); tvClockInterval = null; }
+
+      if (state.ui.tvMode.enabled) {
+        const atualizarRelogio = () => {
+          const el = document.getElementById('tv-clock');
+          if (el) el.textContent = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        };
+        atualizarRelogio();
+        tvClockInterval = setInterval(atualizarRelogio, 1000);
+      }
+
       if (state.ui.tvMode.enabled && state.ui.tvMode.autoScroll) {
         tvScrollInterval = setInterval(() => {
           const c = document.getElementById('tv-scroll-container');
@@ -2042,7 +2197,100 @@
       }
     }
 
-    // Funcionários
+    function renderModoTvOverlay() {
+      if (!state.ui.tvMode || !state.ui.tvMode.enabled) return '';
+      const scale = state.ui.tvMode.scale || 'normal';
+      const autoScroll = Boolean(state.ui.tvMode.autoScroll);
+      const scaleClasses = {
+        normal: { th: 'text-xs px-4 py-3.5', td: 'text-sm px-4 py-4', badge: 'text-xs px-2.5 py-1' },
+        grande: { th: 'text-sm px-5 py-4', td: 'text-lg px-5 py-5', badge: 'text-sm px-3 py-1.5' },
+        gigante: { th: 'text-base px-6 py-5', td: 'text-2xl px-6 py-6', badge: 'text-base px-3.5 py-1.5' }
+      }[scale] || { th: 'text-xs px-4 py-3.5', td: 'text-sm px-4 py-4', badge: 'text-xs px-2.5 py-1' };
+
+      const totalRec = state.programacoes.filter(p => p.tipo === 'Recebimento').length;
+      const totalExp = state.programacoes.filter(p => p.tipo !== 'Recebimento').length;
+
+      return `
+        <div class="fixed inset-0 z-50 bg-[#040711] text-slate-100 flex flex-col">
+          <header class="px-6 py-4 bg-slate-950/95 border-b border-amber-500/30 flex flex-wrap items-center justify-between gap-4">
+            <div class="flex items-center gap-4">
+              <div class="w-11 h-11 rounded-xl bg-amber-500/15 border border-amber-400/40 flex items-center justify-center text-amber-400">
+                ${iconSvg('tv', 'w-6 h-6')}
+              </div>
+              <div>
+                <div class="flex items-center gap-2.5">
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-400/40">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>TV LED
+                  </span>
+                  <span class="text-xs font-mono text-amber-300 font-bold">Turno ${escapeHtml(state.sessao.turnoAtivo)}</span>
+                </div>
+                <h2 class="text-xl sm:text-2xl font-extrabold text-white tracking-tight mt-0.5">Programações & Janelas</h2>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2.5">
+              <div class="px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-800 font-mono text-lg font-extrabold text-amber-300" id="tv-clock">--:--:--</div>
+              <div class="flex rounded-xl bg-slate-900 p-1 border border-slate-800 text-xs font-mono">
+                <button type="button" onclick="setTvScale('normal')" class="px-2.5 py-1.5 rounded-lg ${scale === 'normal' ? 'bg-amber-500 text-slate-950 font-bold' : 'text-slate-300'}">1x</button>
+                <button type="button" onclick="setTvScale('grande')" class="px-2.5 py-1.5 rounded-lg ${scale === 'grande' ? 'bg-amber-500 text-slate-950 font-bold' : 'text-slate-300'}">1.5x</button>
+                <button type="button" onclick="setTvScale('gigante')" class="px-2.5 py-1.5 rounded-lg ${scale === 'gigante' ? 'bg-amber-500 text-slate-950 font-bold' : 'text-slate-300'}">2x</button>
+              </div>
+              <button type="button" onclick="toggleTvAutoScroll()" class="px-3.5 py-2 rounded-xl text-xs font-bold border transition ${autoScroll ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/50' : 'bg-slate-900 text-slate-300 border-slate-700'}">
+                ${autoScroll ? 'Rolagem: LIGADA' : 'Rolagem: DESL.'}
+              </button>
+              <button type="button" onclick="toggleTvMode()" class="px-4 py-2 rounded-xl bg-rose-500 hover:bg-rose-400 text-white text-xs font-extrabold">
+                Sair do Modo TV
+              </button>
+            </div>
+          </header>
+
+          <div class="px-6 py-3 bg-slate-950/60 border-b border-slate-800/80 flex flex-wrap items-center gap-4 text-xs font-mono">
+            <span class="px-3 py-1 rounded-lg bg-slate-900 border border-slate-800 text-white font-bold">Total: ${state.programacoes.length}</span>
+            <span class="px-3 py-1 rounded-lg bg-sky-500/15 border border-sky-500/30 text-sky-300 font-bold">Recebimento: ${totalRec}</span>
+            <span class="px-3 py-1 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-300 font-bold">Expedição: ${totalExp}</span>
+          </div>
+
+          <div id="tv-scroll-container" class="flex-1 overflow-y-auto p-6">
+            ${state.programacoes.length === 0 ? `
+              <div class="h-full min-h-[320px] flex flex-col items-center justify-center rounded-3xl border border-dashed border-slate-800 text-center space-y-2">
+                <div class="text-xl font-bold text-slate-300">Nenhuma programação agendada</div>
+                <p class="text-sm text-slate-500">Cadastre uma programação para exibir no painel TV LED.</p>
+              </div>
+            ` : `
+              <div class="overflow-x-auto rounded-2xl bg-slate-900/90 border border-slate-800 shadow-2xl">
+                <table class="w-full text-left">
+                  <thead class="bg-slate-950 text-amber-400 uppercase font-mono border-b border-slate-800 sticky top-0 z-10">
+                    <tr>
+                      <th class="${scaleClasses.th}">Período / Janela</th>
+                      <th class="${scaleClasses.th}">Operação</th>
+                      <th class="${scaleClasses.th}">Fornecedor</th>
+                      <th class="${scaleClasses.th}">Produto</th>
+                      <th class="${scaleClasses.th}">Pedido</th>
+                      <th class="${scaleClasses.th}">Placa</th>
+                      <th class="${scaleClasses.th}">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-800/80">
+                    ${state.programacoes.map(prog => `
+                      <tr class="hover:bg-slate-800/40">
+                        <td class="${scaleClasses.td} font-mono font-bold text-white whitespace-nowrap">${escapeHtml(prog.janela)}</td>
+                        <td class="${scaleClasses.td}"><span class="${scaleClasses.badge} rounded-lg font-bold bg-sky-500/15 text-sky-300 border border-sky-500/35">${escapeHtml(prog.tipo)}</span></td>
+                        <td class="${scaleClasses.td} font-bold text-white">${escapeHtml(prog.fornecedor)}</td>
+                        <td class="${scaleClasses.td} text-slate-200">${escapeHtml(prog.produto || '—')}</td>
+                        <td class="${scaleClasses.td} font-mono font-bold text-amber-300">${escapeHtml(prog.numeroPedido)}</td>
+                        <td class="${scaleClasses.td} font-mono font-extrabold text-white">${escapeHtml(prog.placaPrevista)}</td>
+                        <td class="${scaleClasses.td}"><span class="${scaleClasses.badge} rounded-lg font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/35">${escapeHtml(prog.status)}</span></td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            `}
+          </div>
+        </div>
+      `;
+    }
+
     function limparFormFuncionario() {
       state.ui.funcionarioEditandoId = null;
       state.ui.funcionarioEmForm = { nome: '', matricula: '', turno: state.sessao.turnoAtivo || 'T1', cargoSelect: CARGOS_HIERARQUIA[0], cargoCustom: '', presenca: 'Presente', observacao: '', ativo: true };
@@ -2050,6 +2298,7 @@
 
     function salvarFuncionario(e) {
       e.preventDefault();
+      if (!exigirEscrita()) return;
       const fd = new FormData(e.target);
       const nome = (fd.get('nome') || '').trim();
       const matricula = (fd.get('matricula') || '').trim();
@@ -2075,6 +2324,7 @@
     }
 
     function editarFuncionario(funcId) {
+      if (!exigirEscrita()) return;
       const f = state.funcionarios.find(item => item.id === funcId);
       if (!f) return;
       const naLista = CARGOS_HIERARQUIA.includes(f.cargo);
@@ -2085,12 +2335,14 @@
     }
 
     function excluirFuncionario(funcId) {
+      if (!exigirEscrita()) return;
       state.funcionarios = state.funcionarios.filter(item => item.id !== funcId);
       if (state.ui.funcionarioEditandoId === funcId) limparFormFuncionario();
       saveState(); render();
     }
 
     function atualizarPresencaFuncionario(funcId, novaPresenca) {
+      if (!exigirEscrita()) return render();
       const f = state.funcionarios.find(item => item.id === funcId);
       if (!f) return;
       f.presenca = novaPresenca;
@@ -2098,6 +2350,7 @@
     }
 
     function atualizarObservacaoFuncionario(funcId, obs) {
+      if (!exigirEscrita()) return;
       const f = state.funcionarios.find(item => item.id === funcId);
       if (!f) return;
       f.observacao = obs;
@@ -2186,11 +2439,11 @@
                         <td class="px-4 py-3 font-bold text-white">${escapeHtml(f.nome)}</td>
                         <td class="px-4 py-3 text-amber-300 font-semibold">${escapeHtml(f.cargo)}</td>
                         <td class="px-4 py-3 font-mono text-slate-300">${escapeHtml(f.turno)}</td>
-                        <td class="px-4 py-3"><select onchange="atualizarPresencaFuncionario('${f.id}', this.value)" class="px-2.5 py-1 rounded-lg border text-xs font-bold bg-slate-950 ${presencaBadge[f.presenca] || presencaBadge.Presente}">${['Presente', 'Ausente', 'Afastado', 'Férias'].map(pr => `<option value="${pr}" class="bg-slate-950 text-white" ${f.presenca === pr ? 'selected' : ''}>${pr}</option>`).join('')}</select></td>
-                        <td class="px-4 py-3"><input type="text" value="${escapeHtml(f.observacao || '')}" onchange="atualizarObservacaoFuncionario('${f.id}', this.value)" class="w-44 bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1 text-xs text-slate-200" /></td>
+                        <td class="px-4 py-3"><select onchange="atualizarPresencaFuncionario('${escapeJsAttr(f.id)}', this.value)" class="px-2.5 py-1 rounded-lg border text-xs font-bold bg-slate-950 ${presencaBadge[f.presenca] || presencaBadge.Presente}">${['Presente', 'Ausente', 'Afastado', 'Férias'].map(pr => `<option value="${pr}" class="bg-slate-950 text-white" ${f.presenca === pr ? 'selected' : ''}>${pr}</option>`).join('')}</select></td>
+                        <td class="px-4 py-3"><input type="text" value="${escapeHtml(f.observacao || '')}" onchange="atualizarObservacaoFuncionario('${escapeJsAttr(f.id)}', this.value)" class="w-44 bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1 text-xs text-slate-200" /></td>
                         <td class="px-4 py-3 text-right whitespace-nowrap space-x-1">
-                          <button onclick="editarFuncionario('${f.id}')" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 align-middle">${iconSvg('edit', 'w-3.5 h-3.5')}</button>
-                          <button onclick="excluirFuncionario('${f.id}')" class="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-950 text-rose-400 align-middle">${iconSvg('trash', 'w-3.5 h-3.5')}</button>
+                          <button onclick="editarFuncionario('${escapeJsAttr(f.id)}')" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 align-middle">${iconSvg('edit', 'w-3.5 h-3.5')}</button>
+                          <button onclick="excluirFuncionario('${escapeJsAttr(f.id)}')" class="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-950 text-rose-400 align-middle">${iconSvg('trash', 'w-3.5 h-3.5')}</button>
                         </td>
                       </tr>
                     `).join('')}
@@ -2203,7 +2456,6 @@
       `;
     }
 
-    // Admin & Usuários
     function lerToken() {
       try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (_) { return ''; }
     }
@@ -2230,7 +2482,7 @@
       }
     }
 
-    let usuariosOnline = null; // matrículas informadas pelo script
+    let usuariosOnline = null;
 
     function statusOnline(u) {
       const eu = state.ui.autenticado && u.id === getUsuarioLogado().id;
@@ -2242,7 +2494,6 @@
       if (!state.ui.autenticado) return;
       const r = await chamar2FA({ acao: 'ping', matricula: getUsuarioLogado().matricula });
       usuariosOnline = Array.isArray(r.online) ? r.online.map(String) : null;
-      // altera só as células, para não apagar o que está sendo digitado
       document.querySelectorAll('[data-online]').forEach(td => {
         const u = state.usuarios.find(x => x.id === td.dataset.online);
         if (u) td.innerHTML = statusOnline(u);
@@ -2256,7 +2507,6 @@
       const fd = new FormData(e.target);
       const nome = (fd.get('nome') || '').trim();
       const editado = state.usuarios.find(u => u.id === state.ui.usuarioEditandoId);
-      // a matrícula do administrador não muda
       const matricula = editado && editado.matricula === '0000' ? '0000' : (fd.get('matricula') || '').trim();
       if (!nome || !matricula) return showToast('Nome e Matrícula obrigatórios.', 'error');
       const email = (fd.get('email') || '').trim().toLowerCase();
@@ -2265,7 +2515,8 @@
 
       const turno = fd.get('turno') || 'T1';
       const cargo = (fd.get('cargo') || '').trim() || 'Operador Logístico';
-      const perfil = matricula === '0000' ? 'Administrador' : 'Operador';
+      const perfilEscolhido = fd.get('perfil') === 'Visualizador' ? 'Visualizador' : 'Operador';
+      const perfil = matricula === '0000' ? 'Administrador' : perfilEscolhido;
       const ativo = matricula === '0000' || fd.get('ativo') === 'on';
       const gerarSenha = () => Math.random().toString(36).slice(2, 10);
       let senhaNova = '';
@@ -2274,7 +2525,6 @@
         const alvo = state.usuarios.find(u => u.id === editId);
         if (alvo) {
           if (alvo.email !== email) alvo.acessoEnviado = false;
-          // quem nunca recebeu o acesso ou trocou o e-mail ganha uma nova senha (o admin mantém a dele)
           if (matricula !== '0000' && (!alvo.acessoEnviado || alvo.email !== email)) {
             senhaNova = gerarSenha();
             alvo.senhaHash = hashSenha(senhaNova);
@@ -2351,6 +2601,7 @@
 
     function renderSidebarContent() {
       const usuarioLogado = getUsuarioLogado();
+      const readonly = isVisualizador();
       const usuariosAtivos = getUsuariosAtivos();
       const funcsAtivos = state.funcionarios.filter(f => f.ativo !== false).length;
       const pedidosEmOp = state.pedidos.filter(p => p.status === 'Em Operacao');
@@ -2403,9 +2654,10 @@
 
             <div class="flex items-center justify-between text-[11px] text-slate-400">
               <span class="truncate">Cargo: <strong class="text-slate-200">${escapeHtml(usuarioLogado.cargo)}</strong></span>
-              <span class="px-1.5 py-0.5 rounded bg-slate-800 text-amber-300 font-mono">${escapeHtml(usuarioLogado.perfil)}</span>
+              <span class="px-1.5 py-0.5 rounded bg-slate-800 ${readonly ? 'text-sky-300' : 'text-amber-300'} font-mono">${escapeHtml(usuarioLogado.perfil)}</span>
             </div>
 
+            ${readonly ? '' : `
             <div class="grid grid-cols-2 gap-1.5 pt-1">
               <button onclick="passarTurno()" class="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-bold text-xs transition shadow-sm">
                 ${iconSvg('swap', 'w-3.5 h-3.5')}<span>Passar Turno</span>
@@ -2413,11 +2665,11 @@
               <button onclick="state.ui.modalBriefingOpen = true; render();" class="flex items-center justify-center gap-1 px-2.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs border border-slate-700 transition">
                 <span>Pendências</span>
               </button>
-            </div>
+            </div>`}
           </div>
 
           <nav class="flex-1 overflow-y-auto px-3 py-4 space-y-1.5">
-            ${navItems.filter(item => item.id !== 'admin-usuarios' || isAdmin()).map(item => {
+            ${navItems.filter(item => (item.id !== 'admin-usuarios' || isAdmin()) && (!readonly || item.id !== 'funcionarios')).map(item => {
               const active = state.ui.rotaAtiva === item.id;
               return `
                 <button onclick="setRota('${item.id}')" class="w-full flex items-center justify-between px-2.5 py-2 rounded-xl border text-xs sm:text-sm transition ${active ? item.activeRow + ' font-semibold' : 'text-slate-300 hover:text-white hover:bg-slate-900/80 border-transparent'}">
@@ -2448,6 +2700,7 @@
 
     function renderTopbar() {
       const usuario = getUsuarioLogado();
+      const readonly = isVisualizador();
       const drive = state.ui.driveSync || { url: '', status: 'local', ultimaSincronizacao: null, ultimoErro: '' };
       const temDrive = Boolean(drive.url);
       const rotaTitulos = {
@@ -2488,29 +2741,26 @@
                   <span class="px-2 py-0.5 rounded-md font-mono font-bold bg-blue-500/15 border border-blue-500/40 text-blue-400">Turno ${escapeHtml(state.sessao.turnoAtivo)}</span>
                   <span>• Operador:</span>
                   <span class="text-emerald-400 font-semibold">${escapeHtml(usuario.nome)}</span>
+                  ${readonly ? '<span class="px-2 py-0.5 rounded-md font-mono font-bold bg-sky-500/15 border border-sky-500/40 text-sky-300">Somente leitura</span>' : ''}
                 </p>
               </div>
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
               ${badgeNuvem}
+              ${readonly ? '' : `
               <button onclick="passarTurno()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-amber-300 border border-amber-500/30 transition">${iconSvg('swap', 'w-4 h-4')}<span>Passar Turno</span></button>
-              <button onclick="state.ui.modalBriefingOpen = true; render();" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 transition"><span>Pendências Herdadas</span></button>
+              <button onclick="state.ui.modalBriefingOpen = true; render();" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 transition"><span>Pendências Herdadas</span></button>`}
               <button onclick="sairParaLogin()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-rose-950 text-slate-100 hover:text-rose-200 border border-slate-700 transition"><span>SAIR</span></button>
             </div>
           </div>
 
-          ${state.sessao.briefingTurno && state.sessao.briefingTurno !== 'Nenhuma pendência herdada.' ? `
-            <div class="mt-2.5 px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between gap-3 text-xs">
-              <div class="text-amber-200"><strong class="font-mono uppercase text-amber-400 mr-1.5">[Briefing ${escapeHtml(state.sessao.turnoAtivo)}]</strong>${escapeHtml(state.sessao.briefingTurno)}</div>
-              <button onclick="state.ui.modalBriefingOpen = true; render();" class="text-amber-400 hover:underline font-semibold shrink-0">Editar</button>
-            </div>
-          ` : ''}
         </header>
       `;
     }
 
     function renderVisaoGeral() {
+      const readonly = isVisualizador();
       const pedidosEmOp = state.pedidos.filter(p => p.status === 'Em Operacao');
       const expedidos = state.pedidos.filter(p => p.status === 'Expedido');
       const pendAbertas = state.pendencias.filter(p => p.status === 'Aberta');
@@ -2552,8 +2802,8 @@
               </div>
             ` : `<div class="min-h-[72px] p-3 rounded-xl bg-slate-950/60 border border-dashed border-slate-800 text-xs text-slate-500 flex items-center justify-center text-center">Doca disponível — sem veículo acoplado</div>`}
             <div class="flex items-center justify-between gap-2 pt-1">
-              ${doca.status === 'Livre' ? `<button onclick="abrirModalNovoPedido('${doca.patio === 'Patio 1 - Recebimento' ? 'Recebimento' : 'Expedicao'}')" class="flex-1 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 transition">Inserir Pedido</button>` : doca.status === 'Ocupada' && pedido ? `<button onclick="setRota('${pedido.tipo === 'Recebimento' ? 'recebimento' : 'expedicao'}')" class="flex-1 px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition">Gerenciar Etapa</button>` : `<div class="flex-1 text-xs text-rose-300 font-medium">Bloqueada para manutenção</div>`}
-              ${doca.status !== 'Ocupada' ? `<button onclick="alternarManutencaoDoca('${doca.id}')" class="px-2.5 py-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-xs text-slate-400 hover:text-slate-200 transition">${doca.status === 'Manutencao' ? 'Liberar' : 'Manut.'}</button>` : ''}
+              ${doca.status === 'Livre' ? (readonly ? `<div class="flex-1 text-xs text-emerald-300 font-medium">Livre para operação</div>` : `<button onclick="abrirModalNovoPedido('${doca.patio === 'Patio 1 - Recebimento' ? 'Recebimento' : 'Expedicao'}')" class="flex-1 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 transition">Inserir Pedido</button>`) : doca.status === 'Ocupada' && pedido ? `<button onclick="setRota('${pedido.tipo === 'Recebimento' ? 'recebimento' : 'expedicao'}')" class="flex-1 px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition">${readonly ? 'Ver Operação' : 'Gerenciar Etapa'}</button>` : `<div class="flex-1 text-xs text-rose-300 font-medium">Bloqueada para manutenção</div>`}
+              ${!readonly && doca.status !== 'Ocupada' ? `<button onclick="alternarManutencaoDoca('${escapeJsAttr(doca.id)}')" class="px-2.5 py-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-xs text-slate-400 hover:text-slate-200 transition">${doca.status === 'Manutencao' ? 'Liberar' : 'Manut.'}</button>` : ''}
             </div>
           </div>
         `;
@@ -2574,6 +2824,7 @@
             `).join('')}
           </div>
 
+          ${readonly ? '' : `
           <div class="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-slate-900/70 border border-slate-800">
             <div>
               <h2 class="text-sm font-bold text-white">Ações Rápidas da Operação</h2>
@@ -2583,7 +2834,7 @@
               <button onclick="abrirModalNovoPedido('Recebimento')" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-bold transition">${iconSvg('plus', 'w-4 h-4')}<span>Novo Recebimento</span></button>
               <button onclick="abrirModalNovoPedido('Expedicao')" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 text-xs font-bold transition">${iconSvg('plus', 'w-4 h-4')}<span>Nova Expedição</span></button>
             </div>
-          </div>
+          </div>`}
 
           <div class="grid grid-cols-1 lg:grid-cols-4 gap-5 items-stretch">
             <div class="lg:col-span-1 flex flex-col space-y-3">
@@ -2606,6 +2857,7 @@
     }
 
     function renderCardPedidoOperacao(ped) {
+      const readonly = isVisualizador();
       const usuariosAtivos = getUsuariosAtivos();
       const doca = ped.docaId ? state.docas.find(d => d.id === ped.docaId) : null;
       const isRec = ped.tipo === 'Recebimento';
@@ -2621,7 +2873,6 @@
         { key: 'Carregamento Concluído', label: 'Carregamento Concluído', desc: 'Carga finalizada' },
         { key: 'Nota Fiscal Emitida', label: 'Nota Fiscal Emitida', desc: 'Informar a NF de saída' }
       ];
-      // converte as etapas antigas de pedidos já abertos
       const etapaExpNorm = ['NF-e Emitida — Pronto p/ Expedir', 'Nota Fiscal Emitida'].includes(ped.etapa)
         ? 'Nota Fiscal Emitida'
         : (['Liberar Carregamento', 'Carregamento Concluído'].includes(ped.etapa) ? 'Carregamento Concluído' : 'Em Carregamento');
@@ -2655,7 +2906,7 @@
               </div>
             </div>
             <div class="flex items-start gap-2 shrink-0">
-              <button type="button" onclick="excluirPedido('${ped.id}')" title="Excluir pedido" class="p-2 rounded-xl bg-slate-950/80 hover:bg-rose-950 border border-slate-700 hover:border-rose-500/50 text-slate-400 hover:text-rose-300 transition">${iconSvg('trash', 'w-4 h-4')}</button>
+              ${readonly ? '' : `<button type="button" onclick="excluirPedido('${escapeJsAttr(ped.id)}')" title="Excluir pedido" class="p-2 rounded-xl bg-slate-950/80 hover:bg-rose-950 border border-slate-700 hover:border-rose-500/50 text-slate-400 hover:text-rose-300 transition">${iconSvg('trash', 'w-4 h-4')}</button>`}
               <div class="rounded-xl border px-4 py-2 text-center ${doca ? 'bg-amber-400 border-amber-300 text-slate-950' : 'bg-slate-800 border-slate-700 text-slate-300'}">
                 <div class="text-[11px] font-semibold">Doca</div>
                 <div class="text-lg font-extrabold leading-tight">${doca ? escapeHtml(doca.codigo) : '—'}</div>
@@ -2678,12 +2929,12 @@
               ${etapasRecebimento.map((et, i) => {
                 const isCurrent = et.key === etapaAtualNorm;
                 const isDone = idxAtualRec > i;
-                const acao = et.key === 'Concluir Recebimento' ? `abrirConfirmacaoConclusaoRecebimento('${ped.id}')` : `avancarEtapaRecebimento('${ped.id}', '${et.key}')`;
+                const acao = readonly ? '' : (et.key === 'Concluir Recebimento' ? `abrirConfirmacaoConclusaoRecebimento('${escapeJsAttr(ped.id)}')` : `avancarEtapaRecebimento('${ped.id}', '${et.key}')`);
                 const bola = isDone ? 'bg-emerald-400 border-emerald-400 text-slate-950' : isCurrent ? 'bg-sky-400 border-sky-300 text-slate-950 ring-4 ring-sky-400/25' : 'bg-slate-900 border-slate-600 text-slate-400';
                 return `
                   <div class="relative flex-1 min-w-0">
                     ${i ? `<span class="absolute top-4 right-1/2 w-full h-0.5 ${idxAtualRec >= i ? 'bg-emerald-400' : 'bg-slate-700'}"></span>` : ''}
-                    <button type="button" onclick="${acao}" ${isCurrent ? 'aria-current="step"' : ''} class="relative z-10 w-full flex flex-col items-center text-center gap-1.5 rounded-lg pb-1 hover:bg-white/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400 transition">
+                    <button type="button" ${readonly ? 'disabled' : `onclick="${acao}"`} ${isCurrent ? 'aria-current="step"' : ''} class="relative z-10 w-full flex flex-col items-center text-center gap-1.5 rounded-lg pb-1 ${readonly ? '' : 'hover:bg-white/5'} focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400 transition">
                       <span class="w-8 h-8 rounded-full border-2 flex items-center justify-center text-xs font-extrabold ${bola}">${isDone ? '✓' : i + 1}</span>
                       <span class="text-xs font-bold leading-tight ${isCurrent ? 'text-white' : 'text-slate-300'}">${escapeHtml(et.label)}</span>
                       <span class="text-[11px] text-slate-500 leading-tight">${escapeHtml(et.desc)}</span>
@@ -2695,14 +2946,14 @@
             <div class="relative grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label for="resp-responsavelRecebimentoId-${ped.id}" class="block text-xs font-semibold mb-1.5 ${destRec ? 'text-sky-300' : 'text-slate-300'}">Responsável pelo recebimento</label>
-                <select id="resp-responsavelRecebimentoId-${ped.id}" onchange="atualizarResponsavelPedido('${ped.id}', 'responsavelRecebimentoId', this.value)" class="w-full bg-slate-950/70 border ${destRec ? 'border-sky-400 ring-2 ring-sky-400/40' : 'border-white/10 focus:border-sky-400'} rounded-xl px-3 py-2.5 text-sm text-slate-100 outline-none transition">
+                <select id="resp-responsavelRecebimentoId-${ped.id}" ${readonly ? 'disabled' : ''} onchange="atualizarResponsavelPedido('${ped.id}', 'responsavelRecebimentoId', this.value)" class="w-full bg-slate-950/70 border ${destRec ? 'border-sky-400 ring-2 ring-sky-400/40' : 'border-white/10 focus:border-sky-400'} rounded-xl px-3 py-2.5 text-sm text-slate-100 outline-none transition">
                   <option value="">Selecionar</option>
                   ${usuariosAtivos.map(u => `<option value="${escapeHtml(u.id)}" ${u.id === ped.responsavelRecebimentoId ? 'selected' : ''}>${escapeHtml(u.nome)}</option>`).join('')}
                 </select>
               </div>
               <div>
                 <label for="resp-responsavelConferenciaId-${ped.id}" class="block text-xs font-semibold mb-1.5 ${destConf ? 'text-amber-300' : 'text-slate-300'}">Responsável pela conferência</label>
-                <select id="resp-responsavelConferenciaId-${ped.id}" onchange="atualizarResponsavelPedido('${ped.id}', 'responsavelConferenciaId', this.value)" class="w-full bg-slate-950/70 border ${destConf ? 'border-amber-400 ring-2 ring-amber-400/40' : 'border-white/10 focus:border-sky-400'} rounded-xl px-3 py-2.5 text-sm text-slate-100 outline-none transition">
+                <select id="resp-responsavelConferenciaId-${ped.id}" ${readonly ? 'disabled' : ''} onchange="atualizarResponsavelPedido('${ped.id}', 'responsavelConferenciaId', this.value)" class="w-full bg-slate-950/70 border ${destConf ? 'border-amber-400 ring-2 ring-amber-400/40' : 'border-white/10 focus:border-sky-400'} rounded-xl px-3 py-2.5 text-sm text-slate-100 outline-none transition">
                   <option value="">Selecionar</option>
                   ${usuariosAtivos.map(u => `<option value="${escapeHtml(u.id)}" ${u.id === ped.responsavelConferenciaId ? 'selected' : ''}>${escapeHtml(u.nome)}</option>`).join('')}
                 </select>
@@ -2717,7 +2968,7 @@
                 return `
                   <div class="relative flex-1 min-w-0">
                     ${i ? `<span class="absolute top-4 right-1/2 w-full h-0.5 ${idxAtualExp >= i ? 'bg-emerald-400' : 'bg-slate-700'}"></span>` : ''}
-                    <button type="button" onclick="avancarEtapaExpedicao('${ped.id}', '${et.key}')" ${isCurrent ? 'aria-current="step"' : ''} class="relative z-10 w-full flex flex-col items-center text-center gap-1.5 rounded-lg pb-1 hover:bg-white/5 transition">
+                    <button type="button" ${readonly ? 'disabled' : `onclick="avancarEtapaExpedicao('${ped.id}', '${et.key}')"`} ${isCurrent ? 'aria-current="step"' : ''} class="relative z-10 w-full flex flex-col items-center text-center gap-1.5 rounded-lg pb-1 ${readonly ? '' : 'hover:bg-white/5'} transition">
                       <span class="w-8 h-8 rounded-full border-2 flex items-center justify-center text-xs font-extrabold ${bola}">${isDone ? '✓' : i + 1}</span>
                       <span class="text-xs font-bold leading-tight ${isCurrent ? 'text-white' : 'text-slate-300'}">${et.label}</span>
                       <span class="text-[11px] text-slate-500 leading-tight">${et.desc}</span>
@@ -2728,22 +2979,23 @@
 
             <div class="pt-3 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2">
               <span class="text-xs text-slate-400">${ped.nfSaida ? `NF: <strong class="text-slate-200">${escapeHtml(ped.nfSaida.numeroNfe)}</strong>` : 'Inclua a NF de Saída para liberar.'}</span>
+              ${readonly ? '' : `
               <button
                 type="button"
-                onclick="expedirELiberarVeiculo('${ped.id}')"
+                onclick="expedirELiberarVeiculo('${escapeJsAttr(ped.id)}')"
                 ${!ped.nfSaida ? 'disabled' : ''}
                 class="px-4 py-2 rounded-xl text-xs font-bold transition ${ped.nfSaida ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950' : 'bg-slate-800 text-slate-500 cursor-not-allowed'}"
               >
                 Expedir e Liberar Veículo
-              </button>
+              </button>`}
             </div>
           `}
         </div>
       `;
     }
 
-
     function excluirPedido(pedidoId) {
+      if (!exigirEscrita()) return;
       const ped = state.pedidos.find(p => p.id === pedidoId);
       if (!ped) return;
       state.ui.modalConfirmarExcluirPedidoId = pedidoId;
@@ -2751,6 +3003,7 @@
     }
 
     function confirmarExclusaoPedido() {
+      if (!exigirEscrita()) return;
       const pedidoId = state.ui.modalConfirmarExcluirPedidoId;
       state.ui.modalConfirmarExcluirPedidoId = null;
       if (!pedidoId) return;
@@ -2767,6 +3020,7 @@
     }
 
     function removerAguardandoRua(ruaId) {
+      if (!exigirEscrita()) return;
       const item = state.aguardandoRua.find(r => r.id === ruaId);
       if (!item) return;
       if (!confirm(`Remover veículo ${item.placa} da fila?`)) return;
@@ -2805,6 +3059,7 @@
     }
 
     function renderPainelPatio(filtro) {
+      const readonly = isVisualizador();
       const docas = state.docas.filter(d => d.patio.includes(filtro));
       const ocupante = d => state.pedidos.find(p => p.docaId === d.id && p.status === 'Em Operacao');
       const livres = docas.filter(d => !ocupante(d)).length;
@@ -2843,7 +3098,7 @@
           <section class="rounded-2xl bg-slate-900 border border-white/10 p-4">
             <div class="flex items-center justify-between gap-2 mb-3">
               <h3 class="text-sm font-bold text-white">Fila na rua (${state.aguardandoRua.length})</h3>
-              <button type="button" onclick="state.ui.modalNovaRuaOpen = true; render();" class="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-[11px] font-bold text-amber-300">+ Fila</button>
+              ${readonly ? '' : `<button type="button" onclick="state.ui.modalNovaRuaOpen = true; render();" class="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-[11px] font-bold text-amber-300">+ Fila</button>`}
             </div>
             ${state.aguardandoRua.length === 0 ? '<p class="text-xs text-slate-400">Nenhum veículo aguardando.</p>' : `
               <ul class="space-y-2">
@@ -2853,7 +3108,7 @@
                       <div class="font-mono font-bold text-white">${escapeHtml(v.placa)} <span class="ml-1 px-1.5 py-0.5 rounded text-[10px] border ${PRIORIDADES[getPrioridade(v)].cor}">${escapeHtml(getPrioridade(v))}</span></div>
                       <div class="text-slate-400 truncate">${escapeHtml(v.motorista)}</div>
                     </div>
-                    <button type="button" onclick="removerAguardandoRua('${v.id}')" title="Remover da fila" class="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-950 text-rose-400 shrink-0">${iconSvg('trash', 'w-3.5 h-3.5')}</button>
+                    ${readonly ? '' : `<button type="button" onclick="removerAguardandoRua('${escapeJsAttr(v.id)}')" title="Remover da fila" class="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-950 text-rose-400 shrink-0">${iconSvg('trash', 'w-3.5 h-3.5')}</button>`}
                   </li>`).join('')}
               </ul>`}
           </section>
@@ -2861,6 +3116,7 @@
     }
 
     function renderPedidosOperacao(filtroForcado = 'Expedicao') {
+      const readonly = isVisualizador();
       const pedidosEmOp = state.pedidos.filter(p => p.status === 'Em Operacao');
       const filtro = filtroForcado || 'Expedicao';
       const filtrados = pedidosEmOp.filter(p => p.tipo === filtro);
@@ -2868,15 +3124,18 @@
       return `
         <div class="space-y-5 mx-auto w-full ${filtrados.length < 2 ? 'max-w-[976px]' : ''}">
           <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-white/10">
-            <h2 class="text-base font-bold text-white">Operações ativas (${filtrados.length})</h2>
-            <button onclick="abrirModalNovoPedido('${filtro}')" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition">${iconSvg('plus', 'w-4 h-4')}<span>Inserir Pedido</span></button>
+            <div class="flex items-center gap-2.5">
+              <h2 class="text-base font-bold text-white">Operações ativas (${filtrados.length})</h2>
+              ${readonly ? '<span class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/35">Somente leitura</span>' : ''}
+            </div>
+            ${readonly ? '' : `<button onclick="abrirModalNovoPedido('${filtro}')" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition">${iconSvg('plus', 'w-4 h-4')}<span>Inserir Pedido</span></button>`}
           </div>
           <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-4 items-start">
           <div class="min-w-0">
           ${filtrados.length === 0 ? `
             <div class="p-10 rounded-2xl bg-slate-900/60 border border-dashed border-slate-800 text-center space-y-2">
               <div class="text-sm font-semibold text-slate-300">Nenhum pedido em operação nesta visão</div>
-              <p class="text-xs text-slate-500">Clique em "Inserir Pedido" para iniciar uma operação.</p>
+              <p class="text-xs text-slate-500">${readonly ? 'Acompanhe por aqui quando houver operações ativas.' : 'Clique em "Inserir Pedido" para iniciar uma operação.'}</p>
             </div>
           ` : `<div class="grid grid-cols-1 ${filtrados.length > 1 ? '2xl:grid-cols-2' : ''} gap-4 items-start">${filtrados.map(renderCardPedidoOperacao).join('')}</div>`}
           </div>
@@ -2887,15 +3146,16 @@
     }
 
     function renderExpedidos() {
+      const readonly = isVisualizador();
       const expedidos = state.pedidos.filter(p => p.status === 'Expedido');
       return `
         <div class="space-y-5">
-          <div><h2 class="text-base font-bold text-white">Veículos & Pedidos Expedidos (${expedidos.length})</h2></div>
+          <div class="flex items-center gap-2.5"><h2 class="text-base font-bold text-white">Veículos & Pedidos Expedidos (${expedidos.length})</h2>${readonly ? '<span class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/35">Somente leitura</span>' : ''}</div>
           ${expedidos.length === 0 ? `<div class="p-10 rounded-2xl bg-slate-900/60 border border-dashed border-slate-800 text-center text-sm text-slate-400">Nenhum veículo expedido ainda.</div>` : `
             <div class="overflow-x-auto rounded-2xl bg-slate-900 border border-slate-800">
               <table class="w-full text-left text-xs">
-                <thead class="bg-slate-950 text-slate-400 uppercase font-mono border-b border-slate-800"><tr><th class="px-4 py-3">Pedido</th><th class="px-4 py-3">Produto</th><th class="px-4 py-3">Placa</th><th class="px-4 py-3">Motorista</th><th class="px-4 py-3">NF / Lote</th><th class="px-4 py-3">Liberado Por</th><th class="px-4 py-3 text-right">Ações</th></tr></thead>
-                <tbody class="divide-y divide-slate-800/80">${expedidos.map(ped => `<tr><td class="px-4 py-3 font-mono font-bold text-amber-400">${escapeHtml(ped.codigo)}</td><td class="px-4 py-3 text-slate-200">${escapeHtml(ped.produto || '—')}</td><td class="px-4 py-3 font-mono font-bold text-white">${escapeHtml(ped.placa)}</td><td class="px-4 py-3 text-slate-200">${escapeHtml(ped.motorista)}</td><td class="px-4 py-3 font-mono text-emerald-300 font-bold">${ped.nfSaida ? `NF ${escapeHtml(ped.nfSaida.numeroNfe)}${ped.nfSaida.lote ? ` • Lote ${escapeHtml(ped.nfSaida.lote)}` : ''}` : '—'}</td><td class="px-4 py-3 text-slate-400">${escapeHtml(getNomeUsuario(ped.expedidoPorId))}</td><td class="px-4 py-3 text-right"><button type="button" onclick="excluirPedido('${ped.id}')" title="Excluir pedido" class="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-950 text-rose-400">${iconSvg('trash', 'w-3.5 h-3.5')}</button></td></tr>`).join('')}</tbody>
+                <thead class="bg-slate-950 text-slate-400 uppercase font-mono border-b border-slate-800"><tr><th class="px-4 py-3">Pedido</th><th class="px-4 py-3">Produto</th><th class="px-4 py-3">Placa</th><th class="px-4 py-3">Motorista</th><th class="px-4 py-3">NF / Lote</th><th class="px-4 py-3">Liberado Por</th>${readonly ? '' : '<th class="px-4 py-3 text-right">Ações</th>'}</tr></thead>
+                <tbody class="divide-y divide-slate-800/80">${expedidos.map(ped => `<tr><td class="px-4 py-3 font-mono font-bold text-amber-400">${escapeHtml(ped.codigo)}</td><td class="px-4 py-3 text-slate-200">${escapeHtml(ped.produto || '—')}</td><td class="px-4 py-3 font-mono font-bold text-white">${escapeHtml(ped.placa)}</td><td class="px-4 py-3 text-slate-200">${escapeHtml(ped.motorista)}</td><td class="px-4 py-3 font-mono text-emerald-300 font-bold">${ped.nfSaida ? `NF ${escapeHtml(ped.nfSaida.numeroNfe)}${ped.nfSaida.lote ? ` • Lote ${escapeHtml(ped.nfSaida.lote)}` : ''}` : '—'}</td><td class="px-4 py-3 text-slate-400">${escapeHtml(getNomeUsuario(ped.expedidoPorId))}</td>${readonly ? '' : `<td class="px-4 py-3 text-right"><button type="button" onclick="excluirPedido('${escapeJsAttr(ped.id)}')" title="Excluir pedido" class="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-950 text-rose-400">${iconSvg('trash', 'w-3.5 h-3.5')}</button></td>`}</tr>`).join('')}</tbody>
               </table>
             </div>
           `}
@@ -2904,6 +3164,7 @@
     }
 
     function renderPendencias() {
+      const readonly = isVisualizador();
       const filtro = state.ui.filtros.pendenciaStatus;
       const lista = state.pendencias.filter(p => (filtro === 'TODAS' ? true : p.status === filtro));
       return `
@@ -2914,16 +3175,16 @@
               <button onclick="state.ui.filtros.pendenciaStatus = 'Aberta'; render();" class="px-3 py-1.5 rounded-xl text-xs font-semibold ${filtro === 'Aberta' ? 'bg-rose-500 text-white font-bold' : 'bg-slate-900 text-slate-300 border border-slate-800'}">Abertas</button>
               <button onclick="state.ui.filtros.pendenciaStatus = 'Resolvida'; render();" class="px-3 py-1.5 rounded-xl text-xs font-semibold ${filtro === 'Resolvida' ? 'bg-emerald-500 text-slate-950 font-bold' : 'bg-slate-900 text-slate-300 border border-slate-800'}">Resolvidas</button>
             </div>
-            <button onclick="state.ui.modalNovaPendenciaOpen = true; render();" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 text-slate-950 text-xs font-bold">${iconSvg('plus', 'w-4 h-4')}<span>Nova Pendência</span></button>
+            ${readonly ? '<span class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/35">Somente leitura</span>' : `<button onclick="state.ui.modalNovaPendenciaOpen = true; render();" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 text-slate-950 text-xs font-bold">${iconSvg('plus', 'w-4 h-4')}<span>Nova Pendência</span></button>`}
           </div>
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             ${lista.map(p => `
               <div class="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-3">
                 <div class="flex items-start justify-between gap-2"><h3 class="text-sm font-bold text-white">${escapeHtml(p.titulo)}</h3><span class="px-2.5 py-1 rounded-full text-xs font-bold ${p.status === 'Aberta' ? 'bg-rose-500/15 text-rose-300' : 'bg-emerald-500/15 text-emerald-300'}">${escapeHtml(p.status)}</span></div>
-                <div class="flex justify-end gap-2">
-                  <button onclick="alternarStatusPendencia('${p.id}')" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-500 text-slate-950">${p.status === 'Aberta' ? 'Resolver' : 'Reabrir'}</button>
-                  <button onclick="removerPendencia('${p.id}')" class="p-1.5 rounded-xl bg-slate-800 text-rose-400">${iconSvg('trash', 'w-4 h-4')}</button>
-                </div>
+                ${readonly ? '' : `<div class="flex justify-end gap-2">
+                  <button onclick="alternarStatusPendencia('${escapeJsAttr(p.id)}')" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-500 text-slate-950">${p.status === 'Aberta' ? 'Resolver' : 'Reabrir'}</button>
+                  <button onclick="removerPendencia('${escapeJsAttr(p.id)}')" class="p-1.5 rounded-xl bg-slate-800 text-rose-400">${iconSvg('trash', 'w-4 h-4')}</button>
+                </div>`}
               </div>
             `).join('')}
           </div>
@@ -2932,17 +3193,18 @@
     }
 
     function renderProgramacoes() {
+      const readonly = isVisualizador();
       const conteudoTabela = state.programacoes.length === 0
         ? `<div class="p-12 rounded-2xl bg-slate-900/60 border border-dashed border-slate-800 text-center text-sm text-slate-400">Nenhuma programação agendada.</div>`
-        : `<div id="tv-scroll-container" class="overflow-x-auto rounded-2xl bg-slate-900 border border-slate-800"><table class="w-full text-left text-xs"><thead class="bg-slate-950 text-amber-400 uppercase font-mono border-b border-slate-800"><tr><th class="px-4 py-3.5">Janela</th><th class="px-4 py-3.5">Operação</th><th class="px-4 py-3.5">Fornecedor</th><th class="px-4 py-3.5">Pedido</th><th class="px-4 py-3.5">Placa</th><th class="px-4 py-3.5">Status</th></tr></thead><tbody class="divide-y divide-slate-800/80">${state.programacoes.map(prog => `<tr><td class="px-4 py-3.5 font-mono text-white">${escapeHtml(prog.janela)}</td><td class="px-4 py-3.5 text-sky-300">${escapeHtml(prog.tipo)}</td><td class="px-4 py-3.5 text-white">${escapeHtml(prog.fornecedor)}</td><td class="px-4 py-3.5 font-mono text-amber-300">${escapeHtml(prog.numeroPedido)}</td><td class="px-4 py-3.5 font-mono text-white">${escapeHtml(prog.placaPrevista)}</td><td class="px-4 py-3.5 text-emerald-300">${escapeHtml(prog.status)}</td></tr>`).join('')}</tbody></table></div>`;
+        : `<div id="tv-scroll-container" class="overflow-x-auto rounded-2xl bg-slate-900 border border-slate-800"><table class="w-full text-left text-xs"><thead class="bg-slate-950 text-amber-400 uppercase font-mono border-b border-slate-800"><tr><th class="px-4 py-3.5">Período / Janela</th><th class="px-4 py-3.5">Operação</th><th class="px-4 py-3.5">Fornecedor</th><th class="px-4 py-3.5">Produto</th><th class="px-4 py-3.5">Pedido</th><th class="px-4 py-3.5">Placa</th><th class="px-4 py-3.5">Status</th></tr></thead><tbody class="divide-y divide-slate-800/80">${state.programacoes.map(prog => `<tr><td class="px-4 py-3.5 font-mono text-white whitespace-nowrap">${escapeHtml(prog.janela)}</td><td class="px-4 py-3.5 text-sky-300">${escapeHtml(prog.tipo)}</td><td class="px-4 py-3.5 text-white">${escapeHtml(prog.fornecedor)}</td><td class="px-4 py-3.5 text-slate-200">${escapeHtml(prog.produto || '—')}</td><td class="px-4 py-3.5 font-mono text-amber-300">${escapeHtml(prog.numeroPedido)}</td><td class="px-4 py-3.5 font-mono text-white">${escapeHtml(prog.placaPrevista)}</td><td class="px-4 py-3.5 text-emerald-300">${escapeHtml(prog.status)}</td></tr>`).join('')}</tbody></table></div>`;
 
       return `
         <div class="space-y-5">
           <div class="flex flex-wrap items-center justify-between gap-3">
-            <h2 class="text-base font-bold text-white">Programações & Janelas (${state.programacoes.length})</h2>
+            <div class="flex items-center gap-2.5"><h2 class="text-base font-bold text-white">Programações & Janelas (${state.programacoes.length})</h2>${readonly ? '<span class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/35">Somente leitura</span>' : ''}</div>
             <div class="flex gap-2">
-              <button onclick="toggleTvMode()" class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-slate-900 text-amber-300 border border-amber-500/40 text-xs font-bold">${iconSvg('tv', 'w-4 h-4')}<span>Modo TV LED</span></button>
-              <button onclick="state.ui.modalNovaProgramacaoOpen = true; render();" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 text-slate-950 text-xs font-bold">${iconSvg('plus', 'w-4 h-4')}<span>Nova Programação</span></button>
+              <button type="button" onclick="toggleTvMode()" class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-slate-900 text-amber-300 border border-amber-500/40 text-xs font-bold">${iconSvg('tv', 'w-4 h-4')}<span>Modo TV LED</span></button>
+              ${readonly ? '' : `<button type="button" onclick="state.ui.modalNovaProgramacaoOpen = true; render();" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 text-slate-950 text-xs font-bold">${iconSvg('plus', 'w-4 h-4')}<span>Nova Programação</span></button>`}
             </div>
           </div>
           ${conteudoTabela}
@@ -2986,6 +3248,11 @@
                   <input type="text" name="matricula" required value="${escapeHtml(form.matricula)}" placeholder="Matrícula" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white" />
                   <select name="turno" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white">${['T1', 'T2', 'T3', 'ADM'].map(t => `<option value="${t}" ${form.turno === t ? 'selected' : ''}>${t}</option>`).join('')}</select>
                 </div>
+                <select name="perfil" aria-label="Perfil de Acesso" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white">
+                  ${form.matricula === '0000'
+                    ? '<option value="Administrador" selected>Administrador</option>'
+                    : `<option value="Operador" ${form.perfil !== 'Visualizador' ? 'selected' : ''}>Operador</option><option value="Visualizador" ${form.perfil === 'Visualizador' ? 'selected' : ''}>Visualizador (somente leitura)</option>`}
+                </select>
                 <input type="email" name="email" required value="${escapeHtml(form.email || '')}" placeholder="E-mail do funcionário (envio automático)" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
                 <input type="text" name="cargo" value="${escapeHtml(form.cargo)}" placeholder="Cargo" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
                 <label class="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" name="ativo" ${form.ativo ? 'checked' : ''} /><span>Ativo</span></label>
@@ -2995,7 +3262,7 @@
             <div class="lg:col-span-8 p-4 sm:p-5 rounded-2xl bg-slate-900 border border-slate-800 overflow-x-auto">
               <table class="w-full text-left text-xs">
                 <thead class="bg-slate-950 text-slate-400 uppercase font-mono border-b border-slate-800"><tr><th class="px-3 py-2.5">Matrícula</th><th class="px-3 py-2.5">Nome</th><th class="px-3 py-2.5">Turno</th><th class="px-3 py-2.5">Perfil</th><th class="px-3 py-2.5">E-mail</th><th class="px-3 py-2.5">Agora</th><th class="px-3 py-2.5 text-right">Ações</th></tr></thead>
-                <tbody class="divide-y divide-slate-800/80">${state.usuarios.map(u => `<tr><td class="px-3 py-2.5 font-mono text-amber-400">${escapeHtml(u.matricula)}</td><td class="px-3 py-2.5 text-white font-semibold">${escapeHtml(u.nome)}</td><td class="px-3 py-2.5 font-mono">${escapeHtml(u.turno)}</td><td class="px-3 py-2.5">${escapeHtml(u.perfil)}</td><td class="px-3 py-2.5 text-slate-300">${escapeHtml(u.email || '—')}</td><td class="px-3 py-2.5 whitespace-nowrap" data-online="${escapeHtml(u.id)}">${statusOnline(u)}</td><td class="px-3 py-2.5 text-right space-x-1">${u.email ? `<button type="button" onclick="reenviarCredenciaisUsuario('${u.id}')" title="Reenviar credenciais por e-mail" class="px-2 py-1 rounded bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold">Reenviar</button>` : ''}<button onclick="editarUsuario('${u.id}')" title="Editar usuário" class="p-1.5 rounded bg-slate-800 text-sky-300">${iconSvg('edit', 'w-3.5 h-3.5')}</button>${u.matricula !== '0000' ? `<button onclick="excluirUsuario('${u.id}')" title="Excluir usuário" class="p-1.5 rounded bg-slate-800 text-rose-400">${iconSvg('trash', 'w-3.5 h-3.5')}</button>` : ''}</td></tr>`).join('')}</tbody>
+                <tbody class="divide-y divide-slate-800/80">${state.usuarios.map(u => `<tr><td class="px-3 py-2.5 font-mono text-amber-400">${escapeHtml(u.matricula)}</td><td class="px-3 py-2.5 text-white font-semibold">${escapeHtml(u.nome)}</td><td class="px-3 py-2.5 font-mono">${escapeHtml(u.turno)}</td><td class="px-3 py-2.5">${escapeHtml(u.perfil)}</td><td class="px-3 py-2.5 text-slate-300">${escapeHtml(u.email || '—')}</td><td class="px-3 py-2.5 whitespace-nowrap" data-online="${escapeHtml(u.id)}">${statusOnline(u)}</td><td class="px-3 py-2.5 text-right space-x-1">${u.email ? `<button type="button" onclick="reenviarCredenciaisUsuario('${escapeJsAttr(u.id)}')" title="Reenviar credenciais por e-mail" class="px-2 py-1 rounded bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold">Reenviar</button>` : ''}<button onclick="editarUsuario('${escapeJsAttr(u.id)}')" title="Editar usuário" class="p-1.5 rounded bg-slate-800 text-sky-300">${iconSvg('edit', 'w-3.5 h-3.5')}</button>${u.matricula !== '0000' ? `<button onclick="excluirUsuario('${escapeJsAttr(u.id)}')" title="Excluir usuário" class="p-1.5 rounded bg-slate-800 text-rose-400">${iconSvg('trash', 'w-3.5 h-3.5')}</button>` : ''}</td></tr>`).join('')}</tbody>
               </table>
             </div>
           </div>
@@ -3004,6 +3271,7 @@
     }
 
     function renderModals() {
+      if (isVisualizador()) return '';
       const docasLivres = state.docas.filter(d => d.status === 'Livre');
       let html = '';
 
@@ -3069,68 +3337,34 @@
               <form onsubmit="criarPedidoDireto(event)" class="space-y-3">
                 <div class="grid grid-cols-2 gap-3">
                   <select name="tipo" onchange="state.ui.novoPedidoTipoForm = this.value; render();" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white">
-                    <option value="Recebimento" ${isRecModal ? 'selected' : ''}>Recebimento</option>
-                    <option value="Expedicao" ${!isRecModal ? 'selected' : ''}>Expedição</option>
+                    <option value="Expedicao" ${tipoAtual === 'Expedicao' ? 'selected' : ''}>Expedição</option>
+                    <option value="Recebimento" ${tipoAtual === 'Recebimento' ? 'selected' : ''}>Recebimento</option>
                   </select>
-                  <select name="docaId" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white">
-                    <option value="">-- Sem Doca --</option>
-                    ${state.docas.filter(d => isRecModal ? d.patio.includes('Recebimento') && d.status !== 'Manutencao' : d.patio.includes('Expedicao') && d.status === 'Livre').map(d => `<option value="${escapeHtml(d.id)}" ${isRecModal ? 'selected' : ''}>${escapeHtml(d.codigo)}</option>`).join('')}
+                  <select name="docaId" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white">
+                    <option value="">Sem doca</option>
+                    ${docasLivres.map(d => `<option value="${d.id}">${escapeHtml(d.codigo)}</option>`).join('')}
                   </select>
                 </div>
-
-                <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
-                  ${isRecModal ? `<input type="text" name="produto" required placeholder="Nome do Produto" class="sm:col-span-6 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />` : ''}
-                  ${isRecModal ? `<input type="number" min="0" step="any" name="quantidade" required placeholder="Quantidade" class="sm:col-span-3 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white" />` : ''}
-                  <input type="text" name="placa" required placeholder="PLACA" class="${isRecModal ? 'sm:col-span-3' : 'sm:col-span-12'} bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono uppercase text-white" />
+                ${isRecModal ? `
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <input type="text" name="produto" placeholder="Produto" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
+                  <input type="text" name="quantidade" placeholder="Quantidade" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white" />
                 </div>
-
-                <div class="grid grid-cols-3 gap-3">
-                  <input type="text" name="motorista" required placeholder="Motorista" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
-                  <input type="text" name="transportadora" placeholder="Transportadora" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
-                  <input type="text" name="empresa" placeholder="Nome da Empresa" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
-                </div>
-
+                <input type="text" name="empresa" placeholder="Empresa" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />` : ''}
                 <div class="grid grid-cols-2 gap-3">
-                  ${isRecModal ? `<input type="text" name="nf" placeholder="NF" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white" />` : ''}
-                  ${isRecModal ? `<input type="text" name="lote" placeholder="Lote" class="bg-slate-950 border border-amber-500/40 rounded-xl px-3 py-2 text-xs font-mono text-amber-300" />` : ''}
+                  <input type="text" name="placa" required placeholder="Placa" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono uppercase text-white" />
+                  <input type="text" name="motorista" required placeholder="Motorista" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
                 </div>
-
+                <input type="text" name="transportadora" placeholder="Transportadora" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
+                <div class="grid grid-cols-2 gap-3">
+                  <input type="text" name="nf" placeholder="Nota Fiscal (NF-e)" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white" />
+                  <input type="text" name="lote" placeholder="Lote" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white" />
+                </div>
                 <div class="flex justify-end gap-2 pt-2">
                   <button type="button" onclick="state.ui.modalNovoPedidoOpen = false; render();" class="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300">Cancelar</button>
-                  <button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 text-slate-950">Criar Pedido</button>
-                  ${isRecModal ? '<button type="submit" value="outro" class="px-4 py-2 rounded-xl text-xs font-bold border border-amber-500 text-amber-300">Criar e incluir outro</button>' : ''}
+                  <button type="submit" value="outro" class="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/40">Salvar e adicionar outro</button>
+                  <button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 text-slate-950">Salvar</button>
                 </div>
-              </form>
-            </div>
-          </div>
-        `;
-      }
-
-      if (state.ui.modalNovaRuaOpen) {
-        html += `
-          <div class="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
-            <div class="w-full max-w-lg bg-slate-900 border border-slate-700 rounded-2xl p-5 space-y-4">
-              <h3 class="text-base font-bold text-white">Adicionar Veículo na Fila</h3>
-              <form onsubmit="adicionarAguardandoRua(event)" class="space-y-3">
-                <div class="grid grid-cols-2 gap-3"><input type="text" name="placa" required placeholder="Placa" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono uppercase text-white" /><select name="patioDestino" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"><option value="Patio 1 - Recebimento">Patio 1 - Recebimento</option><option value="Patio 2 - Expedicao">Patio 2 - Expedicao</option></select></div>
-                <div class="grid grid-cols-2 gap-3"><input type="text" name="motorista" required placeholder="Motorista" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" /><input type="text" name="transportadora" placeholder="Transportadora" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" /></div>
-                <div class="grid grid-cols-2 gap-3"><select name="prioridade" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white">${opcoesPrioridade('P3')}</select></div>
-                <div class="flex justify-end gap-2"><button type="button" onclick="state.ui.modalNovaRuaOpen = false; render();" class="px-4 py-2 rounded-xl text-xs bg-slate-800 text-slate-300">Cancelar</button><button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 text-slate-950">Adicionar</button></div>
-              </form>
-            </div>
-          </div>
-        `;
-      }
-
-      if (state.ui.modalBriefingOpen) {
-        html += `
-          <div class="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
-            <div class="w-full max-w-lg bg-slate-900 border border-slate-700 rounded-2xl p-5 space-y-4">
-              <h3 class="text-base font-bold text-white">Pendências Herdadas</h3>
-              <form onsubmit="salvarBriefing(event)" class="space-y-3">
-                <select name="turnoAtivo" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white">${['T1', 'T2', 'T3'].map(t => `<option value="${t}" ${state.sessao.turnoAtivo === t ? 'selected' : ''}>${t}</option>`).join('')}</select>
-                <textarea name="briefingTurno" rows="4" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white">${escapeHtml(state.sessao.briefingTurno)}</textarea>
-                <div class="flex justify-end gap-2"><button type="button" onclick="state.ui.modalBriefingOpen = false; render();" class="px-4 py-2 rounded-xl text-xs bg-slate-800 text-slate-300">Cancelar</button><button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 text-slate-950">Salvar</button></div>
               </form>
             </div>
           </div>
@@ -3141,12 +3375,21 @@
         const ped = state.pedidos.find(p => p.id === state.ui.modalNfSaidaPedidoId);
         if (ped) {
           html += `
-            <div class="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
-              <div class="w-full max-w-lg bg-slate-900 border border-amber-500/40 rounded-2xl p-5 space-y-4">
-                <h3 class="text-base font-bold text-white">Incluir NF de Saída • ${escapeHtml(ped.codigo)}</h3>
+            <div class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+              <div class="w-full max-w-md bg-slate-900 border border-slate-700 rounded-2xl p-5 space-y-4 shadow-2xl">
+                <h3 class="text-base font-bold text-white">NF de Saída • ${escapeHtml(ped.codigo)}</h3>
                 <form onsubmit="salvarNfSaida(event)" class="space-y-3">
-                  <input type="text" name="numeroNfe" required placeholder="Número da nota fiscal" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white" /><input type="text" name="produto" required value="${escapeHtml(ped.produto || '')}" placeholder="Produto" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" /><input type="text" name="lote" required value="${escapeHtml((ped.nfSaida && ped.nfSaida.lote) || '')}" placeholder="Lote" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
-                  <div class="flex justify-end gap-2"><button type="button" onclick="state.ui.modalNfSaidaPedidoId = null; render();" class="px-4 py-2 rounded-xl text-xs bg-slate-800 text-slate-300">Cancelar</button><button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 text-slate-950">Incluir NF</button></div>
+                  <input type="text" name="numeroNfe" required value="${escapeHtml(ped.nfSaida ? ped.nfSaida.numeroNfe : '')}" placeholder="Número da NF-e" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white" />
+                  <input type="text" name="lote" value="${escapeHtml(ped.nfSaida ? ped.nfSaida.lote : '')}" placeholder="Lote" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white" />
+                  <input type="text" name="produto" value="${escapeHtml(ped.produto || '')}" placeholder="Produto" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
+                  <div class="grid grid-cols-2 gap-3">
+                    <input type="text" name="pesoBruto" value="${escapeHtml(ped.nfSaida ? ped.nfSaida.pesoBruto : '0 kg')}" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white" />
+                    <input type="text" name="valorNota" value="${escapeHtml(ped.nfSaida ? ped.nfSaida.valorNota : 'R$ 0,00')}" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white" />
+                  </div>
+                  <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="state.ui.modalNfSaidaPedidoId = null; render();" class="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300">Cancelar</button>
+                    <button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 text-slate-950">Salvar NF-e</button>
+                  </div>
                 </form>
               </div>
             </div>
@@ -3154,14 +3397,41 @@
         }
       }
 
+      if (state.ui.modalNovaRuaOpen) {
+        html += `
+          <div class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+            <div class="w-full max-w-md bg-slate-900 border border-slate-700 rounded-2xl p-5 space-y-4 shadow-2xl">
+              <h3 class="text-base font-bold text-white">Adicionar Veículo na Fila</h3>
+              <form onsubmit="adicionarAguardandoRua(event)" class="space-y-3">
+                <input type="text" name="placa" required placeholder="Placa" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono uppercase text-white" />
+                <input type="text" name="motorista" required placeholder="Motorista" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
+                <input type="text" name="transportadora" placeholder="Transportadora" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
+                <div class="grid grid-cols-2 gap-3">
+                  <select name="patioDestino" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"><option value="Patio 2 - Expedicao">Pátio 2 - Expedição</option><option value="Patio 1 - Recebimento">Pátio 1 - Recebimento</option></select>
+                  <select name="prioridade" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white">${opcoesPrioridade('P3')}</select>
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                  <button type="button" onclick="state.ui.modalNovaRuaOpen = false; render();" class="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300">Cancelar</button>
+                  <button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 text-slate-950">Adicionar</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        `;
+      }
+
       if (state.ui.modalNovaPendenciaOpen) {
         html += `
-          <div class="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
-            <div class="w-full max-w-md bg-slate-900 border border-slate-700 rounded-2xl p-5 space-y-4">
+          <div class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+            <div class="w-full max-w-md bg-slate-900 border border-slate-700 rounded-2xl p-5 space-y-4 shadow-2xl">
               <h3 class="text-base font-bold text-white">Nova Pendência</h3>
               <form onsubmit="adicionarPendencia(event)" class="space-y-3">
-                <input type="text" name="titulo" required placeholder="Título" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
-                <div class="flex justify-end gap-2"><button type="button" onclick="state.ui.modalNovaPendenciaOpen = false; render();" class="px-4 py-2 rounded-xl text-xs bg-slate-800 text-slate-300">Cancelar</button><button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 text-slate-950">Salvar</button></div>
+                <input type="text" name="titulo" required placeholder="Título da pendência" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
+                <textarea name="descricao" rows="2" placeholder="Detalhes" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"></textarea>
+                <div class="flex justify-end gap-2 pt-2">
+                  <button type="button" onclick="state.ui.modalNovaPendenciaOpen = false; render();" class="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300">Cancelar</button>
+                  <button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 text-slate-950">Registrar</button>
+                </div>
               </form>
             </div>
           </div>
@@ -3169,77 +3439,139 @@
       }
 
       if (state.ui.modalNovaProgramacaoOpen) {
+        const hojeIso = new Date().toISOString().slice(0, 10);
         html += `
-          <div class="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
-            <div class="w-full max-w-md bg-slate-900 border border-slate-700 rounded-2xl p-5 space-y-4">
-              <h3 class="text-base font-bold text-white">Nova Programação</h3>
+          <div class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+            <div class="w-full max-w-lg bg-slate-900 border border-slate-700 rounded-2xl p-5 space-y-4 shadow-2xl">
+              <div class="flex items-center justify-between">
+                <h3 class="text-base font-bold text-white">Nova Programação</h3>
+                <button type="button" onclick="state.ui.modalNovaProgramacaoOpen = false; render();" class="p-1.5 rounded-lg text-slate-400 hover:text-white">${iconSvg('close', 'w-5 h-5')}</button>
+              </div>
               <form onsubmit="adicionarProgramacao(event)" class="space-y-3">
-                <input type="text" name="fornecedor" required placeholder="Fornecedor / Cliente" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
-                <div class="grid grid-cols-2 gap-2"><input type="text" name="janela" placeholder="Janela" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" /><select name="tipo" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"><option value="Recebimento">Recebimento</option><option value="Expedicao">Expedição</option></select></div>
-                <div class="flex justify-end gap-2"><button type="button" onclick="state.ui.modalNovaProgramacaoOpen = false; render();" class="px-4 py-2 rounded-xl text-xs bg-slate-800 text-slate-300">Cancelar</button><button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 text-slate-950">Salvar</button></div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label class="block text-[11px] font-semibold text-slate-400 mb-1">Data inicial (De)</label>
+                    <input type="date" name="dataInicio" value="${hojeIso}" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white" />
+                  </div>
+                  <div>
+                    <label class="block text-[11px] font-semibold text-slate-400 mb-1">Data final (Até)</label>
+                    <input type="date" name="dataFim" value="${hojeIso}" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white" />
+                  </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label class="block text-[11px] font-semibold text-slate-400 mb-1">Operação</label>
+                    <select name="tipo" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white">
+                      <option value="Recebimento">Recebimento</option>
+                      <option value="Expedicao">Expedição</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="block text-[11px] font-semibold text-slate-400 mb-1">Placa prevista</label>
+                    <input type="text" name="placaPrevista" placeholder="Ex.: ABC1D23" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono uppercase text-white" />
+                  </div>
+                </div>
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-400 mb-1">Fornecedor / Cliente *</label>
+                  <input type="text" name="fornecedor" required placeholder="Nome do fornecedor ou cliente" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-400 mb-1">Produto</label>
+                  <input type="text" name="produto" placeholder="Descrição do produto" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                  <button type="button" onclick="state.ui.modalNovaProgramacaoOpen = false; render();" class="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300">Cancelar</button>
+                  <button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 text-slate-950">Salvar</button>
+                </div>
               </form>
             </div>
           </div>
         `;
       }
 
-      html += renderModalPassagem();
+      if (state.ui.modalBriefingOpen) {
+        html += `
+          <div class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+            <div class="w-full max-w-md bg-slate-900 border border-slate-700 rounded-2xl p-5 space-y-4 shadow-2xl">
+              <h3 class="text-base font-bold text-white">Pendências Herdadas do Turno</h3>
+              <form onsubmit="salvarBriefing(event)" class="space-y-3">
+                <select name="turnoAtivo" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white">${['T1', 'T2', 'T3'].map(t => `<option value="${t}" ${state.sessao.turnoAtivo === t ? 'selected' : ''}>Turno ${t}</option>`).join('')}</select>
+                <textarea name="briefingTurno" rows="4" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white">${escapeHtml(state.sessao.briefingTurno)}</textarea>
+                <div class="flex justify-end gap-2 pt-2">
+                  <button type="button" onclick="state.ui.modalBriefingOpen = false; render();" class="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300">Cancelar</button>
+                  <button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 text-slate-950">Salvar</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        `;
+      }
+
       return html;
     }
 
     function renderToast() {
       const t = state.ui.toast;
       if (!t) return '';
-      const styles = { success: 'bg-emerald-950/95 border-emerald-500/60 text-emerald-200', error: 'bg-rose-950/95 border-rose-500/60 text-rose-200', info: 'bg-slate-900/95 border-amber-500/50 text-slate-100' };
-      return `<div class="fixed bottom-4 right-4 z-50 max-w-sm px-4 py-3 rounded-2xl border shadow-2xl text-xs font-semibold flex items-center gap-2.5 ${styles[t.type] || styles.info}"><span class="w-2 h-2 rounded-full ${t.type === 'success' ? 'bg-emerald-400' : t.type === 'error' ? 'bg-rose-400' : 'bg-amber-400'}"></span><span>${escapeHtml(t.message)}</span></div>`;
+      const styles = { success: 'bg-emerald-950/95 border-emerald-500/50 text-emerald-200', error: 'bg-rose-950/95 border-rose-500/50 text-rose-200', info: 'bg-slate-900/95 border-sky-500/50 text-sky-200' };
+      return `<div class="fixed bottom-4 right-4 z-50 max-w-sm px-4 py-3 rounded-2xl border shadow-2xl text-xs font-semibold ${styles[t.type] || styles.info}">${escapeHtml(t.message)}</div>`;
     }
 
     function render() {
-      const app = document.getElementById('app');
-      if (!app) return;
+      const root = document.getElementById('app');
+      if (!root) return;
 
       if (!state.ui.autenticado) {
-        app.innerHTML = `${renderTelaLogin()}${renderToast()}`;
+        gerenciarAutoScrollTv();
+        root.innerHTML = renderTelaLogin() + renderToast();
         return;
       }
 
-      if (state.ui.rotaAtiva === 'admin-usuarios' && !isAdmin()) state.ui.rotaAtiva = 'visao-geral';
-
-      let mainContent = '';
-      switch (state.ui.rotaAtiva) {
-        case 'visao-geral': mainContent = renderVisaoGeral(); break;
-        case 'recebimento': mainContent = renderPedidosOperacao('Recebimento'); break;
-        case 'expedicao': mainContent = renderPedidosOperacao('Expedicao'); break;
-        case 'estoque': mainContent = renderEstoque(); break;
-        case 'expedidos': mainContent = renderExpedidos(); break;
-        case 'pendencias': mainContent = renderPendencias(); break;
-        case 'programacoes': mainContent = renderProgramacoes(); break;
-        case 'funcionarios': mainContent = renderFuncionarios(); break;
-        case 'admin-usuarios': mainContent = renderAdminUsuarios(); break;
-        default: mainContent = renderVisaoGeral();
+      if (isVisualizador() && ['funcionarios', 'admin-usuarios'].includes(state.ui.rotaAtiva)) {
+        state.ui.rotaAtiva = 'visao-geral';
+      }
+      if (!isAdmin() && state.ui.rotaAtiva === 'admin-usuarios') {
+        state.ui.rotaAtiva = 'visao-geral';
       }
 
-      app.innerHTML = `
+      let conteudoRota = '';
+      switch (state.ui.rotaAtiva) {
+        case 'visao-geral': conteudoRota = renderVisaoGeral(); break;
+        case 'recebimento': conteudoRota = renderPedidosOperacao('Recebimento'); break;
+        case 'expedicao': conteudoRota = renderPedidosOperacao('Expedicao'); break;
+        case 'estoque': conteudoRota = renderEstoque(); break;
+        case 'expedidos': conteudoRota = renderExpedidos(); break;
+        case 'pendencias': conteudoRota = renderPendencias(); break;
+        case 'programacoes': conteudoRota = renderProgramacoes(); break;
+        case 'funcionarios': conteudoRota = renderFuncionarios(); break;
+        case 'admin-usuarios': conteudoRota = renderAdminUsuarios(); break;
+        default: conteudoRota = renderVisaoGeral();
+      }
+
+      root.innerHTML = `
         <div class="min-h-screen flex bg-slate-950 text-slate-100">
-          <aside class="hidden lg:block lg:w-72 xl:w-80 shrink-0 sticky top-0 h-screen">${renderSidebarContent()}</aside>
-          ${state.ui.mobileMenuOpen ? `<div class="fixed inset-0 z-40 lg:hidden flex"><div onclick="state.ui.mobileMenuOpen = false; render();" class="fixed inset-0 bg-black/70 backdrop-blur-sm"></div><div class="relative w-80 max-w-[85vw] h-full z-50 shadow-2xl">${renderSidebarContent()}</div></div>` : ''}
-          <div class="flex-1 flex flex-col min-w-0">${renderTopbar()}<main class="flex-1 p-4 sm:p-6 max-w-[1600px] w-full mx-auto">${mainContent}</main></div>
+          <aside class="hidden lg:block w-72 shrink-0 sticky top-0 h-screen">${renderSidebarContent()}</aside>
+          ${state.ui.mobileMenuOpen ? `<div class="fixed inset-0 z-40 lg:hidden flex"><div onclick="state.ui.mobileMenuOpen = false; render();" class="fixed inset-0 bg-black/70 backdrop-blur-sm"></div><div class="relative w-72 max-w-[85vw] h-full z-10">${renderSidebarContent()}</div></div>` : ''}
+          <div class="flex-1 min-w-0 flex flex-col">${renderTopbar()}<main class="flex-1 p-4 sm:p-6 max-w-[1600px] w-full mx-auto">${renderAvisoEspaco()}${conteudoRota}</main></div>
         </div>
+        ${renderModoTvOverlay()}
         ${renderModals()}
+        ${renderModalPassagem()}
         ${renderToast()}
       `;
+
+      gerenciarAutoScrollTv();
     }
 
-    document.addEventListener('pointermove', (e) => {
-      const c = e.target.closest?.('#app main .rounded-2xl');
-      if (!c) return;
-      const r = c.getBoundingClientRect();
-      c.style.setProperty('--x', (e.clientX - r.left) + 'px');
-      c.style.setProperty('--y', (e.clientY - r.top) + 'px');
-    }, { passive: true });
+    document.addEventListener('pointermove', e => {
+      const card = e.target.closest('#app main .rounded-2xl');
+      if (!card) return;
+      const r = card.getBoundingClientRect();
+      card.style.setProperty('--x', `${e.clientX - r.left}px`);
+      card.style.setProperty('--y', `${e.clientY - r.top}px`);
+    });
 
     render();
-    atualizarPresenca();
     if (getDriveApiUrl()) {
       sincronizarDoDrive(true);
     }
