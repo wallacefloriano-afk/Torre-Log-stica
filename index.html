@@ -255,6 +255,27 @@
     @media (prefers-reduced-transparency: reduce) {
       #app header.sticky, #app .marca-vidro { background-color: #0f172a; -webkit-backdrop-filter: none; backdrop-filter: none; }
     }
+    /* Barra fina: cabeçalho e marca na mesma linha */
+    #app header.sticky { padding-top: calc(.375rem + env(safe-area-inset-top, 0px)); padding-bottom: .375rem; border-radius: 1.1rem; }
+    #app header.sticky button { min-height: 34px; }
+    #app .marca-vidro { padding: .375rem .625rem; border-radius: 1.1rem; }
+    #app .marca-vidro .marca-icone { width: 2.25rem; height: 2.25rem; }
+    @media (min-width: 1024px) and (max-width: 1279px) {
+      #app header.sticky button { padding-left: .6rem; padding-right: .6rem; font-size: .7rem; }
+    }
+    @media (min-width: 1024px) {
+      #app header.sticky, #app .marca-vidro { box-sizing: border-box; height: 3.75rem; margin-top: .5rem; }
+      #app header.sticky { display: flex; align-items: center; }
+      #app header.sticky > div { width: 100%; }
+      #app header.sticky h1 { font-size: 1.05rem; line-height: 1.35rem; }
+      #app header.sticky p { margin-top: 0; line-height: 1.1rem; }
+      #app header.sticky > div, #app header.sticky > div > div { flex-wrap: nowrap; }
+      #app header.sticky > div > div:first-child, #app header.sticky > div > div:first-child > div { min-width: 0; }
+      #app header.sticky > div > div:last-child { flex-shrink: 0; }
+      #app header.sticky h1, #app header.sticky p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      #app header.sticky p { display: block; }
+      #app header.sticky button { white-space: nowrap; }
+    }
   </style>
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen antialiased selection:bg-amber-500/30 selection:text-amber-200">
