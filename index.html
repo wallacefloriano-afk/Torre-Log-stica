@@ -2061,7 +2061,7 @@
     }
 
     function limparBuscaEstoque() {
-      Object.assign(state.ui.filtros, { estoqueBusca: '', estoqueAno: '', estoqueMes: '', estoqueDia: '', estoqueDe: '', estoqueAte: '' });
+      Object.assign(state.ui.filtros, { estoqueBusca: '', estoqueAno: '', estoqueMes: '', estoqueDia: '', estoqueDe: '', estoqueAte: '', estoqueStatus: '' });
       render();
     }
 
@@ -2081,8 +2081,9 @@
         if (f.estoqueDia && dia !== f.estoqueDia) return false;
         if (f.estoqueDe && !(data >= f.estoqueDe)) return false;
         if (f.estoqueAte && !(data && data <= f.estoqueAte)) return false;
+        if (f.estoqueStatus && statusEstoque(ped) !== f.estoqueStatus) return false;
         if (!busca) return true;
-        return [ped.concluidoEm, data, ped.nfSaida && ped.nfSaida.numeroNfe, ped.codigo, ped.produto, ped.empresa, ped.placa]
+        return [ped.rua, ped.posicao, ped.obsLocal, dataHora(ped.concluidoEm), ped.concluidoEm, data, ped.nfSaida && ped.nfSaida.numeroNfe, ped.codigo, ped.produto, ped.empresa, ped.placa]
           .filter(Boolean).join(' ').toLowerCase().includes(busca);
       });
     }
@@ -2103,9 +2104,9 @@
       const lista = filtrarRecebidos();
       if (!lista.length) return showToast('Nenhum pedido no filtro selecionado.', 'error');
       const formato = document.getElementById('estoque-formato').value;
-      const cab = ['Data', 'Pedido', 'Produto', 'Nota (NF)', 'Lote', 'Qtd.', 'Empresa', 'Placa', 'Responsável'];
+      const cab = ['Data / Hora', 'Pedido', 'Produto', 'Nota (NF)', 'Lote', 'Qtd.', 'Empresa', 'Placa', 'Responsável', 'Status', 'Rua', 'Posição', 'Observação'];
       const linhas = lista.map(p => [
-        p.concluidoEm || '',
+        dataHora(p.concluidoEm, p.concluidoEmIso),
         p.codigo || '',
         p.produto || '',
         (p.nfSaida && p.nfSaida.numeroNfe) || '',
@@ -2113,7 +2114,11 @@
         /^\d+$/.test(p.quantidade || '') ? Number(p.quantidade) : (p.quantidade || ''),
         p.empresa || '',
         p.placa || '',
-        getNomeUsuario(p.responsavelConferenciaId || p.responsavelRecebimentoId)
+        getNomeUsuario(p.responsavelConferenciaId || p.responsavelRecebimentoId),
+        statusEstoque(p),
+        p.rua || '',
+        p.posicao || '',
+        p.obsLocal || ''
       ]);
       const nome = `pedidos-recebidos-${new Date().toLocaleDateString('sv-SE')}.${formato}`;
       if (formato === 'csv') {
@@ -2130,17 +2135,307 @@
       }
       if (!window.XLSX) return showToast('Biblioteca do Excel não carregou. Use CSV.', 'error');
       const ws = XLSX.utils.aoa_to_sheet([cab, ...linhas]);
-      ws['!cols'] = [22, 16, 28, 14, 14, 10, 20, 12, 26].map(wch => ({ wch }));
+      ws['!cols'] = [22, 16, 28, 14, 14, 10, 20, 12, 26, 12, 10, 16, 36].map(wch => ({ wch }));
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, 'Recebidos');
       XLSX.writeFile(wb, nome, { bookType: formato });
+    }
+
+    // ===== Endereçamento no estoque (rua, posição e foto) =====
+    let estoqueEdicaoId = null;
+    let estoqueFoto = null;
+
+    function statusEstoque(ped) { return ped.rua && ped.posicao ? 'Finalizado' : 'Pendente'; }
+
+    function celulaLocal(ped, origem = '') {
+      if (statusEstoque(ped) === 'Pendente') return '<span class="px-2 py-1 rounded-full text-[11px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/35">Pendente</span>';
+      const foto = ped.foto ? `<button type="button" onclick="verFotoEstoque('${escapeJsAttr(ped.id)}', '${origem}')" title="Ampliar foto" class="shrink-0 rounded-md overflow-hidden border border-slate-700"><img src="${escapeHtml(ped.foto)}" alt="Foto do local" class="w-10 h-10 object-cover"></button>` : '';
+      return `<div class="flex items-center gap-2">${foto}<div><div class="font-mono font-bold text-emerald-300 whitespace-nowrap">${escapeHtml(ped.rua)} / ${escapeHtml(ped.posicao)}</div>${ped.obsLocal ? `<div class="text-[11px] text-slate-500">${escapeHtml(ped.obsLocal)}</div>` : ''}</div></div>`;
+    }
+
+    function fecharModalEstoque() {
+      const m = document.getElementById('modal-estoque');
+      if (m) m.remove();
+      estoqueEdicaoId = null;
+      estoqueFoto = null;
+    }
+
+    // O modal fica fora do #app para a atualização automática não apagar o que está sendo digitado.
+    function abrirModalEstoque(id = null) {
+      if (!exigirEscrita()) return;
+      const ped = id ? state.pedidos.find(p => p.id === id) : null;
+      if (id && !ped) return;
+      fecharModalEstoque();
+      estoqueEdicaoId = id;
+      estoqueFoto = (ped && ped.foto) || null;
+      const nf = (ped && ped.nfSaida) || {};
+      const campo = 'mt-1.5 w-full rounded-xl bg-[#2b2b2b] border border-[#444] px-3.5 py-2.5 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-[#f44336]';
+      const input = (nome, rotulo, valor, extra = '') => `<label class="block text-xs font-medium text-gray-300">${rotulo}<input name="${nome}" value="${escapeHtml(valor || '')}" class="${campo}" ${extra}></label>`;
+      const produto = ped ? (ped.produto || ped.codigo) : '';
+      const resumo = (rotulo, valor, cor = 'text-white') => `<div class="min-w-0"><span class="block text-[11px] text-gray-500">${rotulo}</span><span class="block truncate text-xs font-semibold ${cor}">${escapeHtml(valor || '—')}</span></div>`;
+      const editarAberto = !ped || !nf.numeroNfe; // sem NF no recebimento, já abre os campos para preencher
+      const m = document.createElement('div');
+      m.id = 'modal-estoque';
+      m.className = 'fixed inset-0 z-[60] bg-black/80 backdrop-blur-sm flex p-4 overflow-y-auto';
+      m.innerHTML = `
+        <form onsubmit="salvarEstoque(event)" novalidate class="w-full max-w-md m-auto rounded-2xl bg-[#1c1c1c] border border-[#333]">
+          <div class="flex items-start justify-between gap-3 p-5 border-b border-[#333]">
+            <div>
+              <h2 class="flex items-center gap-2 text-base font-bold text-white"><span class="w-2.5 h-2.5 rounded-full bg-[#e53935]"></span>${ped ? 'Endereçar no Estoque' : 'Novo recebimento'}</h2>
+              ${ped ? `<p class="mt-1 text-xs text-gray-400">${escapeHtml(produto)} • NF ${escapeHtml(nf.numeroNfe || '—')}${ped.empresa ? ` (${escapeHtml(ped.empresa)})` : ''}</p>` : ''}
+            </div>
+            <button type="button" onclick="fecharModalEstoque()" aria-label="Fechar" class="text-2xl leading-none text-gray-400 hover:text-white">×</button>
+          </div>
+          <div class="p-5 space-y-4">
+            <div class="rounded-xl bg-[#141414] border border-[#333] p-3.5 space-y-3">
+              ${ped ? `
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[11px] font-semibold uppercase tracking-wider text-gray-400">Dados do Recebimento</span>
+                <button type="button" onclick="document.getElementById('estoque-dados').classList.toggle('hidden')" class="text-[11px] font-medium text-[#1dd1a1] underline underline-offset-2">Editar NF / Dados</button>
+              </div>
+              <div class="grid grid-cols-3 gap-3">
+                ${resumo('Produto', produto)}
+                ${resumo('Nota (NF)', nf.numeroNfe, 'text-[#1dd1a1]')}
+                ${resumo('Lote', nf.lote, 'text-amber-400')}
+                ${resumo('Quantidade', ped.quantidade)}
+                ${resumo('Empresa', ped.empresa)}
+                ${resumo('Placa', ped.placa, 'font-mono text-gray-200')}
+              </div>` : ''}
+              <div id="estoque-dados" class="${editarAberto ? '' : 'hidden'} grid grid-cols-2 gap-3">
+                ${input('produto', 'Produto *', produto)}
+                ${input('nota', 'Nota (NF) *', nf.numeroNfe)}
+                ${input('lote', 'Lote', nf.lote)}
+                ${input('quantidade', 'Quantidade', ped && ped.quantidade)}
+                ${input('empresa', 'Empresa', ped && ped.empresa)}
+                ${input('placa', 'Placa', ped && ped.placa)}
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              ${input('rua', ped ? 'Rua *' : 'Rua', ped && ped.rua, 'placeholder="EX: R-01"')}
+              ${input('posicao', ped ? 'Prédio / Nível / Posição *' : 'Prédio / Nível / Posição', ped && ped.posicao, 'placeholder="EX: A-02-N1"')}
+            </div>
+            ${input('obsLocal', 'Observação do local (opcional)', ped && ped.obsLocal, 'placeholder="Ex: Palete identificado próximo à coluna 4"')}
+            <div class="text-xs font-medium text-gray-300">Foto do Local / Produto
+              <label class="mt-1.5 flex flex-col items-center gap-2 rounded-xl border-2 border-dashed border-[#444] hover:border-[#f44336] bg-[#252525] p-4 text-center cursor-pointer">
+                <span class="text-2xl" aria-hidden="true">📷</span>
+                <span class="text-sm font-semibold text-white">Tirar Foto do Local / Produto</span>
+                <span class="text-[11px] font-normal text-gray-400">Compressão automática (máx. 800px • JPEG 0.6)</span>
+                <input type="file" accept="image/*" capture="environment" onchange="processarFotoEstoque(event)" class="sr-only">
+              </label>
+            </div>
+            <div id="estoque-previa"></div>
+            <div id="estoque-erro" role="alert" class="text-xs text-rose-300"></div>
+          </div>
+          <div class="flex gap-3 p-5 border-t border-[#333]">
+            <button type="button" onclick="fecharModalEstoque()" class="flex-1 py-2.5 rounded-xl bg-[#2b2b2b] border border-[#444] text-sm font-semibold text-white">Cancelar</button>
+            <button type="submit" class="flex-1 py-2.5 rounded-xl bg-[#e53935] hover:bg-[#d32f2f] text-sm font-bold text-white">Salvar no Estoque</button>
+          </div>
+        </form>`;
+      document.body.appendChild(m);
+      mostrarPreviaEstoque();
+    }
+
+    function abrirModalExpedicao(id) {
+      if (!exigirEscrita()) return;
+      const ped = state.pedidos.find(p => p.id === id);
+      if (!ped) return;
+      fecharModalEstoque();
+      estoqueEdicaoId = id;
+      estoqueFoto = ped.expFoto || null;
+      const nf = (ped && ped.nfSaida) || {};
+      const campo = 'mt-1.5 w-full rounded-xl bg-[#2b2b2b] border border-[#444] px-3.5 py-2.5 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-[#f44336]';
+      const input = (nome, rotulo, valor, extra = '') => `<label class="block text-xs font-medium text-gray-300">${rotulo}<input name="${nome}" value="${escapeHtml(valor || '')}" class="${campo}" ${extra}></label>`;
+      const produto = ped.produto || '';
+      const resumo = (rotulo, valor, cor = 'text-white') => `<div class="min-w-0"><span class="block text-[11px] text-gray-500">${rotulo}</span><span class="block truncate text-xs font-semibold ${cor}">${escapeHtml(valor || '—')}</span></div>`;
+      const editarAberto = !nf.numeroNfe;
+      const m = document.createElement('div');
+      m.id = 'modal-estoque';
+      m.className = 'fixed inset-0 z-[60] bg-black/80 backdrop-blur-sm flex p-4 overflow-y-auto';
+      m.innerHTML = `
+        <form onsubmit="salvarExpedicao(event)" novalidate class="w-full max-w-md m-auto rounded-2xl bg-[#1c1c1c] border border-[#333]">
+          <div class="flex items-start justify-between gap-3 p-5 border-b border-[#333]">
+            <div>
+              <h2 class="flex items-center gap-2 text-base font-bold text-white"><span class="w-2.5 h-2.5 rounded-full bg-[#e53935]"></span>Endereçar Expedição</h2>
+              ${ped ? `<p class="mt-1 text-xs text-gray-400">${escapeHtml(produto || ped.codigo)} • NF ${escapeHtml(nf.numeroNfe || '—')}${ped.placa ? ` (${escapeHtml(ped.placa)})` : ''}</p>` : ''}
+            </div>
+            <button type="button" onclick="fecharModalEstoque()" aria-label="Fechar" class="text-2xl leading-none text-gray-400 hover:text-white">×</button>
+          </div>
+          <div class="p-5 space-y-4">
+            <div class="rounded-xl bg-[#141414] border border-[#333] p-3.5 space-y-3">
+              ${ped ? `
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[11px] font-semibold uppercase tracking-wider text-gray-400">Dados da Expedição</span>
+                <button type="button" onclick="document.getElementById('estoque-dados').classList.toggle('hidden')" class="text-[11px] font-medium text-[#1dd1a1] underline underline-offset-2">Editar NF / Dados</button>
+              </div>
+              <div class="grid grid-cols-3 gap-3">
+                ${resumo('Produto', produto)}
+                ${resumo('Nota (NF)', nf.numeroNfe, 'text-[#1dd1a1]')}
+                ${resumo('Lote', nf.lote, 'text-amber-400')}
+                ${resumo('Motorista', ped.motorista)}
+                ${resumo('Transportadora', ped.transportadora)}
+                ${resumo('Placa', ped.placa, 'font-mono text-gray-200')}
+              </div>` : ''}
+              <div id="estoque-dados" class="${editarAberto ? '' : 'hidden'} grid grid-cols-2 gap-3">
+                ${input('produto', 'Produto *', produto)}
+                ${input('nota', 'Nota (NF) *', nf.numeroNfe)}
+                ${input('lote', 'Lote', nf.lote)}
+                ${input('motorista', 'Motorista', ped.motorista)}
+                ${input('transportadora', 'Transportadora', ped.transportadora)}
+                ${input('placa', 'Placa', ped.placa)}
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              ${input('rua', ped ? 'Rua *' : 'Rua', ped.expRua, 'placeholder="EX: R-01"')}
+              ${input('posicao', ped ? 'Prédio / Nível / Posição *' : 'Prédio / Nível / Posição', ped.expPosicao, 'placeholder="EX: A-02-N1"')}
+            </div>
+            ${input('obsLocal', 'Observação do local (opcional)', ped.expObs, 'placeholder="Ex: Palete identificado próximo à coluna 4"')}
+            <div class="text-xs font-medium text-gray-300">Foto do Local / Produto
+              <label class="mt-1.5 flex flex-col items-center gap-2 rounded-xl border-2 border-dashed border-[#444] hover:border-[#f44336] bg-[#252525] p-4 text-center cursor-pointer">
+                <span class="text-2xl" aria-hidden="true">📷</span>
+                <span class="text-sm font-semibold text-white">Tirar Foto do Local / Produto</span>
+                <span class="text-[11px] font-normal text-gray-400">Compressão automática (máx. 800px • JPEG 0.6)</span>
+                <input type="file" accept="image/*" capture="environment" onchange="processarFotoEstoque(event)" class="sr-only">
+              </label>
+            </div>
+            <div id="estoque-previa"></div>
+            <div id="estoque-erro" role="alert" class="text-xs text-rose-300"></div>
+          </div>
+          <div class="flex gap-3 p-5 border-t border-[#333]">
+            <button type="button" onclick="fecharModalEstoque()" class="flex-1 py-2.5 rounded-xl bg-[#2b2b2b] border border-[#444] text-sm font-semibold text-white">Cancelar</button>
+            <button type="submit" class="flex-1 py-2.5 rounded-xl bg-[#e53935] hover:bg-[#d32f2f] text-sm font-bold text-white">Salvar Expedição</button>
+          </div>
+        </form>`;
+      document.body.appendChild(m);
+      mostrarPreviaEstoque();
+    }
+
+    function salvarExpedicao(e) {
+      e.preventDefault();
+      if (!exigirEscrita()) return;
+      const v = Object.fromEntries([...new FormData(e.target)].map(([k, x]) => [k, String(x).trim()]));
+      const erro = document.getElementById('estoque-erro');
+      const ped = state.pedidos.find(p => p.id === estoqueEdicaoId);
+      if (!ped) { erro.textContent = 'Este pedido foi excluído.'; return; }
+      const rua = v.rua.toUpperCase(), posicao = v.posicao.toUpperCase();
+      if (!v.nota || !rua || !posicao) { erro.textContent = 'Preencha Nota (NF), Rua e Posição.'; return; }
+      const antes = { ...ped };
+      Object.assign(ped, {
+        produto: v.produto, motorista: v.motorista, transportadora: v.transportadora, placa: v.placa.toUpperCase(),
+        nfSaida: { ...(ped.nfSaida || {}), numeroNfe: v.nota, lote: v.lote },
+        expRua: rua, expPosicao: posicao, expObs: v.obsLocal, expFoto: estoqueFoto
+      });
+      saveState();
+      if (armazenamentoCheio) {
+        Object.keys(ped).forEach(k => { if (!(k in antes)) delete ped[k]; });
+        Object.assign(ped, antes);
+        saveState();
+        erro.textContent = 'Sem espaço no navegador. Remova a foto ou libere espaço e salve de novo.';
+        return;
+      }
+      fecharModalEstoque();
+      render();
+      showToast(`Expedição ${ped.codigo} endereçada em ${rua} / ${posicao}.`, 'success');
+    }
+
+    function dataHora(texto, iso) {
+      if (texto) return String(texto).replace(',', '');
+      return iso ? String(iso).split('-').reverse().join('/') : '—';
+    }
+
+    function mostrarPreviaEstoque() {
+      const el = document.getElementById('estoque-previa');
+      if (!el) return;
+      el.innerHTML = estoqueFoto
+        ? `<img src="${escapeHtml(estoqueFoto)}" alt="Prévia da foto" class="max-h-48 mx-auto rounded-xl"><button type="button" onclick="estoqueFoto = null; mostrarPreviaEstoque();" class="mt-1 text-xs text-rose-400">Remover foto</button>`
+        : '';
+    }
+
+    function processarFotoEstoque(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        const escala = Math.min(1, 800 / Math.max(img.width, img.height));
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.width * escala);
+        c.height = Math.round(img.height * escala);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        estoqueFoto = c.toDataURL('image/jpeg', 0.6);
+        URL.revokeObjectURL(url);
+        mostrarPreviaEstoque();
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        const erro = document.getElementById('estoque-erro');
+        if (erro) erro.textContent = 'Não foi possível ler essa imagem. Use JPG ou PNG.';
+      };
+      img.src = url;
+    }
+
+    function salvarEstoque(e) {
+      e.preventDefault();
+      if (!exigirEscrita()) return;
+      const v = Object.fromEntries([...new FormData(e.target)].map(([k, x]) => [k, String(x).trim()]));
+      const erro = document.getElementById('estoque-erro');
+      const editando = Boolean(estoqueEdicaoId);
+      const rua = v.rua.toUpperCase(), posicao = v.posicao.toUpperCase();
+      if (!v.produto || !v.nota || (editando && (!rua || !posicao))) {
+        erro.textContent = editando ? 'Preencha Produto, Nota (NF), Rua e Posição.' : 'Preencha Produto e Nota (NF).';
+        return;
+      }
+      if (!editando && Boolean(rua) !== Boolean(posicao)) { erro.textContent = 'Preencha Rua e Posição juntas, ou deixe as duas em branco.'; return; }
+
+      let ped = editando ? state.pedidos.find(p => p.id === estoqueEdicaoId) : null;
+      if (editando && !ped) { erro.textContent = 'Este pedido foi excluído.'; return; }
+      const antes = ped ? { ...ped } : null;
+      if (!ped) {
+        const agora = new Date();
+        ped = {
+          id: uid('ped'), codigo: gerarCodigo('PED'), tipo: 'Recebimento', status: 'Concluido', etapa: 'Concluir Recebimento',
+          concluidoEm: agora.toLocaleString('pt-BR'), concluidoEmIso: agora.toLocaleDateString('sv-SE'),
+          docaId: null, responsavelRecebimentoId: getUsuarioLogado().id
+        };
+        state.pedidos.push(ped);
+      }
+      Object.assign(ped, {
+        produto: v.produto, quantidade: v.quantidade, empresa: v.empresa, placa: v.placa.toUpperCase(),
+        nfSaida: { ...(ped.nfSaida || {}), numeroNfe: v.nota, lote: v.lote },
+        rua, posicao, obsLocal: v.obsLocal, foto: estoqueFoto
+      });
+      saveState();
+      if (armazenamentoCheio) {
+        if (antes) {
+          Object.keys(ped).forEach(k => { if (!(k in antes)) delete ped[k]; });
+          Object.assign(ped, antes);
+        } else state.pedidos = state.pedidos.filter(p => p !== ped);
+        saveState();
+        erro.textContent = 'Sem espaço no navegador. Remova a foto ou libere espaço e salve de novo.';
+        return;
+      }
+      fecharModalEstoque();
+      render();
+      showToast(rua ? `NF ${v.nota} endereçada em ${rua} / ${posicao}.` : `NF ${v.nota} registrada como pendente.`, 'success');
+    }
+
+    function verFotoEstoque(id, origem = '') {
+      let ped = state.pedidos.find(p => p.id === id);
+      if (ped && origem === 'exp') ped = { rua: ped.expRua, posicao: ped.expPosicao, foto: ped.expFoto };
+      if (!ped || !ped.foto) return;
+      fecharModalEstoque();
+      const m = document.createElement('div');
+      m.id = 'modal-estoque';
+      m.className = 'fixed inset-0 z-[60] bg-black/90 flex flex-col items-center justify-center gap-3 p-4';
+      m.onclick = fecharModalEstoque;
+      m.innerHTML = `<img src="${escapeHtml(ped.foto)}" alt="Foto ampliada" class="max-h-[80vh] max-w-full rounded-xl"><p class="text-xs text-slate-300">${escapeHtml(ped.rua)} / ${escapeHtml(ped.posicao)} · toque para fechar</p>`;
+      document.body.appendChild(m);
     }
 
     function renderEstoque() {
       const recebidos = getPedidosRecebidos();
       const f = state.ui.filtros;
       const filtrados = filtrarRecebidos();
-      const temFiltro = [f.estoqueBusca, f.estoqueAno, f.estoqueMes, f.estoqueDia, f.estoqueDe, f.estoqueAte].some(Boolean);
+      const temFiltro = [f.estoqueBusca, f.estoqueAno, f.estoqueMes, f.estoqueDia, f.estoqueDe, f.estoqueAte, f.estoqueStatus].some(Boolean);
       const campo = 'bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-teal-400';
       const dois = n => String(n).padStart(2, '0');
       const select = (chave, rotulo, valores) => `
@@ -2165,13 +2460,15 @@
                 type="text"
                 value="${escapeHtml(state.ui.filtros.estoqueBusca || '')}"
                 oninput="filtrarEstoque('estoqueBusca', this.value)"
-                placeholder="Buscar por data, nota ou pedido..."
+                placeholder="Buscar por rua, nota, pedido ou data..."
                 class="w-full sm:w-72 bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-teal-400"
               />
+              ${readonly ? '' : '<button type="button" onclick="abrirModalEstoque()" class="px-3 py-2 rounded-xl bg-teal-400 hover:bg-teal-300 text-slate-950 text-xs font-extrabold">Novo recebimento</button>'}
               <button onclick="limparBuscaEstoque()" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200">Limpar</button>
             </div>
 
             <div class="w-full flex flex-wrap items-center gap-2 text-xs text-slate-400">
+              ${select('estoqueStatus', 'Status', ['Pendente', 'Finalizado'])}
               ${select('estoqueAno', 'Ano', anos)}
               ${select('estoqueMes', 'Mês', Array.from({ length: 12 }, (_, i) => dois(i + 1)))}
               <details class="relative">
@@ -2206,7 +2503,7 @@
               <table class="w-full text-left text-xs">
                 <thead class="bg-slate-950 text-slate-400 uppercase font-mono border-b border-slate-800">
                   <tr>
-                    <th class="px-4 py-3">Data</th>
+                    <th class="px-4 py-3">Data / Hora</th>
                     <th class="px-4 py-3">Pedido / Produto</th>
                     <th class="px-4 py-3">Nota (NF)</th>
                     <th class="px-4 py-3">Lote</th>
@@ -2214,6 +2511,7 @@
                     <th class="px-4 py-3">Empresa</th>
                     <th class="px-4 py-3">Placa</th>
                     <th class="px-4 py-3">Responsável</th>
+                    <th class="px-4 py-3">Status / Local</th>
                     ${readonly ? '' : '<th class="px-4 py-3 text-right">Ações</th>'}
                   </tr>
                 </thead>
@@ -2224,7 +2522,7 @@
                     const resp = getNomeUsuario(ped.responsavelConferenciaId || ped.responsavelRecebimentoId);
                     return `
                       <tr class="hover:bg-slate-800/40">
-                        <td class="px-4 py-3 font-mono text-slate-300 whitespace-nowrap">${escapeHtml(ped.concluidoEm || '—')}</td>
+                        <td class="px-4 py-3 font-mono text-slate-300 whitespace-nowrap">${escapeHtml(dataHora(ped.concluidoEm, ped.concluidoEmIso))}</td>
                         <td class="px-4 py-3 font-bold text-white">${escapeHtml(ped.produto || ped.codigo)}${ped.produto && ped.produto !== ped.codigo ? `<div class="font-mono text-[11px] font-normal text-slate-500">${escapeHtml(ped.codigo)}</div>` : ''}</td>
                         <td class="px-4 py-3 font-mono font-bold text-teal-300">${escapeHtml(nf)}</td>
                         <td class="px-4 py-3 font-mono text-amber-300">${escapeHtml(lote)}</td>
@@ -2232,7 +2530,8 @@
                         <td class="px-4 py-3 text-slate-300">${escapeHtml(ped.empresa || '—')}</td>
                         <td class="px-4 py-3 font-mono text-slate-300">${escapeHtml(ped.placa || '—')}</td>
                         <td class="px-4 py-3 text-slate-300">${escapeHtml(resp)}</td>
-                        ${readonly ? '' : `<td class="px-4 py-3 text-right"><button type="button" onclick="excluirPedido('${escapeJsAttr(ped.id)}')" title="Excluir pedido" class="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-950 text-rose-400">${iconSvg('trash', 'w-3.5 h-3.5')}</button></td>`}
+                        <td class="px-4 py-3">${celulaLocal(ped)}</td>
+                        ${readonly ? '' : `<td class="px-4 py-3 text-right whitespace-nowrap"><button type="button" onclick="abrirModalEstoque('${escapeJsAttr(ped.id)}')" class="mr-2 px-2.5 py-1.5 rounded-lg bg-teal-500/15 hover:bg-teal-500/30 text-teal-300 font-semibold">${statusEstoque(ped) === 'Pendente' ? 'Endereçar' : 'Editar'}</button><button type="button" onclick="excluirPedido('${escapeJsAttr(ped.id)}')" title="Excluir pedido" class="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-950 text-rose-400">${iconSvg('trash', 'w-3.5 h-3.5')}</button></td>`}
                       </tr>
                     `;
                   }).join('')}
@@ -3343,7 +3642,7 @@
         if (f.expedidosDe && !(data >= f.expedidosDe)) return false;
         if (f.expedidosAte && !(data && data <= f.expedidosAte)) return false;
         if (!busca) return true;
-        return [ped.expedidoEm, data, ped.nfSaida && ped.nfSaida.numeroNfe, ped.nfSaida && ped.nfSaida.lote, ped.codigo, ped.produto, ped.motorista, ped.transportadora, ped.placa]
+        return [ped.expRua, ped.expPosicao, dataHora(ped.expedidoEm), ped.expedidoEm, data, ped.nfSaida && ped.nfSaida.numeroNfe, ped.nfSaida && ped.nfSaida.lote, ped.codigo, ped.produto, ped.motorista, ped.transportadora, ped.placa]
           .filter(Boolean).join(' ').toLowerCase().includes(busca);
       });
     }
@@ -3364,9 +3663,9 @@
       const lista = filtrarExpedidos();
       if (!lista.length) return showToast('Nenhum pedido no filtro selecionado.', 'error');
       const formato = document.getElementById('expedidos-formato').value;
-      const cab = ['Data', 'Pedido', 'Produto', 'Placa', 'Motorista', 'Transportadora', 'Nota (NF)', 'Lote', 'Liberado Por'];
+      const cab = ['Data / Hora', 'Pedido', 'Produto', 'Placa', 'Motorista', 'Transportadora', 'Nota (NF)', 'Lote', 'Liberado Por', 'Rua', 'Posição', 'Observação'];
       const linhas = lista.map(p => [
-        p.expedidoEm || '',
+        dataHora(p.expedidoEm, p.expedidoEmIso),
         p.codigo || '',
         p.produto || '',
         p.placa || '',
@@ -3374,7 +3673,10 @@
         p.transportadora || '',
         (p.nfSaida && p.nfSaida.numeroNfe) || '',
         (p.nfSaida && p.nfSaida.lote) || '',
-        getNomeUsuario(p.expedidoPorId)
+        getNomeUsuario(p.expedidoPorId),
+        p.expRua || '',
+        p.expPosicao || '',
+        p.expObs || ''
       ]);
       const nome = `pedidos-expedidos-${new Date().toLocaleDateString('sv-SE')}.${formato}`;
       if (formato === 'csv') {
@@ -3391,7 +3693,7 @@
       }
       if (!window.XLSX) return showToast('Biblioteca do Excel não carregou. Use CSV.', 'error');
       const ws = XLSX.utils.aoa_to_sheet([cab, ...linhas]);
-      ws['!cols'] = [20, 14, 24, 12, 22, 22, 14, 14, 24].map(wch => ({ wch }));
+      ws['!cols'] = [20, 14, 24, 12, 22, 22, 14, 14, 24, 10, 16, 36].map(wch => ({ wch }));
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, 'Expedidos');
       XLSX.writeFile(wb, nome, { bookType: formato });
@@ -3467,27 +3769,29 @@
               <table class="w-full text-left text-xs">
                 <thead class="bg-slate-950 text-slate-400 uppercase font-mono border-b border-slate-800">
                   <tr>
-                    <th class="px-4 py-3">Data</th>
+                    <th class="px-4 py-3">Data / Hora</th>
                     <th class="px-4 py-3">Pedido</th>
                     <th class="px-4 py-3">Produto</th>
                     <th class="px-4 py-3">Placa</th>
                     <th class="px-4 py-3">Motorista</th>
                     <th class="px-4 py-3">NF / Lote</th>
                     <th class="px-4 py-3">Liberado Por</th>
+                    <th class="px-4 py-3">Status / Local</th>
                     ${readonly ? '' : '<th class="px-4 py-3 text-right">Ações</th>'}
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-800/80">
                   ${filtrados.map(ped => `
                     <tr class="hover:bg-slate-800/40">
-                      <td class="px-4 py-3 font-mono text-slate-300 whitespace-nowrap">${escapeHtml(ped.expedidoEm || '—')}</td>
+                      <td class="px-4 py-3 font-mono text-slate-300 whitespace-nowrap">${escapeHtml(dataHora(ped.expedidoEm, ped.expedidoEmIso))}</td>
                       <td class="px-4 py-3 font-mono font-bold text-amber-400">${escapeHtml(ped.codigo)}</td>
                       <td class="px-4 py-3 text-slate-200">${escapeHtml(ped.produto || '—')}</td>
                       <td class="px-4 py-3 font-mono font-bold text-white">${escapeHtml(ped.placa)}</td>
                       <td class="px-4 py-3 text-slate-200">${escapeHtml(ped.motorista)}</td>
                       <td class="px-4 py-3 font-mono text-emerald-300 font-bold">${ped.nfSaida ? `NF ${escapeHtml(ped.nfSaida.numeroNfe)}${ped.nfSaida.lote ? ` • Lote ${escapeHtml(ped.nfSaida.lote)}` : ''}` : '—'}</td>
                       <td class="px-4 py-3 text-slate-400">${escapeHtml(getNomeUsuario(ped.expedidoPorId))}</td>
-                      ${readonly ? '' : `<td class="px-4 py-3 text-right"><button type="button" onclick="excluirPedido('${escapeJsAttr(ped.id)}')" title="Excluir pedido" class="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-950 text-rose-400">${iconSvg('trash', 'w-3.5 h-3.5')}</button></td>`}
+                      <td class="px-4 py-3">${celulaLocal({ id: ped.id, rua: ped.expRua, posicao: ped.expPosicao, obsLocal: ped.expObs, foto: ped.expFoto }, 'exp')}</td>
+                      ${readonly ? '' : `<td class="px-4 py-3 text-right whitespace-nowrap"><button type="button" onclick="abrirModalExpedicao('${escapeJsAttr(ped.id)}')" class="mr-2 px-2.5 py-1.5 rounded-lg bg-teal-500/15 hover:bg-teal-500/30 text-teal-300 font-semibold">${ped.expRua && ped.expPosicao ? 'Editar' : 'Endereçar'}</button><button type="button" onclick="excluirPedido('${escapeJsAttr(ped.id)}')" title="Excluir pedido" class="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-950 text-rose-400">${iconSvg('trash', 'w-3.5 h-3.5')}</button></td>`}
                     </tr>`).join('')}
                 </tbody>
               </table>
