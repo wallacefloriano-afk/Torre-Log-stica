@@ -1667,8 +1667,7 @@
               <div class="flex items-center gap-3 min-w-0">
                 <div class="logo-vidro w-16 h-12 rounded-xl flex items-center justify-center shrink-0"><img src="${LOGO_TOWER}" alt="Tower" class="w-14 h-auto"></div>
                 <div class="min-w-0 flex-1">
-                  <div class="text-[10px] font-mono uppercase tracking-wider text-amber-400 font-bold whitespace-nowrap">CONTROLE OPERACIONAL</div>
-                  <h1 class="text-lg font-extrabold text-white tracking-tight leading-tight">Torre Logística</h1>
+                  <h1 class="text-lg font-extrabold text-white tracking-tight leading-tight">Tower</h1>
                 </div>
               </div>
               <div aria-hidden="${mostrarSeguranca ? 'false' : 'true'}" class="${mostrarSeguranca ? 'inline-flex' : 'hidden'} items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-mono font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/40 w-full">
@@ -3200,15 +3199,12 @@
       return `
         <div class="flex flex-col h-full bg-gradient-to-b from-slate-925 via-slate-950 to-slate-950 border-r border-slate-800/90 text-slate-100 select-none">
           <div class="marca-vidro flex items-center justify-between">
-            <div class="flex items-center gap-3 group">
-              <button type="button" onclick="setRota('visao-geral')" title="Ir para o início" aria-label="Ir para o início" class="marca-icone shrink-0 rounded-xl flex items-center justify-center cursor-pointer hover:scale-105 transition">
-                <img src="${LOGO_TOWER}" alt="Tower" class="w-12 h-auto">
-              </button>
-              <div>
-                <div class="text-[11px] font-mono uppercase tracking-wider text-amber-400 font-bold">CONTROLE OPERACIONAL</div>
-                <div class="text-sm font-extrabold text-white tracking-tight group-hover:text-amber-300 transition">Torre Logística</div>
-              </div>
-            </div>
+            <button type="button" onclick="setRota('visao-geral'); window.scrollTo(0, 0);" title="Ir para o início" aria-label="Tower — Início" class="flex items-center gap-3 group cursor-pointer text-left">
+              <span class="marca-icone shrink-0 rounded-xl flex items-center justify-center group-hover:scale-105 transition">
+                <img src="${LOGO_TOWER}" alt="" class="w-12 h-auto">
+              </span>
+              <span class="text-lg font-extrabold text-white tracking-tight group-hover:text-sky-300 transition">Tower</span>
+            </button>
             <button onclick="fecharMenu()" class="${menuRecolhido() ? '' : 'lg:hidden'} p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
               ${iconSvg('close', 'w-5 h-5')}
             </button>
