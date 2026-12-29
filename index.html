@@ -270,6 +270,13 @@
       box-shadow: inset 0 1px 0 rgba(255,255,255,.30), inset 0 -1px 0 rgba(255,255,255,.08), inset 0 0 24px rgba(255,255,255,.04), 0 18px 36px -20px rgba(0,0,0,.85);
     }
     #app header.sticky { top: .5rem; margin: .5rem .75rem 0; }
+    /* Caixa da marca (logo + Tower): contorno e fundo mais escuros e transparentes */
+    #app .marca-vidro {
+      background-color: rgba(2,6,23,.22);
+      background-image: linear-gradient(135deg, rgba(255,255,255,.05), rgba(255,255,255,0) 45%);
+      border-color: rgba(2,6,23,.45);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.07), 0 14px 30px -20px rgba(0,0,0,.9);
+    }
     #app .marca-vidro { margin: .5rem .75rem 0; padding: .75rem; }
     #app header.sticky :is(button, .selo-turno), #app .marca-vidro .marca-icone {
       --tom: 226,232,240;
@@ -355,6 +362,21 @@
       #app header.sticky { padding-top: calc(.75rem + env(safe-area-inset-top, 0px)); }
     }
     @media (max-width: 1023px) { #app .fixed.bottom-4.right-4 { bottom: calc(84px + env(safe-area-inset-bottom, 0px)) !important; } }
+    /* ===== Celular: filtros de Estoque e Expedidos em duas colunas ===== */
+    @media (max-width: 639px) {
+      .barra-filtros > div:nth-child(2) { flex: 1 1 100%; }
+      .barra-filtros > div:nth-child(2) > input { flex: 1 1 100%; }
+      .barra-filtros > div:nth-child(2) > button { flex: 1 1 0; }
+      .barra-filtros > div:nth-child(3) { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: end; }
+      .barra-filtros > div:nth-child(3) > * { min-width: 0; }
+      .barra-filtros > div:nth-child(3) select, .barra-filtros > div:nth-child(3) input, .barra-filtros > div:nth-child(3) summary { width: 100%; box-sizing: border-box; }
+      .barra-filtros > div:nth-child(3) summary { display: flex; align-items: center; min-height: 44px; }
+      .barra-filtros > div:nth-child(3) > label { display: flex; flex-direction: column; gap: .2rem; }
+      .barra-filtros > div:nth-child(3) > details { position: static; }
+      .barra-filtros > div:nth-child(3) > details > div { left: 0; right: 0; width: auto; }
+      .barra-filtros > div:nth-child(3) > div.ml-auto { grid-column: 1 / -1; margin-left: 0; }
+      .barra-filtros > div:nth-child(3) > div.ml-auto > select { flex: 1 1 0; }
+    }
     /* Tablet em pé: docas da expedição lado a lado */
     @media (min-width: 640px) and (max-width: 1023px) { #app .md\:grid-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
   </style>
@@ -2621,7 +2643,7 @@
 
       return `
         <div class="space-y-5">
-          <div class="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-slate-900 border border-slate-800">
+          <div class="barra-filtros flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-slate-900 border border-slate-800">
             <div class="flex items-center gap-3">
               <span class="px-3.5 py-2 rounded-xl bg-teal-400 text-slate-950 text-xs font-extrabold">Pedidos recebidos</span>
               <span id="estoque-contagem" class="text-xs font-mono text-slate-400">${filtrados.length} de ${recebidos.length}</span>
@@ -3027,7 +3049,7 @@
 
       return `
         <div class="space-y-5">
-          <div class="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-slate-900 border border-slate-800">
+          <div class="barra-filtros flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-slate-900 border border-slate-800">
             <div class="flex rounded-xl bg-slate-950 p-1 border border-slate-800">
               <button onclick="state.ui.funcionariosTab = 'presenca'; render();" class="px-4 py-2 rounded-lg text-xs font-bold transition ${tab === 'presenca' ? 'bg-amber-500 text-slate-950' : 'text-slate-300 hover:text-white'}">Presença Diária (${ativos.length})</button>
               <button onclick="state.ui.funcionariosTab = 'cadastro'; render();" class="px-4 py-2 rounded-lg text-xs font-bold transition ${tab === 'cadastro' ? 'bg-amber-500 text-slate-950' : 'text-slate-300 hover:text-white'}">${state.ui.funcionarioEditandoId ? 'Editar Funcionário' : 'Cadastrar Funcionário'}</button>
@@ -3896,7 +3918,7 @@
 
       return `
         <div class="space-y-5">
-          <div class="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-slate-900 border border-slate-800">
+          <div class="barra-filtros flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-slate-900 border border-slate-800">
             <div class="flex items-center gap-3">
               <span class="px-3.5 py-2 rounded-xl bg-teal-400 text-slate-950 text-xs font-extrabold">Veículos expedidos</span>
               <span id="expedidos-contagem" class="text-xs font-mono text-slate-400">${filtrados.length} de ${expedidos.length}</span>
