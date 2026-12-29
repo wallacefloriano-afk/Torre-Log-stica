@@ -689,7 +689,7 @@
           usuarioEmForm: { nome: '', matricula: '', email: '', senha: '', turno: 'T1', cargo: '', perfil: 'Operador', ativo: true },
           funcionarioEditandoId: null,
           funcionarioEmForm: { nome: '', matricula: '', turno: 'T1', cargoSelect: CARGOS_HIERARQUIA[0], cargoCustom: '', presenca: 'Presente', observacao: '', ativo: true },
-          filtros: { pedidoTipo: 'TODOS', pendenciaStatus: 'TODAS', usuarioBusca: '', funcionarioBusca: '', funcionarioTurno: 'TODOS', estoqueBusca: '' }
+          filtros: { pedidoTipo: 'TODOS', pendenciaStatus: 'TODAS', usuarioBusca: '', funcionarioBusca: '', funcionarioTurno: 'TODOS', estoqueBusca: '', expedidosBusca: '', expedidosAno: '', expedidosMes: '', expedidosDia: '', expedidosDe: '', expedidosAte: '' }
         }
       };
     }
@@ -1937,10 +1937,13 @@
       if (!exigirEscrita()) return;
       const ped = state.pedidos.find(p => p.id === pedidoId);
       if (!ped || !ped.nfSaida) return showToast('Inclua a NF de Saída antes de expedir.', 'error');
+      const agora = new Date();
       ped.status = 'Expedido';
       ped.etapa = 'Expedido & Liberado';
       ped.expedidoPorId = getUsuarioLogado().id;
       ped.expedidoNoTurno = state.sessao.turnoAtivo;
+      ped.expedidoEm = agora.toLocaleString('pt-BR');
+      ped.expedidoEmIso = agora.toISOString().slice(0, 10);
       if (ped.docaId) {
         const doca = state.docas.find(d => d.id === ped.docaId);
         if (doca) liberarDoca(doca, ped.id);
@@ -3223,20 +3226,179 @@
       `;
     }
 
+    function limparBuscaExpedidos() {
+      Object.assign(state.ui.filtros, { expedidosBusca: '', expedidosAno: '', expedidosMes: '', expedidosDia: '', expedidosDe: '', expedidosAte: '' });
+      render();
+    }
+
+    function dataExpedicao(ped) {
+      const m = String(ped.expedidoEm || '').match(/(\d{2})\/(\d{2})\/(\d{4})/);
+      return m ? `${m[3]}-${m[2]}-${m[1]}` : String(ped.expedidoEmIso || '');
+    }
+
+    function filtrarExpedidos() {
+      const f = state.ui.filtros;
+      const busca = (f.expedidosBusca || '').trim().toLowerCase();
+      return state.pedidos.filter(p => p.status === 'Expedido').filter(ped => {
+        const data = dataExpedicao(ped);
+        const [ano, mes, dia] = data.split('-');
+        if (f.expedidosAno && ano !== f.expedidosAno) return false;
+        if (f.expedidosMes && mes !== f.expedidosMes) return false;
+        if (f.expedidosDia && dia !== f.expedidosDia) return false;
+        if (f.expedidosDe && !(data >= f.expedidosDe)) return false;
+        if (f.expedidosAte && !(data && data <= f.expedidosAte)) return false;
+        if (!busca) return true;
+        return [ped.expedidoEm, data, ped.nfSaida && ped.nfSaida.numeroNfe, ped.nfSaida && ped.nfSaida.lote, ped.codigo, ped.produto, ped.motorista, ped.transportadora, ped.placa]
+          .filter(Boolean).join(' ').toLowerCase().includes(busca);
+      });
+    }
+
+    function filtrarExpedidosCampo(campo, valor) {
+      state.ui.filtros[campo] = valor;
+      const tmp = document.createElement('div');
+      tmp.innerHTML = renderExpedidos();
+      ['expedidos-contagem', 'expedidos-resultado'].forEach(id => {
+        const alvo = document.getElementById(id);
+        const novo = tmp.querySelector('#' + id);
+        if (alvo && novo) alvo.innerHTML = novo.innerHTML;
+      });
+    }
+
+    function exportarExpedidos() {
+      if (!exigirEscrita('Perfil Visualizador não pode exportar arquivos.')) return;
+      const lista = filtrarExpedidos();
+      if (!lista.length) return showToast('Nenhum pedido no filtro selecionado.', 'error');
+      const formato = document.getElementById('expedidos-formato').value;
+      const cab = ['Data', 'Pedido', 'Produto', 'Placa', 'Motorista', 'Transportadora', 'Nota (NF)', 'Lote', 'Liberado Por'];
+      const linhas = lista.map(p => [
+        p.expedidoEm || '',
+        p.codigo || '',
+        p.produto || '',
+        p.placa || '',
+        p.motorista || '',
+        p.transportadora || '',
+        (p.nfSaida && p.nfSaida.numeroNfe) || '',
+        (p.nfSaida && p.nfSaida.lote) || '',
+        getNomeUsuario(p.expedidoPorId)
+      ]);
+      const nome = `pedidos-expedidos-${new Date().toLocaleDateString('sv-SE')}.${formato}`;
+      if (formato === 'csv') {
+        const csv = [cab, ...linhas].map(l => l.map(v => {
+          let t = String(v);
+          if (/^[=+\-@]/.test(t)) t = "'" + t;
+          return `"${t.replace(/"/g, '""')}"`;
+        }).join(';')).join('\r\n');
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }));
+        a.download = nome;
+        document.body.appendChild(a); a.click(); a.remove();
+        return;
+      }
+      if (!window.XLSX) return showToast('Biblioteca do Excel não carregou. Use CSV.', 'error');
+      const ws = XLSX.utils.aoa_to_sheet([cab, ...linhas]);
+      ws['!cols'] = [20, 14, 24, 12, 22, 22, 14, 14, 24].map(wch => ({ wch }));
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Expedidos');
+      XLSX.writeFile(wb, nome, { bookType: formato });
+    }
+
     function renderExpedidos() {
-      const readonly = isVisualizador();
       const expedidos = state.pedidos.filter(p => p.status === 'Expedido');
+      const f = state.ui.filtros;
+      const filtrados = filtrarExpedidos();
+      const temFiltro = [f.expedidosBusca, f.expedidosAno, f.expedidosMes, f.expedidosDia, f.expedidosDe, f.expedidosAte].some(Boolean);
+      const campo = 'bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-teal-400';
+      const dois = n => String(n).padStart(2, '0');
+      const select = (chave, rotulo, valores) => `
+        <select aria-label="${rotulo}" onchange="filtrarExpedidosCampo('${chave}', this.value)" class="${campo}">
+          <option value="">${rotulo}: todos</option>
+          ${valores.map(v => `<option value="${v}" ${f[chave] === v ? 'selected' : ''}>${v}</option>`).join('')}
+        </select>`;
+      const anos = [...new Set(expedidos.map(p => dataExpedicao(p).slice(0, 4)).filter(Boolean))].sort().reverse();
+      const readonly = isVisualizador();
+
       return `
         <div class="space-y-5">
-          <div class="flex items-center gap-2.5"><h2 class="text-base font-bold text-white">Veículos & Pedidos Expedidos (${expedidos.length})</h2>${readonly ? '<span class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/35">Somente leitura</span>' : ''}</div>
-          ${expedidos.length === 0 ? `<div class="p-10 rounded-2xl bg-slate-900/60 border border-dashed border-slate-800 text-center text-sm text-slate-400">Nenhum veículo expedido ainda.</div>` : `
+          <div class="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-slate-900 border border-slate-800">
+            <div class="flex items-center gap-3">
+              <span class="px-3.5 py-2 rounded-xl bg-teal-400 text-slate-950 text-xs font-extrabold">Veículos expedidos</span>
+              <span id="expedidos-contagem" class="text-xs font-mono text-slate-400">${filtrados.length} de ${expedidos.length}</span>
+              ${readonly ? '<span class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/35">Somente leitura</span>' : ''}
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2 flex-1 sm:flex-initial justify-end">
+              <input
+                type="text"
+                value="${escapeHtml(f.expedidosBusca || '')}"
+                oninput="filtrarExpedidosCampo('expedidosBusca', this.value)"
+                placeholder="Buscar por data, placa, NF ou pedido..."
+                class="w-full sm:w-72 bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-teal-400"
+              />
+              <button onclick="limparBuscaExpedidos()" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200">Limpar</button>
+            </div>
+
+            <div class="w-full flex flex-wrap items-center gap-2 text-xs text-slate-400">
+              ${select('expedidosAno', 'Ano', anos)}
+              ${select('expedidosMes', 'Mês', Array.from({ length: 12 }, (_, i) => dois(i + 1)))}
+              <details class="relative">
+                <summary class="${campo} cursor-pointer list-none">Dia: ${f.expedidosDia || 'todos'} ▾</summary>
+                <div class="absolute left-0 z-20 mt-1 w-64 grid grid-cols-7 gap-1 p-2 rounded-xl bg-slate-950 border border-slate-700 shadow-2xl">
+                  <button type="button" onclick="state.ui.filtros.expedidosDia = ''; render();" class="col-span-7 py-1.5 rounded-lg bg-slate-800 text-slate-200">Todos os dias</button>
+                  ${Array.from({ length: 31 }, (_, i) => dois(i + 1)).map(d => `<button type="button" onclick="state.ui.filtros.expedidosDia = '${d}'; render();" class="py-1.5 rounded-lg font-mono ${f.expedidosDia === d ? 'bg-teal-400 text-slate-950 font-bold' : 'text-slate-200 hover:bg-slate-800'}">${d}</button>`).join('')}
+                </div>
+              </details>
+              <label>De <input type="date" value="${escapeHtml(f.expedidosDe || '')}" onchange="filtrarExpedidosCampo('expedidosDe', this.value)" class="${campo}" /></label>
+              <label>Até <input type="date" value="${escapeHtml(f.expedidosAte || '')}" onchange="filtrarExpedidosCampo('expedidosAte', this.value)" class="${campo}" /></label>
+              ${readonly ? '' : `
+              <div class="flex items-center gap-2 ml-auto">
+                <select id="expedidos-formato" aria-label="Formato do arquivo" class="${campo}">
+                  <option value="xlsx">Excel (.xlsx)</option>
+                  <option value="xls">Excel antigo (.xls)</option>
+                  <option value="csv">CSV (.csv)</option>
+                </select>
+                <button type="button" onclick="exportarExpedidos()" class="px-4 py-2 rounded-xl bg-teal-400 hover:bg-teal-300 text-slate-950 text-xs font-extrabold">Exportar</button>
+              </div>`}
+            </div>
+          </div>
+
+          <div id="expedidos-resultado">
+          ${filtrados.length === 0 ? `
+            <div class="p-10 rounded-2xl bg-slate-900/60 border border-dashed border-slate-800 text-center space-y-2">
+              <div class="text-sm font-semibold text-slate-300">Nenhum veículo expedido encontrado</div>
+              <p class="text-xs text-slate-500">${temFiltro ? 'Tente outro período ou termo de busca.' : 'Nenhum veículo expedido ainda.'}</p>
+            </div>
+          ` : `
             <div class="overflow-x-auto rounded-2xl bg-slate-900 border border-slate-800">
               <table class="w-full text-left text-xs">
-                <thead class="bg-slate-950 text-slate-400 uppercase font-mono border-b border-slate-800"><tr><th class="px-4 py-3">Pedido</th><th class="px-4 py-3">Produto</th><th class="px-4 py-3">Placa</th><th class="px-4 py-3">Motorista</th><th class="px-4 py-3">NF / Lote</th><th class="px-4 py-3">Liberado Por</th>${readonly ? '' : '<th class="px-4 py-3 text-right">Ações</th>'}</tr></thead>
-                <tbody class="divide-y divide-slate-800/80">${expedidos.map(ped => `<tr><td class="px-4 py-3 font-mono font-bold text-amber-400">${escapeHtml(ped.codigo)}</td><td class="px-4 py-3 text-slate-200">${escapeHtml(ped.produto || '—')}</td><td class="px-4 py-3 font-mono font-bold text-white">${escapeHtml(ped.placa)}</td><td class="px-4 py-3 text-slate-200">${escapeHtml(ped.motorista)}</td><td class="px-4 py-3 font-mono text-emerald-300 font-bold">${ped.nfSaida ? `NF ${escapeHtml(ped.nfSaida.numeroNfe)}${ped.nfSaida.lote ? ` • Lote ${escapeHtml(ped.nfSaida.lote)}` : ''}` : '—'}</td><td class="px-4 py-3 text-slate-400">${escapeHtml(getNomeUsuario(ped.expedidoPorId))}</td>${readonly ? '' : `<td class="px-4 py-3 text-right"><button type="button" onclick="excluirPedido('${escapeJsAttr(ped.id)}')" title="Excluir pedido" class="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-950 text-rose-400">${iconSvg('trash', 'w-3.5 h-3.5')}</button></td>`}</tr>`).join('')}</tbody>
+                <thead class="bg-slate-950 text-slate-400 uppercase font-mono border-b border-slate-800">
+                  <tr>
+                    <th class="px-4 py-3">Data</th>
+                    <th class="px-4 py-3">Pedido</th>
+                    <th class="px-4 py-3">Produto</th>
+                    <th class="px-4 py-3">Placa</th>
+                    <th class="px-4 py-3">Motorista</th>
+                    <th class="px-4 py-3">NF / Lote</th>
+                    <th class="px-4 py-3">Liberado Por</th>
+                    ${readonly ? '' : '<th class="px-4 py-3 text-right">Ações</th>'}
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-800/80">
+                  ${filtrados.map(ped => `
+                    <tr class="hover:bg-slate-800/40">
+                      <td class="px-4 py-3 font-mono text-slate-300 whitespace-nowrap">${escapeHtml(ped.expedidoEm || '—')}</td>
+                      <td class="px-4 py-3 font-mono font-bold text-amber-400">${escapeHtml(ped.codigo)}</td>
+                      <td class="px-4 py-3 text-slate-200">${escapeHtml(ped.produto || '—')}</td>
+                      <td class="px-4 py-3 font-mono font-bold text-white">${escapeHtml(ped.placa)}</td>
+                      <td class="px-4 py-3 text-slate-200">${escapeHtml(ped.motorista)}</td>
+                      <td class="px-4 py-3 font-mono text-emerald-300 font-bold">${ped.nfSaida ? `NF ${escapeHtml(ped.nfSaida.numeroNfe)}${ped.nfSaida.lote ? ` • Lote ${escapeHtml(ped.nfSaida.lote)}` : ''}` : '—'}</td>
+                      <td class="px-4 py-3 text-slate-400">${escapeHtml(getNomeUsuario(ped.expedidoPorId))}</td>
+                      ${readonly ? '' : `<td class="px-4 py-3 text-right"><button type="button" onclick="excluirPedido('${escapeJsAttr(ped.id)}')" title="Excluir pedido" class="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-950 text-rose-400">${iconSvg('trash', 'w-3.5 h-3.5')}</button></td>`}
+                    </tr>`).join('')}
+                </tbody>
               </table>
             </div>
           `}
+          </div>
         </div>
       `;
     }
