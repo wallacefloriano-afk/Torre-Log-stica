@@ -291,6 +291,22 @@
       #app header.sticky button { white-space: nowrap; }
     }
   </style>
+<style>
+    /* Liquid glass nos cards das docas */
+    #app .doca-vidro { --tom: 148,163,184; position: relative; isolation: isolate; border-radius: 1.5rem;
+      background: linear-gradient(145deg, rgba(255,255,255,.14), rgba(var(--tom),.07) 40%, rgba(255,255,255,.03) 65%, rgba(var(--tom),.14)) !important;
+      border: 1px solid rgba(var(--tom),.45) !important;
+      -webkit-backdrop-filter: blur(18px) saturate(170%); backdrop-filter: blur(18px) saturate(170%);
+      box-shadow: inset 0 1px 1px rgba(255,255,255,.35), inset 0 -10px 24px rgba(var(--tom),.12), 0 14px 34px rgba(0,0,0,.35) !important; }
+    #app .doca-vidro.doca-ocupada { --tom: 239,68,68; }
+    #app .doca-vidro::before { content: ""; position: absolute; inset: 0; border-radius: inherit; z-index: -1; pointer-events: none;
+      background: radial-gradient(120% 60% at 15% 0%, rgba(255,255,255,.20), transparent 60%),
+                  radial-gradient(80% 60% at 100% 100%, rgba(var(--tom),.22), transparent 70%); }
+  </style>
+<style>
+    /* Selo do turno em branco */
+    #app .selo-turno { --tom: 255,255,255 !important; color: #fff !important; background-color: rgba(255,255,255,.10) !important; border: 1px solid rgba(255,255,255,.55) !important; border-radius: 999px; padding: .125rem .6rem; }
+  </style>
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen antialiased selection:bg-amber-500/30 selection:text-amber-200">
   <div id="app"></div>
@@ -2920,13 +2936,13 @@
       function renderCardDoca(doca) {
         const pedido = doca.pedidoId ? state.pedidos.find(p => p.id === doca.pedidoId) : null;
         const statusStyles = {
-          Livre: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35',
-          Ocupada: 'bg-amber-500/15 text-amber-300 border-amber-500/45',
+          Livre: 'bg-slate-500/15 text-slate-300 border-slate-500/45',
+          Ocupada: 'bg-red-500/15 text-red-300 border-red-500/45',
           Manutencao: 'bg-rose-500/15 text-rose-300 border-rose-500/35'
         };
 
         return `
-          <div class="h-full p-4 rounded-2xl bg-gradient-to-b from-slate-900 to-slate-950/90 border ${doca.status === 'Ocupada' ? 'border-amber-500/45 shadow-lg shadow-amber-500/5' : 'border-slate-800'} flex flex-col justify-between gap-3">
+          <div class="doca-vidro ${doca.status === 'Ocupada' ? 'doca-ocupada' : ''} h-full p-4 rounded-2xl bg-gradient-to-b from-slate-900 to-slate-950/90 border ${doca.status === 'Ocupada' ? 'border-red-500/60 shadow-lg shadow-red-500/10' : 'border-slate-800'} flex flex-col justify-between gap-3">
             <div class="flex items-start justify-between gap-2">
               <div>
                 <span class="text-xs font-mono text-slate-400">${escapeHtml(doca.patio)}</span>
@@ -2936,7 +2952,7 @@
             </div>
             ${pedido ? `
               <div class="min-h-[72px] p-3 rounded-xl bg-slate-950/90 border border-slate-800 space-y-1.5 text-xs">
-                <div class="flex items-center justify-between"><span class="font-mono font-bold text-amber-400">${escapeHtml(pedido.codigo)}</span><span class="font-mono font-bold text-white bg-slate-800 px-2 py-0.5 rounded">${escapeHtml(pedido.placa)}</span></div>
+                <div class="flex items-center justify-between"><span class="font-mono font-bold text-red-400">${escapeHtml(pedido.codigo)}</span><span class="font-mono font-bold text-white bg-slate-800 px-2 py-0.5 rounded">${escapeHtml(pedido.placa)}</span></div>
                 <div class="text-slate-300 truncate">Motorista: <strong>${escapeHtml(pedido.motorista)}</strong></div>
                 <div class="flex items-center justify-between gap-2 pt-0.5">
                   <span class="text-slate-400">Etapa:</span>
@@ -2945,7 +2961,7 @@
               </div>
             ` : `<div class="min-h-[72px] p-3 rounded-xl bg-slate-950/60 border border-dashed border-slate-800 text-xs text-slate-500 flex items-center justify-center text-center">Doca disponível — sem veículo acoplado</div>`}
             <div class="flex items-center justify-between gap-2 pt-1">
-              ${doca.status === 'Livre' ? (readonly ? `<div class="flex-1 text-xs text-emerald-300 font-medium">Livre para operação</div>` : `<button onclick="abrirModalNovoPedido('${doca.patio === 'Patio 1 - Recebimento' ? 'Recebimento' : 'Expedicao'}')" class="flex-1 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 transition">Inserir Pedido</button>`) : doca.status === 'Ocupada' && pedido ? `<button onclick="setRota('${pedido.tipo === 'Recebimento' ? 'recebimento' : 'expedicao'}')" class="flex-1 px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition">${readonly ? 'Ver Operação' : 'Gerenciar Etapa'}</button>` : `<div class="flex-1 text-xs text-rose-300 font-medium">Bloqueada para manutenção</div>`}
+              ${doca.status === 'Livre' ? (readonly ? `<div class="flex-1 text-xs text-slate-300 font-medium">Livre para operação</div>` : `<button onclick="abrirModalNovoPedido('${doca.patio === 'Patio 1 - Recebimento' ? 'Recebimento' : 'Expedicao'}')" class="flex-1 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 transition">Inserir Pedido</button>`) : doca.status === 'Ocupada' && pedido ? `<button onclick="setRota('${pedido.tipo === 'Recebimento' ? 'recebimento' : 'expedicao'}')" class="flex-1 px-3 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold transition">${readonly ? 'Ver Operação' : 'Gerenciar Etapa'}</button>` : `<div class="flex-1 text-xs text-rose-300 font-medium">Bloqueada para manutenção</div>`}
               ${!readonly && doca.status !== 'Ocupada' ? `<button onclick="alternarManutencaoDoca('${escapeJsAttr(doca.id)}')" class="px-2.5 py-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-xs text-slate-400 hover:text-slate-200 transition">${doca.status === 'Manutencao' ? 'Liberar' : 'Manut.'}</button>` : ''}
             </div>
           </div>
@@ -2974,8 +2990,8 @@
               <p class="text-xs text-slate-400">Inserir pedidos de recebimento ou expedição e agendar janelas.</p>
             </div>
             <div class="flex flex-wrap gap-2">
-              <button onclick="abrirModalNovoPedido('Recebimento')" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-bold transition">${iconSvg('plus', 'w-4 h-4')}<span>Novo Recebimento</span></button>
-              <button onclick="abrirModalNovoPedido('Expedicao')" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 text-xs font-bold transition">${iconSvg('plus', 'w-4 h-4')}<span>Nova Expedição</span></button>
+              <button onclick="abrirModalNovoPedido('Recebimento')" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white/10 hover:bg-white/20 border border-white/55 text-white text-xs font-bold transition">${iconSvg('plus', 'w-4 h-4')}<span>Novo Recebimento</span></button>
+              <button onclick="abrirModalNovoPedido('Expedicao')" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white/10 hover:bg-white/20 border border-white/55 text-white text-xs font-bold transition">${iconSvg('plus', 'w-4 h-4')}<span>Nova Expedição</span></button>
             </div>
           </div>`}
 
@@ -2989,7 +3005,7 @@
             </div>
             <div class="lg:col-span-3 flex flex-col space-y-3">
               <div class="flex items-baseline justify-between min-h-[24px]">
-                <h3 class="text-sm font-bold uppercase tracking-wider text-amber-400 font-mono">Pátio 2 • Expedição</h3>
+                <h3 class="text-sm font-bold uppercase tracking-wider text-slate-300 font-mono">Pátio 2 • Expedição</h3>
                 <span class="text-xs text-slate-400 whitespace-nowrap">3 Docas (E-01 a E-03)</span>
               </div>
               <div class="grid grid-cols-1 md:grid-cols-3 gap-4 flex-1">${docasPatio2.map(renderCardDoca).join('')}</div>
