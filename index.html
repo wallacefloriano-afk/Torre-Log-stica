@@ -1440,7 +1440,7 @@
 
     // ===== Versão celular: só Visão Geral, Recebimento e Expedição =====
     const MODO_TELA_KEY = 'TCL_MODO_TELA';
-    const ROTAS_CELULAR = ['visao-geral', 'recebimento', 'expedicao'];
+    const ROTAS_CELULAR = ['visao-geral', 'recebimento', 'expedicao', 'estoque', 'expedidos'];
     function ehSmartphone() {
       const ua = navigator.userAgent || '';
       if (/iPhone|iPod|Android.+Mobile|Windows Phone/i.test(ua)) return true;
@@ -4591,6 +4591,8 @@
     <button data-rota="visao-geral">Início</button>
     <button data-rota="recebimento">Receber</button>
     <button data-rota="expedicao">Expedir</button>
+    <button data-rota="estoque" data-so-celular>Estoque</button>
+    <button data-rota="expedidos" data-so-celular>Expedidos</button>
     <button data-rota="pendencias">Pendências</button>
     <button data-rota="menu">Menu</button>
   </nav>
@@ -4599,9 +4601,9 @@
       const barra = document.getElementById('barra-movel');
       const marcar = () => {
         const cel = typeof modoCelular === 'function' && modoCelular();
-        barra.style.gridTemplateColumns = cel ? 'repeat(4, 1fr)' : '';
+        barra.style.gridTemplateColumns = cel ? 'repeat(6, 1fr)' : '';
         barra.querySelectorAll('button').forEach(b => {
-          b.hidden = cel && b.dataset.rota === 'pendencias';
+          b.hidden = cel ? b.dataset.rota === 'pendencias' : b.hasAttribute('data-so-celular');
           b.classList.toggle('ativo', b.dataset.rota === state.ui.rotaAtiva);
         });
       };
