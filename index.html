@@ -171,8 +171,8 @@
 
     /* Login compacto com Liquid Glass */
     #app .cartao-login {
-      max-width: 20.5rem;
-      padding: 1rem 1.15rem;
+      max-width: 19rem;
+      padding: .85rem 1rem;
       background-color: rgba(15, 23, 42, 0.34);
       background-image:
         linear-gradient(135deg, rgba(255,255,255,.22) 0%, rgba(255,255,255,.06) 35%, rgba(255,255,255,.02) 65%, rgba(255,255,255,.10) 100%);
@@ -186,9 +186,10 @@
         0 24px 48px -18px rgba(0,0,0,.78);
     }
     #app .cartao-login > * + * { margin-top: .55rem; }
+    #app .cartao-login { border-radius: 1.25rem; }
     #app .cartao-login h1, #app .cartao-login h2 { font-size: 1rem; line-height: 1.25; }
-    #app .cartao-login input { padding-top: .4rem; padding-bottom: .4rem; font-size: .75rem; background-color: rgba(2,6,23,.42); border-color: rgba(255,255,255,.16); }
-    #app .cartao-login button[type="submit"] { padding-top: .5rem; padding-bottom: .5rem; font-size: .78rem; }
+    #app .cartao-login input { padding-top: .35rem; padding-bottom: .35rem; font-size: .75rem; background-color: rgba(2,6,23,.42); border-color: rgba(255,255,255,.16); }
+    #app .cartao-login button[type="submit"] { padding-top: .42rem; padding-bottom: .42rem; font-size: .78rem; }
     #app .cartao-login label, #app .cartao-login button, #app .cartao-login span { font-size: .72rem; }
     #app .cartao-login.sem-atalho button[onclick*="acessoRapidoLoginAdmin"] { display: none; }
 
@@ -264,6 +265,15 @@
     #app header.sticky .selo-turno { --tom: 96,165,250; border-radius: 999px; padding: .125rem .6rem; }
     #app .marca-vidro .marca-icone { --tom: 56,189,248; }
     #app .marca-vidro button.marca-icone:hover { background-color: rgba(var(--tom), .22); }
+    #app .botao-vidro {
+      --tom: 251,191,36;
+      background-color: rgba(var(--tom), .14);
+      background-image: linear-gradient(135deg, rgba(255,255,255,.22), rgba(255,255,255,.04) 40%, rgba(255,255,255,.02) 65%, rgba(255,255,255,.10));
+      border: 1px solid rgba(var(--tom), .42);
+      -webkit-backdrop-filter: blur(22px) saturate(190%); backdrop-filter: blur(22px) saturate(190%);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.30), inset 0 -1px 0 rgba(255,255,255,.08), 0 8px 18px -12px rgba(0,0,0,.9);
+    }
+    #app .botao-vidro:hover { background-color: rgba(var(--tom), .24); }
     .logo-vidro { background: linear-gradient(180deg, rgba(255,255,255,.16), rgba(56,189,248,.10) 55%); border: 1px solid rgba(56,189,248,.38); box-shadow: inset 0 1px 0 rgba(255,255,255,.28), 0 8px 18px -12px rgba(0,0,0,.9); -webkit-backdrop-filter: blur(18px) saturate(180%); backdrop-filter: blur(18px) saturate(180%); }
     @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
       #app header.sticky, #app .marca-vidro { background-color: #0f172a; }
@@ -1663,25 +1673,25 @@
           <div class="pointer-events-none absolute -bottom-32 -right-32 w-96 h-96 rounded-full bg-sky-500/10 blur-3xl z-10"></div>
 
           <div class="cartao-login ${URL_2FA ? 'sem-atalho' : ''} w-full max-w-xs rounded-2xl backdrop-blur-xl border shadow-2xl p-4 space-y-2.5 relative z-20">
-            <div class="flex flex-col gap-2.5 pb-4 border-b border-slate-800">
+            <div class="flex flex-col gap-2 pb-2.5 border-b border-slate-800">
               <div class="flex items-center justify-center">
-                <h1 class="logo-vidro w-16 h-12 rounded-xl flex items-center justify-center shrink-0"><img src="${LOGO_TOWER}" alt="Tower" class="w-14 h-auto"></h1>
+                <h1 class="logo-vidro w-14 h-10 rounded-xl flex items-center justify-center shrink-0"><img src="${LOGO_TOWER}" alt="Tower" class="w-12 h-auto"></h1>
               </div>
-              <div aria-hidden="${mostrarSeguranca ? 'false' : 'true'}" class="${mostrarSeguranca ? 'inline-flex' : 'hidden'} items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-mono font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/40 w-full">
+              <div aria-hidden="${mostrarSeguranca ? 'false' : 'true'}" class="${mostrarSeguranca ? 'inline-flex' : 'hidden'} items-center justify-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/40 w-full">
                 <span class="whitespace-nowrap">BEM-VINDO</span>
               </div>
             </div>
 
-            <form onsubmit="realizarLogin(event)" class="space-y-4">
+            <form onsubmit="realizarLogin(event)" autocomplete="off" class="space-y-2.5">
               <div>
-                <label class="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">${iconSvg('user', 'w-3.5 h-3.5 text-sky-400')}<span>Usuário / Matrícula</span></label>
-                <input type="text" name="usuario" value="${escapeHtml(state.ui.loginUsuario || '')}" oninput="state.ui.loginUsuario = this.value; state.ui.loginErro = '';" placeholder="Usuário ou matrícula" autocomplete="username" class="w-full bg-slate-950/90 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm font-mono text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 transition" />
+                <label class="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1">${iconSvg('user', 'w-3.5 h-3.5 text-sky-400')}<span>Usuário / Matrícula</span></label>
+                <input type="text" name="usuario" value="${escapeHtml(state.ui.loginUsuario || '')}" oninput="state.ui.loginUsuario = this.value; state.ui.loginErro = '';" autocomplete="off" autocapitalize="off" spellcheck="false" class="w-full bg-slate-950/90 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm font-mono text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 transition" />
               </div>
 
               <div>
-                <label class="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">${iconSvg('lock', 'w-3.5 h-3.5 text-amber-400')}<span>Senha</span></label>
+                <label class="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1">${iconSvg('lock', 'w-3.5 h-3.5 text-amber-400')}<span>Senha</span></label>
                 <div class="relative">
-                  <input type="${state.ui.mostrarSenhaLogin ? 'text' : 'password'}" name="senha" value="${escapeHtml(state.ui.loginSenha || '')}" oninput="state.ui.loginSenha = this.value; state.ui.loginErro = '';" placeholder="••••••••••••" autocomplete="current-password" class="w-full bg-slate-950/90 border border-slate-700 rounded-xl pl-3.5 pr-11 py-2.5 text-sm font-mono text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 transition" />
+                  <input type="${state.ui.mostrarSenhaLogin ? 'text' : 'password'}" name="senha" value="${escapeHtml(state.ui.loginSenha || '')}" oninput="state.ui.loginSenha = this.value; state.ui.loginErro = '';" autocomplete="new-password" class="w-full bg-slate-950/90 border border-slate-700 rounded-xl pl-3.5 pr-11 py-2.5 text-sm font-mono text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 transition" />
                   <button type="button" onclick="toggleMostrarSenhaLogin()" title="${state.ui.mostrarSenhaLogin ? 'Ocultar senha' : 'Mostrar senha'}" class="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition">
                     ${iconSvg(state.ui.mostrarSenhaLogin ? 'eyeOff' : 'eye', 'w-4 h-4')}
                   </button>
@@ -1690,8 +1700,8 @@
 
               ${state.ui.loginErro ? `<div class="p-3 rounded-xl bg-rose-950/80 border border-rose-500/40 text-xs text-rose-200 font-medium">${escapeHtml(state.ui.loginErro)}</div>` : ''}
 
-              <button type="submit" class="w-full py-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-extrabold text-sm transition shadow-lg shadow-amber-500/20">
-                Entrar na Torre de Controle
+              <button type="submit" class="botao-vidro w-full py-2 rounded-xl text-amber-300 font-extrabold text-sm transition">
+                Login
               </button>
             </form>
           </div>
@@ -1750,31 +1760,40 @@
       const operadores = getUsuariosAtivos().filter(u => u.id !== getUsuarioLogado().id && u.matricula !== '0000');
       const obrigacoes = listarObrigacoes();
       const ultima = (state.passagens || [])[0];
+      const campo = 'mt-1.5 w-full rounded-xl bg-[#2b2b2b] border border-[#444] px-3.5 py-2.5 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-[#f44336]';
       return `
-        <div class="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
-          <div class="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-slate-900 border border-slate-700 rounded-2xl p-5 space-y-4">
-            <h3 class="text-base font-bold text-white">Passar Turno</h3>
-            <div>
-              <p class="text-xs font-semibold text-slate-300 mb-2">Para quem vai passar o turno?</p>
-              <div class="space-y-1.5">
-                ${operadores.map(u => `<label class="flex items-center gap-3 p-2.5 rounded-xl border cursor-pointer ${d.operadorId === u.id ? 'border-amber-500 bg-amber-500/10' : 'border-slate-700 bg-slate-950'}"><input type="radio" name="destino" value="${escapeHtml(u.id)}" ${d.operadorId === u.id ? 'checked' : ''} onchange="state.ui.passagem.operadorId = this.value; render();" /><span class="text-sm text-white">${escapeHtml(u.nome)} <span class="text-xs text-slate-400">• ${escapeHtml(u.turno)} • ${escapeHtml(u.cargo)}</span></span></label>`).join('') || '<p class="text-xs text-slate-400">Nenhum outro operador ativo.</p>'}
+        <div class="fixed inset-0 z-[60] bg-black/80 backdrop-blur-sm flex p-4 overflow-y-auto">
+          <div role="dialog" aria-modal="true" aria-labelledby="titulo-passagem" class="w-full max-w-md m-auto rounded-2xl bg-[#1c1c1c] border border-[#333]">
+            <div class="flex items-start justify-between gap-3 p-5 border-b border-[#333]">
+              <div>
+                <h2 id="titulo-passagem" class="flex items-center gap-2 text-base font-bold text-white"><span class="w-2.5 h-2.5 rounded-full bg-[#e53935]"></span>Passar Turno</h2>
+                <p class="mt-1 text-xs text-gray-400">Turno atual ${escapeHtml(state.sessao.turnoAtivo)} • ${escapeHtml(getUsuarioLogado().nome)}</p>
               </div>
+              <button type="button" onclick="fecharPassagem()" aria-label="Fechar" class="text-2xl leading-none text-gray-400 hover:text-white">×</button>
             </div>
-            <label class="block text-xs font-semibold text-slate-300">Turno que assume
-              <select onchange="state.ui.passagem.turno = this.value" class="mt-1 w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white">${['T1', 'T2', 'T3'].map(t => `<option ${t === d.turno ? 'selected' : ''}>${t}</option>`).join('')}</select>
-            </label>
-            <div>
-              <p class="text-xs font-semibold text-amber-400 mb-2">Obrigações em aberto (${obrigacoes.length})</p>
-              <ul class="space-y-1 text-xs text-slate-200 list-disc pl-5">${obrigacoes.map(o => `<li>${escapeHtml(o)}</li>`).join('') || '<li>Nada em aberto.</li>'}</ul>
-              ${ultima && ultima.obs ? `<p class="mt-2 text-xs text-slate-400">Recado da passagem anterior: ${escapeHtml(ultima.obs)}</p>` : ''}
+            <div class="p-5 space-y-4">
+              <div class="rounded-xl bg-[#141414] border border-[#333] p-3.5 space-y-3">
+                <span class="block text-[11px] font-semibold uppercase tracking-wider text-gray-400">Para quem vai passar o turno?</span>
+                <div class="space-y-2">
+                  ${operadores.map(u => `<label class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl border cursor-pointer ${d.operadorId === u.id ? 'border-[#f44336] bg-[#e53935]/10' : 'border-[#444] bg-[#2b2b2b]'}"><input type="radio" name="destino" value="${escapeHtml(u.id)}" ${d.operadorId === u.id ? 'checked' : ''} onchange="state.ui.passagem.operadorId = this.value; render();" class="accent-[#e53935]" /><span class="text-sm text-white">${escapeHtml(u.nome)} <span class="text-xs text-gray-400">• ${escapeHtml(u.turno)} • ${escapeHtml(u.cargo)}</span></span></label>`).join('') || '<p class="text-xs text-gray-400">Nenhum outro operador ativo.</p>'}
+                </div>
+              </div>
+              <label class="block text-xs font-medium text-gray-300">Turno que assume
+                <select onchange="state.ui.passagem.turno = this.value" class="${campo}" style="background-color:#2b2b2b;border-color:#444">${['T1', 'T2', 'T3'].map(t => `<option ${t === d.turno ? 'selected' : ''}>${t}</option>`).join('')}</select>
+              </label>
+              <div class="rounded-xl bg-[#141414] border border-[#333] p-3.5 space-y-2">
+                <span class="block text-[11px] font-semibold uppercase tracking-wider text-gray-400">Obrigações em aberto (${obrigacoes.length})</span>
+                <ul class="space-y-1 text-xs text-gray-200 list-disc pl-5">${obrigacoes.map(o => `<li>${escapeHtml(o)}</li>`).join('') || '<li>Nada em aberto.</li>'}</ul>
+                ${ultima && ultima.obs ? `<p class="text-xs text-gray-400">Recado da passagem anterior: ${escapeHtml(ultima.obs)}</p>` : ''}
+              </div>
+              <label class="block text-xs font-medium text-gray-300">Outras obrigações / recado
+                <textarea rows="3" oninput="state.ui.passagem.obs = this.value" placeholder="Ex: Aguardar retorno da transportadora" class="${campo}" style="background-color:#2b2b2b;border-color:#444">${escapeHtml(d.obs)}</textarea>
+              </label>
+              <label class="flex items-center gap-2 text-xs text-gray-200 cursor-pointer"><input type="checkbox" ${d.ciente ? 'checked' : ''} onchange="state.ui.passagem.ciente = this.checked" class="accent-[#e53935]" />O operador que assume está ciente das obrigações</label>
             </div>
-            <label class="block text-xs font-semibold text-slate-300">Outras obrigações / recado
-              <textarea rows="3" oninput="state.ui.passagem.obs = this.value" class="mt-1 w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white">${escapeHtml(d.obs)}</textarea>
-            </label>
-            <label class="flex items-center gap-2 text-xs text-slate-200 cursor-pointer"><input type="checkbox" ${d.ciente ? 'checked' : ''} onchange="state.ui.passagem.ciente = this.checked" />O operador que assume está ciente das obrigações</label>
-            <div class="flex justify-end gap-2">
-              <button onclick="fecharPassagem()" class="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-200">Cancelar</button>
-              <button onclick="confirmarPassagem()" class="px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 text-slate-950">Confirmar Passagem</button>
+            <div class="flex gap-3 p-5 border-t border-[#333]">
+              <button type="button" onclick="fecharPassagem()" class="flex-1 py-2.5 rounded-xl bg-[#2b2b2b] border border-[#444] text-sm font-semibold text-white">Cancelar</button>
+              <button type="button" onclick="confirmarPassagem()" class="flex-1 py-2.5 rounded-xl bg-[#e53935] hover:bg-[#d32f2f] text-sm font-bold text-white">Confirmar Passagem</button>
             </div>
           </div>
         </div>`;
@@ -3200,14 +3219,14 @@
 
       return `
         <div class="flex flex-col h-full bg-gradient-to-b from-slate-925 via-slate-950 to-slate-950 border-r border-slate-800/90 text-slate-100 select-none">
-          <div class="marca-vidro flex items-center justify-between">
+          <div class="marca-vidro relative flex items-center justify-center">
             <button type="button" onclick="setRota('visao-geral'); window.scrollTo(0, 0);" title="Ir para o início" aria-label="Tower — Início" class="flex items-center gap-3 group cursor-pointer text-left">
               <span class="marca-icone shrink-0 rounded-xl flex items-center justify-center group-hover:scale-105 transition">
                 <img src="${LOGO_TOWER}" alt="" class="w-12 h-auto">
               </span>
               <span class="text-lg font-extrabold text-white tracking-tight group-hover:text-sky-300 transition">Tower</span>
             </button>
-            <button onclick="fecharMenu()" class="${menuRecolhido() ? '' : 'lg:hidden'} p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
+            <button onclick="fecharMenu()" class="${menuRecolhido() ? '' : 'lg:hidden'} absolute right-2 top-1/2 -translate-y-1/2 p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
               ${iconSvg('close', 'w-5 h-5')}
             </button>
           </div>
@@ -3231,7 +3250,7 @@
 
             ${readonly ? '' : `
             <div class="grid grid-cols-2 gap-1.5 pt-1">
-              <button onclick="passarTurno()" class="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-bold text-xs transition shadow-sm">
+              <button onclick="passarTurno()" class="botao-vidro flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg text-amber-300 font-bold text-xs transition">
                 ${iconSvg('swap', 'w-3.5 h-3.5')}<span>Passar Turno</span>
               </button>
               <button onclick="state.ui.modalBriefingOpen = true; render();" class="flex items-center justify-center gap-1 px-2.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs border border-slate-700 transition">
