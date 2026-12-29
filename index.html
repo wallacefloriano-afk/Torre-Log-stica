@@ -1664,11 +1664,8 @@
 
           <div class="cartao-login ${URL_2FA ? 'sem-atalho' : ''} w-full max-w-xs rounded-2xl backdrop-blur-xl border shadow-2xl p-4 space-y-2.5 relative z-20">
             <div class="flex flex-col gap-2.5 pb-4 border-b border-slate-800">
-              <div class="flex items-center gap-3 min-w-0">
-                <div class="logo-vidro w-16 h-12 rounded-xl flex items-center justify-center shrink-0"><img src="${LOGO_TOWER}" alt="Tower" class="w-14 h-auto"></div>
-                <div class="min-w-0 flex-1">
-                  <h1 class="text-lg font-extrabold text-white tracking-tight leading-tight">Tower</h1>
-                </div>
+              <div class="flex items-center justify-center">
+                <h1 class="logo-vidro w-16 h-12 rounded-xl flex items-center justify-center shrink-0"><img src="${LOGO_TOWER}" alt="Tower" class="w-14 h-auto"></h1>
               </div>
               <div aria-hidden="${mostrarSeguranca ? 'false' : 'true'}" class="${mostrarSeguranca ? 'inline-flex' : 'hidden'} items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-mono font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/40 w-full">
                 <span class="whitespace-nowrap">BEM-VINDO</span>
@@ -1697,6 +1694,11 @@
                 Entrar na Torre de Controle
               </button>
             </form>
+          </div>
+
+          <div class="absolute bottom-0 inset-x-0 z-20 flex items-center justify-between px-4 sm:px-6 py-3 text-[11px] font-mono text-slate-300/80">
+            <span>Build 2026.12.29</span>
+            <span>v1.0.0</span>
           </div>
         </div>
       `;
@@ -1875,7 +1877,7 @@
         docaId: docaSelecionada ? docaSelecionada.id : null,
         etapa: isRec
           ? 'Recebimento'
-          : 'Aguardando Carregamento',
+          : 'Em Carregamento',
         status: 'Em Operacao',
         turno: state.sessao.turnoAtivo,
         responsavelRecebimentoId: isRec ? (fd.get('responsavelRecebimentoId') || '') : '',
