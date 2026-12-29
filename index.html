@@ -192,9 +192,20 @@
     #app .cartao-login button[type="submit"] { padding-top: .42rem; padding-bottom: .42rem; font-size: .78rem; }
     #app .cartao-login label, #app .cartao-login button, #app .cartao-login span { font-size: .72rem; }
     #app .cartao-login.sem-atalho button[onclick*="acessoRapidoLoginAdmin"] { display: none; }
+    /* Celular e tablet: cartão de login menor */
+    @media (max-width: 1023px), (pointer: coarse) {
+      #app .cartao-login { max-width: 16.25rem; padding: .7rem .85rem; border-radius: 1.1rem; }
+      #app .cartao-login > * + * { margin-top: .45rem; }
+      #app .cartao-login .logo-vidro { width: 3rem; height: 2.25rem; }
+      #app .cartao-login .logo-vidro img { width: 2.6rem; }
+      #app .cartao-login form > * + * { margin-top: .5rem; }
+      #app .cartao-login input { padding-top: .3rem; padding-bottom: .3rem; }
+      #app .cartao-login button[type="submit"] { padding-top: .36rem; padding-bottom: .36rem; }
+      #app .cartao-login label, #app .cartao-login button, #app .cartao-login span { font-size: .68rem; }
+    }
 
     /* Modal 2FA com Liquid Glass */
-    #tela-2fa .cartao-2fa {
+    #tela-2fa .cartao-2fa, #tela-nova-senha .cartao-2fa {
       background-color: rgba(15, 23, 42, 0.34);
       background-image:
         linear-gradient(135deg, rgba(255,255,255,.22) 0%, rgba(255,255,255,.06) 35%, rgba(255,255,255,.02) 65%, rgba(255,255,255,.10) 100%);
@@ -211,6 +222,16 @@
       background-color: rgba(2, 6, 23, 0.42);
       border-color: rgba(255, 255, 255, 0.18);
     }
+    #tela-2fa .vidro-nuvem-2fa, #tela-nova-senha .vidro-nuvem-2fa {
+      background-color: rgba(56,189,248,.14);
+      background-image: linear-gradient(135deg, rgba(255,255,255,.22), rgba(255,255,255,.04) 40%, rgba(255,255,255,.02) 65%, rgba(255,255,255,.10));
+      border: 1px solid rgba(56,189,248,.42);
+      -webkit-backdrop-filter: blur(22px) saturate(190%); backdrop-filter: blur(22px) saturate(190%);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.30), inset 0 -1px 0 rgba(255,255,255,.08), 0 8px 18px -12px rgba(0,0,0,.9);
+    }
+    #tela-nova-senha input { background-color: rgba(2,6,23,.42); border-color: rgba(255,255,255,.18); }
+    #tela-nova-senha input:focus { border-color: #38bdf8; }
+    #tela-2fa button.vidro-nuvem-2fa:hover, #tela-nova-senha button.vidro-nuvem-2fa:hover { background-color: rgba(56,189,248,.24); }
     /* ===== Admin: tudo visível, sem rolagem lateral ===== */
     #cadastro-usuario form { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: .75rem; align-items: center; }
     #cadastro-usuario form > * { margin: 0 !important; }
@@ -273,6 +294,7 @@
       -webkit-backdrop-filter: blur(22px) saturate(190%); backdrop-filter: blur(22px) saturate(190%);
       box-shadow: inset 0 1px 0 rgba(255,255,255,.30), inset 0 -1px 0 rgba(255,255,255,.08), 0 8px 18px -12px rgba(0,0,0,.9);
     }
+    #app .botao-vidro.vidro-nuvem { --tom: 56,189,248; }
     #app .botao-vidro:hover { background-color: rgba(var(--tom), .24); }
     .logo-vidro { background: linear-gradient(180deg, rgba(255,255,255,.16), rgba(56,189,248,.10) 55%); border: 1px solid rgba(56,189,248,.38); box-shadow: inset 0 1px 0 rgba(255,255,255,.28), 0 8px 18px -12px rgba(0,0,0,.9); -webkit-backdrop-filter: blur(18px) saturate(180%); backdrop-filter: blur(18px) saturate(180%); }
     @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
@@ -1468,9 +1490,9 @@
       d.id = 'tela-2fa';
       d.className = 'fixed inset-0 z-50 bg-black/45 backdrop-blur-sm flex items-center justify-center p-4';
       d.innerHTML = `<form class="cartao-2fa w-full max-w-xs rounded-3xl overflow-hidden text-center shadow-2xl shadow-black">
-        <div class="h-1.5 bg-amber-500"></div>
+        <div class="h-1.5 bg-sky-400/60"></div>
         <div class="p-5 space-y-3.5">
-          <div class="mx-auto w-14 h-14 rounded-2xl bg-amber-500/15 border border-amber-500/40 text-amber-400 flex items-center justify-center">
+          <div class="vidro-nuvem-2fa mx-auto w-14 h-14 rounded-2xl text-sky-300 flex items-center justify-center">
             <svg viewBox="0 0 24 24" class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>
           </div>
           <div class="space-y-1">
@@ -1483,9 +1505,9 @@
             </div>
             <input name="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required aria-label="Código de 6 dígitos" class="absolute inset-0 w-full h-full opacity-0 cursor-text" />
           </div>
-          <button type="submit" class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-extrabold">Confirmar código</button>
+          <button type="submit" class="vidro-nuvem-2fa w-full py-3 rounded-xl text-sky-200 text-sm font-extrabold transition">Confirmar código</button>
           <div class="flex flex-col items-center gap-1 pt-1">
-            <button type="button" data-reenviar disabled class="text-xs font-bold text-amber-400 hover:text-amber-300 disabled:text-slate-500 disabled:cursor-not-allowed px-3 py-1.5 transition">Aguarde 60s para reenviar</button>
+            <button type="button" data-reenviar disabled class="text-xs font-bold text-sky-300 hover:text-sky-200 disabled:text-slate-500 disabled:cursor-not-allowed px-3 py-1.5 transition">Aguarde 60s para reenviar</button>
             <button type="button" data-cancelar class="text-sm text-slate-400 hover:text-white px-4 py-1.5">Cancelar</button>
           </div>
         </div></form>`;
@@ -1531,7 +1553,7 @@
         const atual = Math.min(campo.value.length, 5);
         casas.forEach((c, n) => {
           c.textContent = campo.value[n] || '';
-          c.style.borderColor = document.activeElement === campo && n === atual ? '#f59e0b' : '';
+          c.style.borderColor = document.activeElement === campo && n === atual ? '#38bdf8' : '';
         });
       };
 
@@ -1574,16 +1596,16 @@
       if (document.getElementById('tela-nova-senha')) return;
       const d = document.createElement('div');
       d.id = 'tela-nova-senha';
-      d.className = 'fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4';
+      d.className = 'fixed inset-0 z-50 bg-black/45 backdrop-blur-sm flex items-center justify-center p-4';
       const campo = (nome, rotulo) => `<label class="block text-left text-xs font-semibold text-slate-300">${rotulo}
-        <input type="password" name="${nome}" required autocomplete="new-password" class="mt-1 w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500" /></label>`;
-      d.innerHTML = `<form role="dialog" aria-modal="true" aria-labelledby="titulo-nova-senha" class="w-full max-w-sm bg-slate-900 border border-slate-700 rounded-2xl p-5 space-y-3 shadow-2xl">
+        <input type="password" name="${nome}" required autocomplete="new-password" class="mt-1 w-full border rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none" /></label>`;
+      d.innerHTML = `<form role="dialog" aria-modal="true" aria-labelledby="titulo-nova-senha" class="cartao-2fa w-full max-w-sm rounded-2xl p-5 space-y-3 shadow-2xl">
         <h2 id="titulo-nova-senha" class="text-lg font-extrabold text-white">Crie sua nova senha</h2>
         <p class="text-sm text-slate-300">É seu primeiro acesso. Use pelo menos 6 caracteres, diferente da senha atual e da matrícula.</p>
         ${campo('nova', 'Nova senha')}
         ${campo('confirma', 'Repita a nova senha')}
         <p role="alert" class="text-xs text-rose-300"></p>
-        <button type="submit" class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-extrabold">Salvar senha e entrar</button>
+        <button type="submit" class="vidro-nuvem-2fa w-full py-3 rounded-xl text-sky-200 text-sm font-extrabold transition">Salvar senha e entrar</button>
         <button type="button" class="w-full text-sm text-slate-400 hover:text-white py-1">Cancelar</button>
       </form>`;
       document.body.appendChild(d);
@@ -1677,7 +1699,7 @@
               <div class="flex items-center justify-center">
                 <h1 class="logo-vidro w-14 h-10 rounded-xl flex items-center justify-center shrink-0"><img src="${LOGO_TOWER}" alt="Tower" class="w-12 h-auto"></h1>
               </div>
-              <div aria-hidden="${mostrarSeguranca ? 'false' : 'true'}" class="${mostrarSeguranca ? 'inline-flex' : 'hidden'} items-center justify-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/40 w-full">
+              <div aria-hidden="${mostrarSeguranca ? 'false' : 'true'}" class="${mostrarSeguranca ? 'inline-flex' : 'hidden'} items-center justify-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold botao-vidro vidro-nuvem text-sky-200 w-full">
                 <span class="whitespace-nowrap">BEM-VINDO</span>
               </div>
             </div>
@@ -1700,7 +1722,7 @@
 
               ${state.ui.loginErro ? `<div class="p-3 rounded-xl bg-rose-950/80 border border-rose-500/40 text-xs text-rose-200 font-medium">${escapeHtml(state.ui.loginErro)}</div>` : ''}
 
-              <button type="submit" class="botao-vidro w-full py-2 rounded-xl text-amber-300 font-extrabold text-sm transition">
+              <button type="submit" class="botao-vidro vidro-nuvem w-full py-2 rounded-xl text-sky-200 font-extrabold text-sm transition">
                 Login
               </button>
             </form>
@@ -3278,7 +3300,7 @@
 
           <div class="p-3 border-t border-slate-800/80 space-y-1.5">
             ${isAdmin() ? `<button onclick="acessoRapidoAdmin()" class="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-xs text-slate-300 transition">
-              <span class="flex items-center gap-2"><span class="w-2 h-2 rounded-full ${isAdmin() ? 'bg-emerald-400 shadow-sm shadow-emerald-400' : 'bg-amber-400'}"></span><span>Acesso Admin (0000)</span></span>
+              <span class="flex items-center gap-2"><span class="w-2 h-2 rounded-full ${isAdmin() ? 'bg-emerald-400 shadow-sm shadow-emerald-400' : 'bg-amber-400'}"></span><span>Admin</span></span>
               <span class="font-mono text-[11px] text-amber-400 font-semibold">${isAdmin() ? 'ATIVO' : 'ENTRAR'}</span>
             </button>` : ''}
             <button onclick="sairParaLogin()" class="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-950 hover:bg-rose-950/50 border border-slate-800 hover:border-rose-500/40 text-xs font-semibold text-slate-400 hover:text-rose-200 transition">
@@ -4220,18 +4242,28 @@
 
       if (state.ui.modalBriefingOpen) {
         html += `
-          <div class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-            <div class="w-full max-w-md bg-slate-900 border border-slate-700 rounded-2xl p-5 space-y-4 shadow-2xl">
-              <h3 class="text-base font-bold text-white">Pendências Herdadas do Turno</h3>
-              <form onsubmit="salvarBriefing(event)" class="space-y-3">
-                <select name="turnoAtivo" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white">${['T1', 'T2', 'T3'].map(t => `<option value="${t}" ${state.sessao.turnoAtivo === t ? 'selected' : ''}>Turno ${t}</option>`).join('')}</select>
-                <textarea name="briefingTurno" rows="4" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white">${escapeHtml(state.sessao.briefingTurno)}</textarea>
-                <div class="flex justify-end gap-2 pt-2">
-                  <button type="button" onclick="state.ui.modalBriefingOpen = false; render();" class="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300">Cancelar</button>
-                  <button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 text-slate-950">Salvar</button>
+          <div class="fixed inset-0 z-[60] bg-black/80 backdrop-blur-sm flex p-4 overflow-y-auto">
+            <form onsubmit="salvarBriefing(event)" role="dialog" aria-modal="true" aria-labelledby="titulo-briefing" class="w-full max-w-md m-auto rounded-2xl bg-[#1c1c1c] border border-[#333]">
+              <div class="flex items-start justify-between gap-3 p-5 border-b border-[#333]">
+                <div>
+                  <h3 id="titulo-briefing" class="flex items-center gap-2 text-base font-bold text-white"><span class="w-2.5 h-2.5 rounded-full bg-[#e53935]"></span>Pendências Herdadas do Turno</h3>
+                  <p class="mt-1 text-xs text-gray-400">Turno atual ${escapeHtml(state.sessao.turnoAtivo)}</p>
                 </div>
-              </form>
-            </div>
+                <button type="button" onclick="state.ui.modalBriefingOpen = false; render();" aria-label="Fechar" class="text-2xl leading-none text-gray-400 hover:text-white">×</button>
+              </div>
+              <div class="p-5 space-y-4">
+                <label class="block text-xs font-medium text-gray-300">Turno
+                  <select name="turnoAtivo" class="mt-1.5 w-full rounded-xl bg-[#2b2b2b] border border-[#444] px-3.5 py-2.5 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-[#f44336]" style="background-color:#2b2b2b;border-color:#444">${['T1', 'T2', 'T3'].map(t => `<option value="${t}" ${state.sessao.turnoAtivo === t ? 'selected' : ''}>Turno ${t}</option>`).join('')}</select>
+                </label>
+                <label class="block text-xs font-medium text-gray-300">Pendências
+                  <textarea name="briefingTurno" rows="4" placeholder="Ex: Aguardar retorno da transportadora" class="mt-1.5 w-full rounded-xl bg-[#2b2b2b] border border-[#444] px-3.5 py-2.5 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-[#f44336]" style="background-color:#2b2b2b;border-color:#444">${escapeHtml(state.sessao.briefingTurno)}</textarea>
+                </label>
+              </div>
+              <div class="flex gap-3 p-5 border-t border-[#333]">
+                <button type="button" onclick="state.ui.modalBriefingOpen = false; render();" class="flex-1 py-2.5 rounded-xl bg-[#2b2b2b] border border-[#444] text-sm font-semibold text-white">Cancelar</button>
+                <button type="submit" class="flex-1 py-2.5 rounded-xl bg-[#e53935] hover:bg-[#d32f2f] text-sm font-bold text-white">Salvar</button>
+              </div>
+            </form>
           </div>
         `;
       }
@@ -4294,6 +4326,7 @@
     const CURVA = 'cubic-bezier(.4,0,.2,1)';
     let rotaAnimada = '';
     let gavetaAberta = false;
+    let janelasAbertas = [];
 
     function menuRecolhido() { return state.ui.rotaAtiva === 'fretes'; }
     function semMovimento() { return matchMedia('(prefers-reduced-motion: reduce)').matches; }
@@ -4316,7 +4349,17 @@
 
     // Anima só quando algo muda de fato; atualizações automáticas não repetem o efeito
     function aplicarTransicoes() {
-      if (!state.ui.autenticado) { rotaAnimada = ''; gavetaAberta = false; return; }
+      if (!state.ui.autenticado) { rotaAnimada = ''; gavetaAberta = false; janelasAbertas = []; return; }
+
+      // Janelas (Inserir Pedido, Passar Turno etc.): animam só ao abrir, não a cada atualização
+      const janelas = [...document.getElementById('app').children].filter(el => el.classList.contains('fixed') && el.classList.contains('inset-0') && !el.classList.contains('z-40'));
+      const nomes = janelas.map(el => ((el.querySelector('h2, h3') || {}).textContent || el.className).trim());
+      janelas.forEach((el, i) => {
+        if (janelasAbertas.includes(nomes[i])) return;
+        animar(el, [{ opacity: 0 }, { opacity: 1 }], 260);
+        animar(el.firstElementChild, [{ opacity: 0, transform: 'translateY(18px) scale(.96)' }, { opacity: 1, transform: 'none' }], 420);
+      });
+      janelasAbertas = nomes;
 
       if (state.ui.mobileMenuOpen && !gavetaAberta) {
         const [fundo, painel] = partesGaveta();
