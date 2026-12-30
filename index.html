@@ -802,6 +802,7 @@
     }
 
     let state = loadState();
+    juntarSequencia();
     let tvScrollInterval = null;
 
     function loadState() {
@@ -866,6 +867,7 @@
     }
 
     function saveState(skipCloud = false) {
+      juntarSequencia();
       const toPersist = {
         usuarios: state.usuarios,
         funcionarios: state.funcionarios,
@@ -1192,6 +1194,7 @@
       try {
         const nuvem = await pedirAoDrive(url, { acao: 'ler' });
         if (versao !== versaoLocal || driveDebounceTimer || telaEmUso() || !nuvem || !Array.isArray(nuvem.docas)) return;
+        juntarSequencia(nuvem.sessao && nuvem.sessao.sequencia);
         const novo = {};
         CHAVES_COMPARTILHADAS.forEach(k => { if (Array.isArray(nuvem[k])) novo[k] = nuvem[k]; });
         if (novo.usuarios) { if (novo.usuarios.length) novo.usuarios = normalizarUsuarios(novo.usuarios); else delete novo.usuarios; }
@@ -1236,7 +1239,9 @@
           state.usuarios = Array.isArray(dadosNuvem.usuarios) && dadosNuvem.usuarios.length > 0 ? normalizarUsuarios(dadosNuvem.usuarios) : state.usuarios;
           state.funcionarios = Array.isArray(dadosNuvem.funcionarios) ? dadosNuvem.funcionarios : state.funcionarios;
           const usuarioDesteAparelho = state.sessao.usuarioLogadoId;
+          const sequenciaLocal = state.sessao.sequencia;
           state.sessao = { ...base.sessao, ...(dadosNuvem.sessao || {}), usuarioLogadoId: usuarioDesteAparelho };
+          juntarSequencia(sequenciaLocal);
           if (!state.usuarios.some(u => u.id === state.sessao.usuarioLogadoId)) state.sessao.usuarioLogadoId = state.usuarios[0].id;
           state.docas = completarDocas(dadosNuvem.docas, base.docas);
           state.pedidos = Array.isArray(dadosNuvem.pedidos) ? dadosNuvem.pedidos : [];
@@ -1961,11 +1966,27 @@
       showToast(`Veículo ${placa} adicionado em Aguardando Carregamento.`, 'success');
     }
 
+    // ===== Numeração de pedidos: automática e sem reaproveitamento =====
+    // O último número de cada série fica em sessao.sequencia e só aumenta,
+    // mesmo que o pedido seja excluído ou a base seja zerada.
+    function juntarSequencia(outra) {
+      const seq = { ...(state.sessao.sequencia || {}) };
+      const registrar = (p, n) => { if (n > (seq[p] || 0)) seq[p] = n; };
+      Object.entries(outra || {}).forEach(([p, n]) => registrar(p, Number(n) || 0));
+      [...state.pedidos.map(p => p.codigo), ...state.aguardandoRua.map(r => r.numeroPedido), ...state.programacoes.map(p => p.numeroPedido)]
+        .forEach(c => { const r = /^([A-Z]+)-(\d+)$/i.exec(c || ''); if (r) registrar(r[1].toUpperCase(), Number(r[2])); });
+      state.sessao.sequencia = seq;
+    }
+
+    function proximoCodigo(prefixo) {
+      juntarSequencia();
+      return `${prefixo}-${String((state.sessao.sequencia[prefixo] || 0) + 1).padStart(4, '0')}`;
+    }
+
     function gerarCodigo(prefixo) {
-      const re = new RegExp(`^${prefixo}-(\\d+)$`, 'i');
-      const usados = [...state.pedidos.map(p => p.codigo), ...state.aguardandoRua.map(r => r.numeroPedido), ...state.programacoes.map(p => p.numeroPedido)];
-      const maior = usados.reduce((m, c) => { const r = re.exec(c || ''); return r ? Math.max(m, Number(r[1])) : m; }, 0);
-      return `${prefixo}-${String(maior + 1).padStart(4, '0')}`;
+      const codigo = proximoCodigo(prefixo);
+      state.sessao.sequencia[prefixo] = Number(codigo.split('-')[1]);
+      return codigo;
     }
 
     function criarPedidoDireto(e) {
@@ -1978,8 +1999,6 @@
       const nomeProduto = (fd.get('produto') || '').trim();
       const quantidade = (fd.get('quantidade') || '').trim();
       const empresa = (fd.get('empresa') || '').trim();
-      const codigo = gerarCodigo(isRec ? 'REC' : 'PED');
-
       const placa = (fd.get('placa') || '').trim().toUpperCase();
       const motorista = (fd.get('motorista') || '').trim();
       if (!placa || !motorista) return showToast('Informe Placa e Motorista.', 'error');
@@ -1995,6 +2014,8 @@
       const nfValor = (fd.get('nf') || '').trim();
       const loteValor = (fd.get('lote') || '').trim();
       const temDadosNf = Boolean(nfValor || loteValor);
+
+      const codigo = gerarCodigo(isRec ? 'REC' : 'PED');
 
       const novoPedido = {
         id: uid('ped'),
@@ -3304,7 +3325,9 @@
           if (Array.isArray(data.pendencias)) state.pendencias = data.pendencias;
           if (Array.isArray(data.programacoes)) state.programacoes = data.programacoes;
           if (Array.isArray(data.passagens)) state.passagens = data.passagens;
+          const sequenciaLocal = state.sessao.sequencia;
           if (data.sessao) state.sessao = { ...state.sessao, ...data.sessao };
+          juntarSequencia(sequenciaLocal);
           saveState(); render(); showToast('JSON importado!', 'success');
         } catch (_) { showToast('JSON inválido.', 'error'); }
       };
@@ -4224,6 +4247,10 @@
               </div>
               <form onsubmit="criarPedidoDireto(event)">
                 <div class="p-5 space-y-4">
+                <div class="rounded-xl border border-dashed border-[#555] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                  <span class="text-xs font-medium text-gray-300">Número do pedido (automático)</span>
+                  <strong class="font-mono text-base text-amber-300">${proximoCodigo(isRecModal ? 'REC' : 'PED')}</strong>
+                </div>
                 <div class="grid grid-cols-2 gap-3">
                   <label class="block min-w-0 text-xs font-medium text-gray-300">Tipo<select name="tipo" onchange="state.ui.novoPedidoTipoForm = this.value; renderMantendoDigitacao();" class="mt-1.5 w-full rounded-xl bg-[#2b2b2b] border border-[#444] px-3.5 py-2.5 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-[#f44336]">
                     <option value="Expedicao" ${tipoAtual === 'Expedicao' ? 'selected' : ''}>Expedição</option>
