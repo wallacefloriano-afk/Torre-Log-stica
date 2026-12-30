@@ -2353,12 +2353,230 @@
       });
     }
 
+    // ===== Importação de Excel (Recebidos -> Estoque / Expedidos) =====
+    const IMPORT_CAMPOS = {
+      rec: ['DATA', 'FORNECEDOR', 'LIMPEZA DO VEICULO', 'CONDIÇÕES DOS PALLETS', 'LAUDO', 'PLACA DO VEICULO', 'INICIO DESCARREGAMENTO', 'TERMINO DO DESCARREGAMENTO', 'NOME CONFERENTE'],
+      exp: ['DATA', 'LIMPEZA INTERNA', 'CONDIÇÕES GERAIS', 'TEMP', 'NF', 'LACRE', 'N DE CAIXAS', 'PLACA', 'INICIO', 'TERMINO', 'SAIDA', 'DESTINO', 'MOTORISTA', 'OBS']
+    };
+    const HORAS_IMPORT = ['INICIO DESCARREGAMENTO', 'TERMINO DO DESCARREGAMENTO', 'INICIO', 'TERMINO', 'SAIDA'];
+    const chaveImport = t => String(t == null ? '' : t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+    function valorImport(campo, v) {
+      if (typeof v === 'number') {
+        if (campo === 'DATA') { const d = XLSX.SSF.parse_date_code(v); return `${String(d.d).padStart(2, '0')}/${String(d.m).padStart(2, '0')}/${d.y}`; }
+        if (HORAS_IMPORT.includes(campo)) { const m = Math.round((v % 1) * 1440) % 1440; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; }
+      }
+      return String(v == null ? '' : v).trim();
+    }
+
+    function dataImport(texto) {
+      if (!texto) return new Date();
+      let m = texto.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2}|\d{4})$/), a, me, d;
+      if (m) { d = +m[1]; me = +m[2]; a = +m[3] < 100 ? 2000 + +m[3] : +m[3]; }
+      else if ((m = texto.match(/^(\d{4})-(\d{2})-(\d{2})$/))) { a = +m[1]; me = +m[2]; d = +m[3]; }
+      else return null;
+      const data = new Date(a, me - 1, d);
+      return data.getDate() === d && data.getMonth() === me - 1 ? data : null;
+    }
+
+    function baixarModeloImport(tipo) {
+      if (!window.XLSX) return showToast('Biblioteca do Excel não carregou.', 'error');
+      const ws = XLSX.utils.aoa_to_sheet([IMPORT_CAMPOS[tipo]]);
+      ws['!cols'] = IMPORT_CAMPOS[tipo].map(c => ({ wch: Math.max(14, c.length + 4) }));
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, tipo === 'rec' ? 'Recebimento' : 'Expedição');
+      XLSX.writeFile(wb, `modelo-${tipo === 'rec' ? 'recebimento' : 'expedicao'}.xlsx`);
+    }
+
+    function importarExcel(tipo) {
+      if (!exigirEscrita()) return;
+      if (!window.XLSX) return showToast('Biblioteca do Excel não carregou. Verifique a internet.', 'error');
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = '.xlsx,.xls,.csv';
+      input.onchange = async () => {
+        const file = input.files[0];
+        if (!file) return;
+        try {
+          const csv = /\.csv$/i.test(file.name);
+          const wb = csv ? XLSX.read(await file.text(), { type: 'string', raw: true }) : XLSX.read(await file.arrayBuffer(), { type: 'array' });
+          processarImport(tipo, XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: '' }));
+        } catch (err) {
+          console.error(err);
+          showToast('Não foi possível ler o arquivo.', 'error');
+        }
+      };
+      input.click();
+    }
+
+    function processarImport(tipo, linhas) {
+      const campos = IMPORT_CAMPOS[tipo];
+      const chaves = campos.map(chaveImport);
+      const ini = linhas.slice(0, 15).findIndex(l => l.filter(c => chaves.includes(chaveImport(c))).length >= 4);
+      if (ini < 0) return showToast('Cabeçalho não encontrado. Use o "Baixar modelo".', 'error');
+      const cab = linhas[ini].map(chaveImport);
+      const existentes = new Set(state.pedidos.filter(p => p.importado).map(p => p.importado.chave));
+      const novos = [];
+      let repetidos = 0, invalidos = 0;
+      linhas.slice(ini + 1).forEach(l => {
+        const d = {};
+        campos.forEach((c, i) => { const col = cab.indexOf(chaves[i]); d[c] = col < 0 ? '' : valorImport(c, l[col]); });
+        if (!campos.some(c => c !== 'DATA' && d[c])) return;
+        const data = dataImport(d.DATA);
+        if (!data) { invalidos++; return; }
+        d.DATA = data.toLocaleDateString('pt-BR');
+        const chave = tipo + '|' + campos.map(c => d[c]).join('|').toUpperCase();
+        if (existentes.has(chave)) { repetidos++; return; }
+        existentes.add(chave);
+        const hora = (tipo === 'rec' ? d['TERMINO DO DESCARREGAMENTO'] : (d.SAIDA || d.TERMINO)) || '';
+        const quando = `${d.DATA}, ${/^\d{1,2}:\d{2}/.test(hora) ? hora.slice(0, 5) : '00:00'}:00`;
+        const iso = data.toLocaleDateString('sv-SE');
+        const base = { id: uid('ped'), codigo: gerarCodigo('PED'), docaId: null, importado: { tipo, chave, dados: d } };
+        const ped = tipo === 'rec' ? {
+          ...base, tipo: 'Recebimento', status: 'Concluido', etapa: 'Concluir Recebimento',
+          concluidoEm: quando, concluidoEmIso: iso, responsavelRecebimentoId: getUsuarioLogado().id,
+          produto: '', quantidade: '', empresa: d.FORNECEDOR, placa: d['PLACA DO VEICULO'].toUpperCase(),
+          nfSaida: {}, rua: '', posicao: '', obsLocal: '', foto: null
+        } : {
+          ...base, tipo: 'Expedicao', status: 'Expedido', etapa: 'Expedido',
+          expedidoEm: quando, expedidoEmIso: iso, expedidoPorId: getUsuarioLogado().id,
+          produto: '', quantidade: d['N DE CAIXAS'], placa: d.PLACA.toUpperCase(), motorista: d.MOTORISTA, transportadora: '',
+          nfSaida: { numeroNfe: d.NF, lote: '' }, expObs: d.OBS, expFoto: null
+        };
+        state.pedidos.push(ped);
+        novos.push(ped);
+      });
+      if (novos.length) {
+        saveState();
+        if (armazenamentoCheio) {
+          state.pedidos = state.pedidos.filter(p => !novos.includes(p));
+          saveState();
+          return showToast('Sem espaço no navegador. Nada foi importado.', 'error');
+        }
+        render();
+      }
+      showToast(`${novos.length} registro(s) importado(s)` + (repetidos ? `, ${repetidos} repetido(s) ignorado(s)` : '') + (invalidos ? `, ${invalidos} com data inválida` : '') + '.', novos.length ? 'success' : 'error');
+    }
+
+    function detalhesImportados(ped) {
+      if (!ped.importado) return '';
+      const itens = Object.entries(ped.importado.dados).map(([k, v]) => `<div><span class="text-slate-500">${escapeHtml(k)}:</span> ${escapeHtml(v || '—')}</div>`).join('');
+      return `<details class="mt-1 font-normal text-[11px] text-slate-300"><summary class="cursor-pointer text-teal-300">Dados do Excel</summary>${itens}</details>`;
+    }
+
+    function colunasImport(tipo, ped) {
+      return IMPORT_CAMPOS[tipo].slice(1).map(c => (ped.importado && ped.importado.tipo === tipo && ped.importado.dados[c]) || '');
+    }
+
+    function tirarFotoPendente(id) {
+      if (!exigirEscrita()) return;
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = 'image/*';
+      input.setAttribute('capture', 'environment');
+      input.onchange = () => {
+        const file = input.files[0];
+        if (!file) return;
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+          const escala = Math.min(1, 800 / Math.max(img.width, img.height));
+          const c = document.createElement('canvas');
+          c.width = Math.round(img.width * escala);
+          c.height = Math.round(img.height * escala);
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          URL.revokeObjectURL(url);
+          const ped = state.pedidos.find(p => p.id === id);
+          if (!ped) return;
+          ped.expFoto = c.toDataURL('image/jpeg', 0.6);
+          saveState();
+          if (armazenamentoCheio) { ped.expFoto = null; saveState(); return showToast('Sem espaço para salvar a foto.', 'error'); }
+          render();
+          showToast('Foto salva.', 'success');
+        };
+        img.onerror = () => showToast('Imagem inválida.', 'error');
+        img.src = url;
+      };
+      input.click();
+    }
+
+    function tabelaExcel(tipo, lista, readonly, celulaAcoes) {
+      const rec = tipo === 'rec';
+      const dado = (ped, c) => (ped.importado && ped.importado.dados[c]) || '';
+      const txt = v => v ? escapeHtml(v) : '<span class="text-slate-600">—</span>';
+      const selo = v => {
+        if (!v) return txt('');
+        const k = chaveImport(v);
+        const cor = /AVARI|SUJ|NAO|REPROV|RUIM|SEM|QUEBR/.test(k) ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+          : /LIMPO|^OK|^BOM|BOAS|LIBERAD|APROV|CONTEM|SIM|CONFORME/.test(k) ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+          : 'bg-slate-500/15 text-slate-300 border-slate-500/30';
+        return `<span class="inline-block px-2.5 py-1 rounded-full border text-[11px] font-semibold">${escapeHtml(v)}</span>`.replace('border ', 'border ' + cor + ' ');
+      };
+      const placa = v => v ? `<span class="inline-block px-2 py-1 rounded-md bg-white text-slate-900 border-t-[3px] border-blue-600 font-mono font-bold tracking-wider">${escapeHtml(v)}</span>` : txt('');
+      const hora = v => v ? `<span class="font-mono text-slate-200">${escapeHtml(v)}</span>` : txt('');
+      const colunas = rec ? [
+        ['Fornecedor', p => `<span class="font-semibold text-white">${txt(p.empresa || dado(p, 'FORNECEDOR'))}</span>`],
+        ['Limpeza do veículo', p => selo(dado(p, 'LIMPEZA DO VEICULO'))],
+        ['Condições dos pallets', p => selo(dado(p, 'CONDIÇÕES DOS PALLETS'))],
+        ['Laudo', p => selo(dado(p, 'LAUDO'))],
+        ['Placa do veículo', p => placa(p.placa)],
+        ['Início descarga', p => hora(dado(p, 'INICIO DESCARREGAMENTO'))],
+        ['Término descarga', p => hora(dado(p, 'TERMINO DO DESCARREGAMENTO'))],
+        ['Nome conferente', p => txt(dado(p, 'NOME CONFERENTE') || (p.importado ? '' : getNomeUsuario(p.responsavelConferenciaId || p.responsavelRecebimentoId)))],
+        ['Status / Local', p => celulaLocal(p)]
+      ] : [
+        ['Limpeza interna', p => selo(dado(p, 'LIMPEZA INTERNA'))],
+        ['Condições gerais', p => selo(dado(p, 'CONDIÇÕES GERAIS'))],
+        ['Temp', p => dado(p, 'TEMP') ? `<span class="font-mono font-bold text-sky-300">${escapeHtml(dado(p, 'TEMP'))}</span>` : txt('')],
+        ['NF', p => `<span class="font-mono font-bold text-emerald-300">${txt(p.nfSaida && p.nfSaida.numeroNfe)}</span>`],
+        ['Lacre', p => `<span class="font-mono">${txt(dado(p, 'LACRE'))}</span>`],
+        ['Nº de caixas', p => `<span class="font-mono font-bold text-white">${txt(p.quantidade)}</span>`],
+        ['Placa', p => placa(p.placa)],
+        ['Início', p => hora(dado(p, 'INICIO'))],
+        ['Término', p => hora(dado(p, 'TERMINO'))],
+        ['Saída', p => hora(dado(p, 'SAIDA'))],
+        ['Destino', p => txt(dado(p, 'DESTINO'))],
+        ['Motorista', p => txt(p.motorista)],
+        ['Obs', p => `<span class="block max-w-[220px] truncate" title="${escapeHtml(p.expObs || '')}">${txt(p.expObs)}</span>`],
+        ['Status', p => celulaLocal({ id: p.id, rua: p.expRua, posicao: p.expPosicao, obsLocal: p.expObs, foto: p.expFoto }, 'exp')],
+        ['Foto', p => celulaFotoExpedicao(p)]
+      ];
+      const th = 'px-4 py-3.5 text-[11px] font-extrabold uppercase tracking-wide whitespace-nowrap';
+      const topo = rec ? 'bg-orange-400' : 'bg-yellow-400';
+      return `
+        <div class="overflow-x-auto rounded-2xl bg-slate-900 border ${rec ? 'border-orange-400/40' : 'border-yellow-400/40'} shadow-xl">
+          <table class="w-full text-left text-xs">
+            <thead class="${topo} text-slate-950">
+              <tr>
+                <th class="${th} sticky left-0 z-10 ${topo}">Data</th>
+                ${colunas.map(c => `<th class="${th}">${c[0]}</th>`).join('')}
+                ${readonly ? '' : `<th class="${th} text-right">Ações</th>`}
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-800 text-slate-300">
+              ${lista.map(p => `
+                <tr class="hover:bg-slate-800/40">
+                  <td class="px-4 py-3 sticky left-0 z-10 bg-slate-900 border-r border-slate-800 whitespace-nowrap">
+                    <div class="font-mono font-bold text-white">${escapeHtml(dataHora(rec ? p.concluidoEm : p.expedidoEm, rec ? p.concluidoEmIso : p.expedidoEmIso).split(/[ ,]/)[0])}</div>
+                    <div class="font-mono text-[10px] text-amber-400">${escapeHtml(p.codigo || '')}</div>
+                    ${p.produto ? `<div class="text-[11px] text-slate-400 max-w-[140px] truncate">${escapeHtml(p.produto)}</div>` : ''}
+                    ${p.nfSaida && p.nfSaida.lote ? `<div class="text-[10px] text-slate-500">Lote ${escapeHtml(p.nfSaida.lote)}</div>` : ''}
+                    ${rec && p.nfSaida && p.nfSaida.numeroNfe ? `<div class="text-[10px] text-teal-300">NF ${escapeHtml(p.nfSaida.numeroNfe)}</div>` : ''}
+                  </td>
+                  ${colunas.map(c => `<td class="px-4 py-3 whitespace-nowrap">${c[1](p)}</td>`).join('')}
+                  ${celulaAcoes(p)}
+                </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>`;
+    }
+
     function exportarRecebidos() {
       if (!exigirEscrita('Perfil Visualizador não pode exportar arquivos.')) return;
       const lista = filtrarRecebidos();
       if (!lista.length) return showToast('Nenhum pedido no filtro selecionado.', 'error');
-      const formato = document.getElementById('estoque-formato').value;
-      const cab = ['Data / Hora', 'Pedido', 'Produto', 'Nota (NF)', 'Lote', 'Qtd.', 'Empresa', 'Placa', 'Responsável', 'Status', 'Rua', 'Posição', 'Observação'];
+      const formato = (document.getElementById('estoque-formato') || {}).value || 'xlsx';
+      const cab = ['Data / Hora', 'Pedido', 'Produto', 'Nota (NF)', 'Lote', 'Qtd.', 'Empresa', 'Placa', 'Responsável', 'Status', 'Rua', 'Posição', 'Observação', ...IMPORT_CAMPOS.rec.slice(1)];
       const linhas = lista.map(p => [
         dataHora(p.concluidoEm, p.concluidoEmIso),
         p.codigo || '',
@@ -2372,7 +2590,8 @@
         statusEstoque(p),
         p.rua || '',
         p.posicao || '',
-        p.obsLocal || ''
+        p.obsLocal || '',
+        ...colunasImport('rec', p)
       ]);
       const nome = `pedidos-recebidos-${new Date().toLocaleDateString('sv-SE')}.${formato}`;
       if (formato === 'csv') {
@@ -2416,6 +2635,7 @@
 
     // Coluna "Foto" da lista de expedidos: miniatura que amplia ao clicar
     function celulaFotoExpedicao(ped) {
+      if (!ped.expFoto && ped.importado) return isVisualizador() ? '<span class="text-amber-300">Pendente de foto</span>' : `<button type="button" onclick="tirarFotoPendente('${escapeJsAttr(ped.id)}')" class="px-2.5 py-1.5 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/35 font-semibold whitespace-nowrap">📷 Pendente de foto</button>`;
       if (!ped.expFoto) return '<span class="text-slate-600">—</span>';
       return `<button type="button" onclick="verFotoEstoque('${escapeJsAttr(ped.id)}', 'exp')" title="Ampliar foto" class="inline-block align-middle rounded-md overflow-hidden border border-slate-700"><img src="${escapeHtml(ped.expFoto)}" alt="Foto do carregamento" class="w-10 h-10 object-cover"></button>`;
     }
@@ -2642,7 +2862,8 @@
       const erro = document.getElementById('estoque-erro');
       const editando = Boolean(estoqueEdicaoId);
       const rua = v.rua.toUpperCase(), posicao = v.posicao.toUpperCase();
-      if (!v.produto || !v.nota || (editando && (!rua || !posicao))) {
+      const importado = state.pedidos.some(p => p.id === estoqueEdicaoId && p.importado);
+      if ((!importado && (!v.produto || !v.nota)) || (editando && (!rua || !posicao))) {
         erro.textContent = editando ? 'Preencha Produto, Nota (NF), Rua e Posição.' : 'Preencha Produto e Nota (NF).';
         return;
       }
@@ -2750,6 +2971,8 @@
                   <option value="csv">CSV (.csv)</option>
                 </select>
                 <button type="button" onclick="exportarRecebidos()" class="px-4 py-2 rounded-xl bg-teal-400 hover:bg-teal-300 text-slate-950 text-xs font-extrabold">Exportar</button>
+                <button type="button" onclick="importarExcel('rec')" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold">Importar Excel</button>
+                <button type="button" onclick="baixarModeloImport('rec')" class="px-3 py-2 rounded-xl border border-slate-700 text-slate-300 text-xs font-semibold">Baixar modelo</button>
               </div>`}
             </div>
           </div>
@@ -2761,45 +2984,7 @@
               <p class="text-xs text-slate-500">${temFiltro ? 'Tente outro período ou termo de busca.' : 'Conclua um recebimento para listar aqui.'}</p>
             </div>
           ` : `
-            <div class="overflow-x-auto rounded-2xl bg-slate-900 border border-slate-800">
-              <table class="w-full text-left text-xs">
-                <thead class="bg-slate-950 text-slate-400 uppercase font-mono border-b border-slate-800">
-                  <tr>
-                    <th class="px-4 py-3">Data / Hora</th>
-                    <th class="px-4 py-3">Pedido / Produto</th>
-                    <th class="px-4 py-3">Nota (NF)</th>
-                    <th class="px-4 py-3">Lote</th>
-                    <th class="px-4 py-3">Qtd.</th>
-                    <th class="px-4 py-3">Empresa</th>
-                    <th class="px-4 py-3">Placa</th>
-                    <th class="px-4 py-3">Responsável</th>
-                    <th class="px-4 py-3">Status / Local</th>
-                    ${readonly ? '' : '<th class="px-4 py-3 text-right">Ações</th>'}
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-800/80">
-                  ${filtrados.map(ped => {
-                    const nf = (ped.nfSaida && ped.nfSaida.numeroNfe) || '—';
-                    const lote = (ped.nfSaida && ped.nfSaida.lote) || '—';
-                    const resp = getNomeUsuario(ped.responsavelConferenciaId || ped.responsavelRecebimentoId);
-                    return `
-                      <tr class="hover:bg-slate-800/40">
-                        <td class="px-4 py-3 font-mono text-slate-300 whitespace-nowrap">${escapeHtml(dataHora(ped.concluidoEm, ped.concluidoEmIso))}</td>
-                        <td class="px-4 py-3 font-bold text-white">${escapeHtml(ped.produto || ped.codigo)}${ped.produto && ped.produto !== ped.codigo ? `<div class="font-mono text-[11px] font-normal text-slate-500">${escapeHtml(ped.codigo)}</div>` : ''}</td>
-                        <td class="px-4 py-3 font-mono font-bold text-teal-300">${escapeHtml(nf)}</td>
-                        <td class="px-4 py-3 font-mono text-amber-300">${escapeHtml(lote)}</td>
-                        <td class="px-4 py-3 font-mono text-slate-200">${escapeHtml(ped.quantidade || '—')}</td>
-                        <td class="px-4 py-3 text-slate-300">${escapeHtml(ped.empresa || '—')}</td>
-                        <td class="px-4 py-3 font-mono text-slate-300">${escapeHtml(ped.placa || '—')}</td>
-                        <td class="px-4 py-3 text-slate-300">${escapeHtml(resp)}</td>
-                        <td class="px-4 py-3">${celulaLocal(ped)}</td>
-                        ${readonly ? '' : `<td class="px-4 py-3 text-right whitespace-nowrap"><button type="button" onclick="abrirModalEstoque('${escapeJsAttr(ped.id)}')" class="mr-2 px-2.5 py-1.5 rounded-lg bg-teal-500/15 hover:bg-teal-500/30 text-teal-300 font-semibold">${statusEstoque(ped) === 'Pendente' ? 'Endereçar' : 'Editar'}</button><button type="button" onclick="excluirPedido('${escapeJsAttr(ped.id)}')" title="Excluir pedido" class="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-950 text-rose-400">${iconSvg('trash', 'w-3.5 h-3.5')}</button></td>`}
-                      </tr>
-                    `;
-                  }).join('')}
-                </tbody>
-              </table>
-            </div>
+            ${tabelaExcel('rec', filtrados, readonly, ped => readonly ? '' : `<td class="px-4 py-3 text-right whitespace-nowrap"><button type="button" onclick="abrirModalEstoque('${escapeJsAttr(ped.id)}')" class="mr-2 px-2.5 py-1.5 rounded-lg bg-teal-500/15 hover:bg-teal-500/30 text-teal-300 font-semibold">${statusEstoque(ped) === 'Pendente' ? 'Endereçar' : 'Editar'}</button><button type="button" onclick="excluirPedido('${escapeJsAttr(ped.id)}')" title="Excluir pedido" class="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-950 text-rose-400">${iconSvg('trash', 'w-3.5 h-3.5')}</button></td>`)}
           `}
           </div>
         </div>
@@ -3874,7 +4059,10 @@
               <h2 class="text-base font-bold text-white">Operações ativas (${filtrados.length})</h2>
               ${readonly ? '<span class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/35">Somente leitura</span>' : ''}
             </div>
-            ${readonly ? '' : `<button onclick="abrirModalNovoPedido('${filtro}')" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition">${iconSvg('plus', 'w-4 h-4')}<span>Inserir Pedido</span></button>`}
+            ${readonly ? '' : `<div class="flex flex-wrap items-center gap-2">
+              ${filtro === 'Recebimento' || filtro === 'Expedicao' ? `<button type="button" onclick="importarExcel('${filtro === 'Recebimento' ? 'rec' : 'exp'}')" class="px-4 py-2.5 rounded-xl bg-teal-400 hover:bg-teal-300 text-slate-950 text-xs font-bold">Importar Excel</button>
+              <button type="button" onclick="${filtro === 'Recebimento' ? 'exportarRecebidos()' : 'exportarExpedidos()'}" class="px-4 py-2.5 rounded-xl border border-slate-600 hover:bg-slate-800 text-slate-200 text-xs font-bold">Exportar Excel</button>` : ''}
+              <button onclick="abrirModalNovoPedido('${filtro}')" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition">${iconSvg('plus', 'w-4 h-4')}<span>Inserir Pedido</span></button></div>`}
           </div>
           <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-4 items-start">
           <div class="min-w-0">
@@ -3933,8 +4121,8 @@
       if (!exigirEscrita('Perfil Visualizador não pode exportar arquivos.')) return;
       const lista = filtrarExpedidos();
       if (!lista.length) return showToast('Nenhum pedido no filtro selecionado.', 'error');
-      const formato = document.getElementById('expedidos-formato').value;
-      const cab = ['Data / Hora', 'Pedido', 'Produto', 'Placa', 'Motorista', 'Transportadora', 'Nota (NF)', 'Lote', 'Liberado Por', 'Rua', 'Posição', 'Observação'];
+      const formato = (document.getElementById('expedidos-formato') || {}).value || 'xlsx';
+      const cab = ['Data / Hora', 'Pedido', 'Produto', 'Placa', 'Motorista', 'Transportadora', 'Nota (NF)', 'Lote', 'Liberado Por', 'Rua', 'Posição', 'Observação', ...IMPORT_CAMPOS.exp.slice(1)];
       const linhas = lista.map(p => [
         dataHora(p.expedidoEm, p.expedidoEmIso),
         p.codigo || '',
@@ -3947,7 +4135,8 @@
         getNomeUsuario(p.expedidoPorId),
         p.expRua || '',
         p.expPosicao || '',
-        p.expObs || ''
+        p.expObs || '',
+        ...colunasImport('exp', p)
       ]);
       const nome = `pedidos-expedidos-${new Date().toLocaleDateString('sv-SE')}.${formato}`;
       if (formato === 'csv') {
@@ -4025,6 +4214,8 @@
                   <option value="csv">CSV (.csv)</option>
                 </select>
                 <button type="button" onclick="exportarExpedidos()" class="px-4 py-2 rounded-xl bg-teal-400 hover:bg-teal-300 text-slate-950 text-xs font-extrabold">Exportar</button>
+                <button type="button" onclick="importarExcel('exp')" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold">Importar Excel</button>
+                <button type="button" onclick="baixarModeloImport('exp')" class="px-3 py-2 rounded-xl border border-slate-700 text-slate-300 text-xs font-semibold">Baixar modelo</button>
               </div>`}
             </div>
           </div>
@@ -4036,39 +4227,7 @@
               <p class="text-xs text-slate-500">${temFiltro ? 'Tente outro período ou termo de busca.' : 'Nenhum veículo expedido ainda.'}</p>
             </div>
           ` : `
-            <div class="overflow-x-auto rounded-2xl bg-slate-900 border border-slate-800">
-              <table class="w-full text-left text-xs">
-                <thead class="bg-slate-950 text-slate-400 uppercase font-mono border-b border-slate-800">
-                  <tr>
-                    <th class="px-4 py-3">Data / Hora</th>
-                    <th class="px-4 py-3">Pedido</th>
-                    <th class="px-4 py-3">Produto</th>
-                    <th class="px-4 py-3">Placa</th>
-                    <th class="px-4 py-3">Motorista</th>
-                    <th class="px-4 py-3">NF / Lote</th>
-                    <th class="px-4 py-3">Liberado Por</th>
-                    <th class="px-4 py-3">Status</th>
-                    <th class="px-4 py-3">Foto</th>
-                    ${readonly ? '' : '<th class="px-4 py-3 text-right">Ações</th>'}
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-800/80">
-                  ${filtrados.map(ped => `
-                    <tr class="hover:bg-slate-800/40">
-                      <td class="px-4 py-3 font-mono text-slate-300 whitespace-nowrap">${escapeHtml(dataHora(ped.expedidoEm, ped.expedidoEmIso))}</td>
-                      <td class="px-4 py-3 font-mono font-bold text-amber-400">${escapeHtml(ped.codigo)}</td>
-                      <td class="px-4 py-3 text-slate-200">${escapeHtml(ped.produto || '—')}</td>
-                      <td class="px-4 py-3 font-mono font-bold text-white">${escapeHtml(ped.placa)}</td>
-                      <td class="px-4 py-3 text-slate-200">${escapeHtml(ped.motorista)}</td>
-                      <td class="px-4 py-3 font-mono text-emerald-300 font-bold">${ped.nfSaida ? `NF ${escapeHtml(ped.nfSaida.numeroNfe)}${ped.nfSaida.lote ? ` • Lote ${escapeHtml(ped.nfSaida.lote)}` : ''}` : '—'}</td>
-                      <td class="px-4 py-3 text-slate-400">${escapeHtml(getNomeUsuario(ped.expedidoPorId))}</td>
-                      <td class="px-4 py-3">${celulaLocal({ id: ped.id, rua: ped.expRua, posicao: ped.expPosicao, obsLocal: ped.expObs, foto: ped.expFoto }, 'exp')}</td>
-                      <td class="px-4 py-3">${celulaFotoExpedicao(ped)}</td>
-                      ${readonly ? '' : `<td class="px-4 py-3 text-right whitespace-nowrap"><button type="button" onclick="abrirModalExpedicao('${escapeJsAttr(ped.id)}')" class="mr-2 px-2.5 py-1.5 rounded-lg bg-teal-500/15 hover:bg-teal-500/30 text-teal-300 font-semibold">${(ped.expRua && ped.expPosicao) || ped.expFoto ? 'Editar' : 'Endereçar'}</button><button type="button" onclick="excluirPedido('${escapeJsAttr(ped.id)}')" title="Excluir pedido" class="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-950 text-rose-400">${iconSvg('trash', 'w-3.5 h-3.5')}</button></td>`}
-                    </tr>`).join('')}
-                </tbody>
-              </table>
-            </div>
+            ${tabelaExcel('exp', filtrados, readonly, ped => readonly ? '' : `<td class="px-4 py-3 text-right whitespace-nowrap"><button type="button" onclick="abrirModalExpedicao('${escapeJsAttr(ped.id)}')" class="mr-2 px-2.5 py-1.5 rounded-lg bg-teal-500/15 hover:bg-teal-500/30 text-teal-300 font-semibold">${(ped.expRua && ped.expPosicao) || ped.expFoto ? 'Editar' : 'Endereçar'}</button><button type="button" onclick="excluirPedido('${escapeJsAttr(ped.id)}')" title="Excluir pedido" class="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-950 text-rose-400">${iconSvg('trash', 'w-3.5 h-3.5')}</button></td>`)}
           `}
           </div>
         </div>
