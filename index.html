@@ -1592,7 +1592,7 @@
       } catch (_) { return { ok: false, msg: 'Sem conexão com o serviço de verificação.' }; }
     }
 
-    async function iniciarSegundaEtapa(usuario) {
+    async function iniciarSegundaEtapa(usuario, aoConfirmar) {
       if (document.getElementById('tela-2fa')) return;
       const d = document.createElement('div');
       d.id = 'tela-2fa';
@@ -1690,7 +1690,10 @@
         if (r.ok) {
           try { if (r.token) localStorage.setItem(TOKEN_KEY, r.token); } catch (_) {}
           tokenAposCodigo = r.token || '';
-          fechar(); concluirLogin(usuario);
+          fechar();
+          // Reconfirmação com a sessão aberta: só renova o token e continua o que estava sendo feito
+          if (typeof aoConfirmar === 'function') { lembrarAparelho(usuario); aoConfirmar(); }
+          else concluirLogin(usuario);
         } else aviso.textContent = r.msg;
       };
 
@@ -3353,7 +3356,7 @@
       try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (_) { return ''; }
     }
 
-    async function enviarCredenciais(dados, redefinicao = false) {
+    async function enviarCredenciais(dados, redefinicao = false, jaReconfirmou = false) {
       const r = await chamar2FA({
         acao: 'credenciais',
         token: lerToken(),
@@ -3371,6 +3374,12 @@
           if (state.ui.rotaAtiva === 'admin-usuarios') renderMantendoDigitacao();
         }
         showToast(redefinicao && dados.senha ? `Nova senha provisória enviada para ${dados.email}.` : `E-mail enviado para ${dados.email}.`, 'success');
+      } else if (!jaReconfirmou && URL_2FA && (!lerToken() || /entre novamente/i.test(r.msg || ''))) {
+        // A autorização de administrador venceu no servidor (o aparelho confiável guardava uma antiga).
+        // Pede o código de novo e reenvia o e-mail sozinho, sem precisar sair do sistema.
+        try { localStorage.removeItem(TOKEN_KEY); } catch (_) {}
+        showToast('Sua autorização de administrador venceu. Confirme o código enviado ao seu e-mail para concluir o envio.', 'info');
+        iniciarSegundaEtapa(getUsuarioLogado(), () => enviarCredenciais(dados, redefinicao, true));
       } else if (redefinicao) {
         showToast(`A senha NÃO foi alterada: o e-mail não foi enviado. ${r.msg || ''}`, 'error');
       } else {
