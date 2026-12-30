@@ -331,6 +331,18 @@
       #app header.sticky p { display: block; }
       #app header.sticky button { white-space: nowrap; }
     }
+  
+    /* Listas de recebidos e expedidos */
+    .tabela-lista { border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; }
+    .tabela-lista th, .tabela-lista td { text-align: center !important; vertical-align: middle; }
+    .tabela-lista th { padding: 14px 16px; font-size: 10.5px; font-weight: 700; letter-spacing: .12em; white-space: nowrap;
+      color: #cbd5e1; background: linear-gradient(180deg, #1b2943, #131e33); border-bottom: 1px solid rgba(45, 212, 191, .45); }
+    .tabela-lista td { padding: 14px 16px; border-bottom: 1px solid rgba(148, 163, 184, .1); }
+    .tabela-lista tbody tr { transition: background-color .15s ease; }
+    .tabela-lista tbody tr:nth-child(even) { background: rgba(148, 163, 184, .045); }
+    .tabela-lista tbody tr:hover { background: rgba(45, 212, 191, .09); }
+    .tabela-lista tbody tr:last-child td { border-bottom: 0; }
+    .tabela-lista td img, .tabela-lista td button:has(img) { display: block; margin-inline: auto; }
   </style>
 <style>
     /* Liquid glass nos cards das docas */
@@ -2896,7 +2908,7 @@
             </div>
           ` : `
             <div class="overflow-x-auto rounded-2xl bg-slate-900 border border-slate-800">
-              <table class="w-full text-left text-xs">
+              <table class="tabela-lista w-full text-left text-xs">
                 <thead class="bg-slate-950 text-slate-400 uppercase font-mono border-b border-slate-800">
                   <tr>
                     <th class="px-4 py-3">Data</th>
@@ -4165,7 +4177,7 @@
             </div>
           ` : `
             <div class="overflow-x-auto rounded-2xl bg-slate-900 border border-slate-800">
-              <table class="w-full text-left text-xs">
+              <table class="tabela-lista w-full text-left text-xs">
                 <thead class="bg-slate-950 text-slate-400 uppercase font-mono border-b border-slate-800">
                   <tr>
                     <th class="px-4 py-3">Data</th>
