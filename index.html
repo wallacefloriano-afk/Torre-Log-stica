@@ -335,7 +335,7 @@
     /* Listas de recebidos e expedidos */
     .tabela-lista { border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; }
     .tabela-lista th, .tabela-lista td { text-align: center !important; vertical-align: middle; }
-    .tabela-lista th { padding: 14px 16px; font-size: 10.5px; font-weight: 700; letter-spacing: .12em; white-space: nowrap;
+    .tabela-lista th { padding: 14px 16px; font-size: 13px; font-weight: 700; letter-spacing: .08em; white-space: nowrap;
       color: #cbd5e1; background: linear-gradient(180deg, #1b2943, #131e33); border-bottom: 1px solid rgba(45, 212, 191, .45); }
     .tabela-lista td { padding: 14px 16px; border-bottom: 1px solid rgba(148, 163, 184, .1); }
     .tabela-lista tbody tr { transition: background-color .15s ease; }
@@ -2834,6 +2834,37 @@
       XLSX.writeFile(wb, modelo ? `modelo-${cfg.arquivo}.xlsx` : `planilha-${cfg.arquivo}-${new Date().toLocaleDateString('sv-SE')}.xlsx`);
     }
 
+    // Valor de cada coluna da planilha; sem planilha importada, usa os dados do próprio pedido
+    function valorColuna(tipo, ped, col) {
+      const plan = ped[tipo === 'rec' ? 'planRec' : 'planExp'];
+      if (plan) return plan[col] || '';
+      const rec = tipo === 'rec';
+      const [data, hora = ''] = dataHora(rec ? ped.concluidoEm : ped.expedidoEm, rec ? ped.concluidoEmIso : ped.expedidoEmIso).split(' ');
+      const mapa = rec ? {
+        'DATA': data, 'FORNECEDOR': ped.empresa, 'PLACA DO VEICULO': ped.placa,
+        'TERMINO DO DESCARREGAMENTO': hora.slice(0, 5),
+        'NOME CONFERENTE': ped.responsavelConferenciaId || ped.responsavelRecebimentoId ? getNomeUsuario(ped.responsavelConferenciaId || ped.responsavelRecebimentoId) : ''
+      } : {
+        'DATA': data, 'NF': ped.nfSaida && ped.nfSaida.numeroNfe, 'N DE CAIXAS': ped.quantidade, 'PLACA': ped.placa,
+        'SAIDA': hora.slice(0, 5), 'DESTINO': ped.empresa, 'MOTORISTA': ped.motorista, 'OBS': ped.expObs
+      };
+      return mapa[col] || '';
+    }
+
+    function cabecalhoPlanilha(tipo) {
+      return PLANILHAS[tipo].cols.map(c => `<th class="px-4 py-3 whitespace-nowrap">${c}</th>`).join('');
+    }
+
+    function celulasPlanilha(tipo, ped) {
+      return PLANILHAS[tipo].cols.map(c => {
+        const estilo = c === 'DATA' ? 'font-mono text-slate-300 whitespace-nowrap'
+          : c.startsWith('PLACA') ? 'font-mono font-bold text-white whitespace-nowrap'
+          : c === 'NF' ? 'font-mono font-bold text-teal-300 whitespace-nowrap'
+          : c === 'OBS' ? 'text-slate-300' : 'text-slate-200 whitespace-nowrap';
+        return `<td class="px-4 py-3 ${estilo}">${escapeHtml(String(valorColuna(tipo, ped, c) || '—'))}</td>`;
+      }).join('');
+    }
+
     function renderPlanilha(tipo, filtrados) {
       const cfg = PLANILHAS[tipo], campo = tipo === 'rec' ? 'planRec' : 'planExp';
       const lista = filtrados.filter(p => p[campo]);
@@ -2911,36 +2942,15 @@
               <table class="tabela-lista w-full text-left text-xs">
                 <thead class="bg-slate-950 text-slate-400 uppercase font-mono border-b border-slate-800">
                   <tr>
-                    <th class="px-4 py-3">Data</th>
-                    <th class="px-4 py-3">Hora</th>
-                    <th class="px-4 py-3">Pedido / Produto</th>
-                    <th class="px-4 py-3">Nota (NF)</th>
-                    <th class="px-4 py-3">Lote</th>
-                    <th class="px-4 py-3">Qtd.</th>
-                    <th class="px-4 py-3">Empresa</th>
-                    <th class="px-4 py-3">Placa</th>
-                    <th class="px-4 py-3">Responsável</th>
-                    <th class="px-4 py-3">Status / Local</th>
+                    ${cabecalhoPlanilha('rec')}
                     ${readonly ? '' : '<th class="px-4 py-3 text-right">Ações</th>'}
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-800/80">
                   ${filtrados.map(ped => {
-                    const nf = (ped.nfSaida && ped.nfSaida.numeroNfe) || '—';
-                    const lote = (ped.nfSaida && ped.nfSaida.lote) || '—';
-                    const resp = getNomeUsuario(ped.responsavelConferenciaId || ped.responsavelRecebimentoId);
                     return `
                       <tr class="hover:bg-slate-800/40">
-                        <td class="px-4 py-3 font-mono text-slate-300 whitespace-nowrap">${escapeHtml(dataHora(ped.concluidoEm, ped.concluidoEmIso).split(' ')[0])}</td>
-                        <td class="px-4 py-3 font-mono text-slate-300 whitespace-nowrap">${escapeHtml(dataHora(ped.concluidoEm, ped.concluidoEmIso).split(' ')[1] || '—')}</td>
-                        <td class="px-4 py-3 font-bold text-white">${escapeHtml(ped.produto || ped.codigo)}${ped.produto && ped.produto !== ped.codigo ? `<div class="font-mono text-[11px] font-normal text-slate-500">${escapeHtml(ped.codigo)}</div>` : ''}</td>
-                        <td class="px-4 py-3 font-mono font-bold text-teal-300">${escapeHtml(nf)}</td>
-                        <td class="px-4 py-3 font-mono text-amber-300">${escapeHtml(lote)}</td>
-                        <td class="px-4 py-3 font-mono text-slate-200">${escapeHtml(ped.quantidade || '—')}</td>
-                        <td class="px-4 py-3 text-slate-300">${escapeHtml(ped.empresa || '—')}</td>
-                        <td class="px-4 py-3 font-mono text-slate-300">${escapeHtml(ped.placa || '—')}</td>
-                        <td class="px-4 py-3 text-slate-300">${escapeHtml(resp)}</td>
-                        <td class="px-4 py-3">${celulaLocal(ped)}</td>
+                        ${celulasPlanilha('rec', ped)}
                         ${readonly ? '' : `<td class="px-4 py-3 text-right whitespace-nowrap"><button type="button" onclick="abrirModalEstoque('${escapeJsAttr(ped.id)}')" class="mr-2 px-2.5 py-1.5 rounded-lg bg-teal-500/15 hover:bg-teal-500/30 text-teal-300 font-semibold">${statusEstoque(ped) === 'Pendente' ? 'Endereçar' : 'Editar'}</button><button type="button" onclick="excluirPedido('${escapeJsAttr(ped.id)}')" title="Excluir pedido" class="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-950 text-rose-400">${iconSvg('trash', 'w-3.5 h-3.5')}</button></td>`}
                       </tr>
                     `;
@@ -3592,7 +3602,7 @@
         'recebimento': 'Recebimento • Pátio 1 (Doca R-01)',
         'expedicao': 'Expedição • Pátio 2 (Docas E-01 a E-03)',
         'estoque': 'Estoque • Pedidos Recebidos',
-        'expedidos': 'Veículos & Pedidos Expedidos',
+        'expedidos': 'Pedidos Expedidos',
         'fretes': 'Tabela de Fretes 2026',
         'pendencias': 'Pendências Operacionais',
         'programacoes': 'Programações & Janelas',
@@ -4180,32 +4190,14 @@
               <table class="tabela-lista w-full text-left text-xs">
                 <thead class="bg-slate-950 text-slate-400 uppercase font-mono border-b border-slate-800">
                   <tr>
-                    <th class="px-4 py-3">Data</th>
-                    <th class="px-4 py-3">Hora</th>
-                    <th class="px-4 py-3">Pedido</th>
-                    <th class="px-4 py-3">Produto</th>
-                    <th class="px-4 py-3">Placa</th>
-                    <th class="px-4 py-3">Motorista</th>
-                    <th class="px-4 py-3">NF / Lote</th>
-                    <th class="px-4 py-3">Liberado Por</th>
-                    <th class="px-4 py-3">Status</th>
-                    <th class="px-4 py-3">Foto</th>
+                    ${cabecalhoPlanilha('exp')}
                     ${readonly ? '' : '<th class="px-4 py-3 text-right">Ações</th>'}
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-800/80">
                   ${filtrados.map(ped => `
                     <tr class="hover:bg-slate-800/40">
-                      <td class="px-4 py-3 font-mono text-slate-300 whitespace-nowrap">${escapeHtml(dataHora(ped.expedidoEm, ped.expedidoEmIso).split(' ')[0])}</td>
-                      <td class="px-4 py-3 font-mono text-slate-300 whitespace-nowrap">${escapeHtml(dataHora(ped.expedidoEm, ped.expedidoEmIso).split(' ')[1] || '—')}</td>
-                      <td class="px-4 py-3 font-mono font-bold text-amber-400">${escapeHtml(ped.codigo)}</td>
-                      <td class="px-4 py-3 text-slate-200">${escapeHtml(ped.produto || '—')}</td>
-                      <td class="px-4 py-3 font-mono font-bold text-white">${escapeHtml(ped.placa)}</td>
-                      <td class="px-4 py-3 text-slate-200">${escapeHtml(ped.motorista)}</td>
-                      <td class="px-4 py-3 font-mono text-emerald-300 font-bold">${ped.nfSaida ? `NF ${escapeHtml(ped.nfSaida.numeroNfe)}${ped.nfSaida.lote ? ` • Lote ${escapeHtml(ped.nfSaida.lote)}` : ''}` : '—'}</td>
-                      <td class="px-4 py-3 text-slate-400">${escapeHtml(getNomeUsuario(ped.expedidoPorId))}</td>
-                      <td class="px-4 py-3">${celulaLocal({ id: ped.id, rua: ped.expRua, posicao: ped.expPosicao, obsLocal: ped.expObs, foto: ped.expFoto }, 'exp')}</td>
-                      <td class="px-4 py-3">${celulaFotoExpedicao(ped)}</td>
+                      ${celulasPlanilha('exp', ped)}
                       ${readonly ? '' : `<td class="px-4 py-3 text-right whitespace-nowrap"><button type="button" onclick="abrirModalExpedicao('${escapeJsAttr(ped.id)}')" class="mr-2 px-2.5 py-1.5 rounded-lg bg-teal-500/15 hover:bg-teal-500/30 text-teal-300 font-semibold">${(ped.expRua && ped.expPosicao) || ped.expFoto ? 'Editar' : 'Endereçar'}</button><button type="button" onclick="excluirPedido('${escapeJsAttr(ped.id)}')" title="Excluir pedido" class="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-950 text-rose-400">${iconSvg('trash', 'w-3.5 h-3.5')}</button></td>`}
                     </tr>`).join('')}
                 </tbody>
